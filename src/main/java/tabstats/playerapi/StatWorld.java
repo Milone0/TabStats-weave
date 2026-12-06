@@ -125,6 +125,9 @@ public class StatWorld {
 
     public void removeFromStatAssembly(UUID uuid) { this.statAssembly.remove(uuid); }
 
+    /** Whether a load for this player has been started and not finished, for {@code /tabstats where}. */
+    public boolean isLoading(UUID uuid) { return this.statAssembly.contains(uuid); }
+
     public HPlayer getPlayerByUUID(UUID uuid) {
         return this.worldPlayers.get(uuid);
     }

@@ -1,11 +1,11 @@
 package tabstats.shout;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.ChatComponentText;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
 import tabstats.playerapi.PlayerLookup;
+import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
 import tabstats.util.Handler;
@@ -206,10 +206,7 @@ public final class Shouter {
     }
 
     private static void info(String message) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc != null && mc.thePlayer != null) {
-            mc.thePlayer.addChatMessage(new ChatComponentText(PREFIX + message));
-        }
+        OwnChat.show(PREFIX + message);
     }
 
     private static String pretty(String gamemode) {

@@ -1,12 +1,14 @@
 package tabstats.util;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,12 +21,14 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>Hypixel moves a party in as one, so its members' join lines arrive together. In Doubles
  *       two lines within the same second were the most common case by far, in 4v4v4v4 four.</li>
- *   <li>The made-up name stays the same for as long as the player is in that lobby - a quit line
- *       uses it, and so does a join line when the player comes back.</li>
+ *   <li>Hypixel moves a party out as one too, and its quit lines arrive together as well.</li>
  * </ul>
  * So join lines that follow each other within {@link #BURST_GAP_MS} make up one group, and a group
- * holds as many full parties as the team size fits into it. Each group keeps track of who of it is
- * still there, and only counts the parties it still has the players for.
+ * holds as many full parties as the team size fits into it. A stranger's quit line carries a new
+ * made-up name, not the one they joined under (40 logs up to 2026-12-05: next to no match), so
+ * leaving is told by timing alone: quit lines together, a team's worth of them, take a party off the
+ * count. And the count never goes past what the players in the lobby, from the join lines' counts,
+ * less the player's own party could make up.
  *
  * <p>The group the player themselves arrived in is their own party and never counted. Players who
  * were already in the lobby before the player came are not announced and cannot be counted
@@ -37,37 +41,53 @@ public final class LobbyParties {
      * is never spread that far - while the same second was eight times as common.
      */
     static final long BURST_GAP_MS = 500L;
+    /**
+     * How long after the player's own group the tab is given to list its members, before a group
+     * bigger than a team is split by what the tab lists.
+     */
+    static final long SETTLE_MS = 1_500L;
 
     /** Made-up names are letters and digits like real ones, which keeps "Hans: has joined ..." out. */
-    private static final Pattern JOIN = Pattern.compile("^([A-Za-z0-9_]{1,16}) has joined \\(\\d+/\\d+\\)!$");
+    private static final Pattern JOIN = Pattern.compile("^([A-Za-z0-9_]{1,16}) has joined \\((\\d+)/\\d+\\)!$");
     private static final Pattern QUIT = Pattern.compile("^([A-Za-z0-9_]{1,16}) has quit!$");
 
     private static final LobbyParties INSTANCE = new LobbyParties();
 
     /** Join lines that may still be joined by more of the same party. */
     private final List<String> burst = new ArrayList<>();
+    /** The names of {@link #burst} as the join lines spelled them, keyed like the burst. */
+    private final Map<String, String> burstNames = new HashMap<>();
     private long lastJoinAt;
-    private final List<Group> groups = new ArrayList<>();
-    private final Map<String, Group> groupOf = new HashMap<>();
+    /**
+     * What happened to the strangers, in order: the size of a closed group of join lines as a
+     * positive number, that of a finished run of quit lines as a negative one. The order matters -
+     * a party leaving can only take off one that came before it.
+     */
+    private final List<Integer> changes = new ArrayList<>();
+    /** The other members of the player's own party, as their join lines named them. */
+    private final Set<String> ownParty = new HashSet<>();
+    /** How many join lines arrived together with the player's own, the player included. */
+    private int ownBurstSize;
+    /** The player's own group as the join lines spelled it, in their order, the player included. */
+    private final List<String> ownBurst = new ArrayList<>();
+    /** When the last join line of the player's own group arrived. */
+    private long ownBurstAt;
+    /** Own party members whose join line has not been handed out yet, see {@link #takeOwnPartyNames}. */
+    private final List<String> ownPartyToReveal = new ArrayList<>();
+    /** Members of {@link #ownParty} who have quit and not come back. */
+    private final Set<String> ownAway = new HashSet<>();
+    /**
+     * Players in the lobby, from the count of the last join line less the quits since; -1 before
+     * any join line.
+     */
+    private int players = -1;
+    /** Quit lines under names never seen joining that may still be followed by more. */
+    private int quitRun;
+    private long lastQuitAt;
     /** Whether join lines have been seen since the last reset, which means a pre-game lobby. */
     private boolean waiting;
     /** The world the counts belong to. */
     private Object world;
-
-    private static final class Group {
-        private final int size;
-        private final Set<String> present = new HashSet<>();
-
-        private Group(List<String> members) {
-            this.size = members.size();
-            this.present.addAll(members);
-        }
-
-        /** As many full parties as fit into the group, and as are still all there. */
-        private int fullParties(int teamSize) {
-            return Math.min(this.size / teamSize, this.present.size() / teamSize);
-        }
-    }
 
     public static LobbyParties get() {
         return INSTANCE;
@@ -88,8 +108,17 @@ public final class LobbyParties {
     /** The start of the game, or a new world: the lobby these parties were in is gone. */
     public void reset() {
         this.burst.clear();
-        this.groups.clear();
-        this.groupOf.clear();
+        this.burstNames.clear();
+        this.changes.clear();
+        this.ownParty.clear();
+        this.ownBurstSize = 0;
+        this.ownBurst.clear();
+        this.ownBurstAt = 0L;
+        this.ownPartyToReveal.clear();
+        this.ownAway.clear();
+        this.players = -1;
+        this.quitRun = 0;
+        this.lastQuitAt = 0L;
         this.lastJoinAt = 0L;
         this.waiting = false;
     }
@@ -108,6 +137,7 @@ public final class LobbyParties {
         Matcher join = JOIN.matcher(line);
         if (join.matches()) {
             onJoin(join.group(1), selfName, now);
+            this.players = Integer.parseInt(join.group(2));
             return;
         }
 
@@ -120,30 +150,46 @@ public final class LobbyParties {
     private void onJoin(String name, String selfName, long now) {
         this.waiting = true;
         closeBurstIfOver(selfName, now);
+        closeQuitRunIfOver(now);
 
         String key = key(name);
-        Group group = this.groupOf.get(key);
-        if (group != null) {
-            /* Back again under the same made-up name: they still belong to their party. */
-            group.present.add(key);
+        if (this.ownParty.contains(key)) {
+            /* One of the player's own party, back again: not a stranger party, and worth showing again. */
+            this.ownAway.remove(key);
+            if (!this.ownPartyToReveal.contains(name)) {
+                this.ownPartyToReveal.add(name);
+            }
             return;
         }
 
         this.burst.add(key);
+        this.burstNames.put(key, name);
         this.lastJoinAt = now;
     }
 
     private void onQuit(String name, String selfName, long now) {
         closeBurstIfOver(selfName, now);
+        closeQuitRunIfOver(now);
+        if (this.players > 0) {
+            this.players--;
+        }
 
         String key = key(name);
-        if (this.burst.remove(key)) {
+        if (this.ownParty.contains(key)) {
+            this.ownAway.add(key);
+            this.ownPartyToReveal.removeIf(pending -> key(pending).equals(key));
             return;
         }
 
-        Group group = this.groupOf.get(key);
-        if (group != null) {
-            group.present.remove(key);
+        /* A stranger leaves under a new made-up name, so only the timing says who went together. */
+        this.quitRun++;
+        this.lastQuitAt = now;
+    }
+
+    private void closeQuitRunIfOver(long now) {
+        if (this.quitRun > 0 && now - this.lastQuitAt > BURST_GAP_MS) {
+            this.changes.add(-this.quitRun);
+            this.quitRun = 0;
         }
     }
 
@@ -158,16 +204,99 @@ public final class LobbyParties {
         }
 
         closeBurstIfOver(selfName, now);
+        closeQuitRunIfOver(now);
         int count = 0;
-        for (Group group : this.groups) {
-            count += group.fullParties(teamSize);
+        for (int change : this.changes) {
+            if (change > 0) {
+                count += change / teamSize;
+            } else {
+                /* A team's worth of quits at once is taken for a counted party leaving. */
+                count = Math.max(0, count - (-change) / teamSize);
+            }
         }
-        return count;
+
+        /* Never more parties than the players besides the own party could make up. */
+        if (this.players >= 0) {
+            count = Math.min(count, (this.players - ownPresent()) / teamSize);
+        }
+        return Math.max(0, count);
+    }
+
+    /** The player and the members of their own party who are still here. */
+    private int ownPresent() {
+        return 1 + this.ownParty.size() - this.ownAway.size();
     }
 
     /** Whether the client sits in a pre-game lobby that has seen players join. */
     public boolean isWaiting() {
         return this.waiting;
+    }
+
+    /**
+     * The other members of the player's own party, each handed out once - again after they quit
+     * and came back. The pre-game lobby gives them no usable tab entry when they are nicked, but
+     * their join line, unlike a stranger's, carries the name they play under.
+     *
+     * <p>Nothing comes out while the team size is unknown. A group bigger than one team holds
+     * strangers who arrived in the same moment, like {@code LtSfGpQWP} after a party of four on
+     * 2026-12-05. A party's join lines come one after the other, and the members who are not nicked
+     * are listed in the tab under their real names - so the party is the run of lines from the first
+     * listed member to the last, the player included. Only the unlisted names inside that run are
+     * handed out; a nick at either end of it cannot be told from a stranger and stays hidden.
+     *
+     * @param teamSize the players per team; below 2 there is no party to show
+     * @param listed   whether the tab lists a player under this name
+     */
+    public List<String> takeOwnPartyNames(int teamSize, String selfName, long now, Predicate<String> listed) {
+        closeBurstIfOver(selfName, now);
+        if (this.ownPartyToReveal.isEmpty() || teamSize < 2) {
+            return Collections.emptyList();
+        }
+
+        if (this.ownBurstSize > teamSize) {
+            if (now - this.ownBurstAt < SETTLE_MS) {
+                return Collections.emptyList();
+            }
+
+            Set<String> party = partyRun(teamSize, selfName, listed);
+            for (String name : this.ownPartyToReveal) {
+                if (!party.contains(key(name))) {
+                    this.ownParty.remove(key(name));
+                    this.ownAway.remove(key(name));
+                }
+            }
+            this.ownPartyToReveal.removeIf(name -> !party.contains(key(name)));
+        }
+
+        List<String> names = new ArrayList<>(this.ownPartyToReveal);
+        this.ownPartyToReveal.clear();
+        return names;
+    }
+
+    /** The keys of the own group from its first listed member to its last, or none past a team. */
+    private Set<String> partyRun(int teamSize, String selfName, Predicate<String> listed) {
+        String selfKey = selfName == null ? null : key(selfName);
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < this.ownBurst.size(); i++) {
+            String name = this.ownBurst.get(i);
+            if (key(name).equals(selfKey) || listed.test(name)) {
+                if (first < 0) {
+                    first = i;
+                }
+                last = i;
+            }
+        }
+
+        Set<String> run = new HashSet<>();
+        if (first < 0 || last - first + 1 > teamSize) {
+            return run;
+        }
+
+        for (String name : this.ownBurst.subList(first, last + 1)) {
+            run.add(key(name));
+        }
+        return run;
     }
 
     private void closeBurstIfOver(String selfName, long now) {
@@ -176,18 +305,28 @@ public final class LobbyParties {
         }
 
         List<String> members = new ArrayList<>(this.burst);
+        Map<String, String> names = new HashMap<>(this.burstNames);
         this.burst.clear();
+        this.burstNames.clear();
 
         /* The player's own party arrives together with the player - not someone to warn about. */
-        if (selfName != null && members.contains(key(selfName))) {
+        String selfKey = selfName == null ? null : key(selfName);
+        if (selfKey != null && members.contains(selfKey)) {
+            this.ownBurstSize = members.size();
+            this.ownBurstAt = this.lastJoinAt;
+            this.ownBurst.clear();
+            for (String member : members) {
+                this.ownBurst.add(names.get(member));
+            }
+            for (String member : members) {
+                if (!member.equals(selfKey) && this.ownParty.add(member)) {
+                    this.ownPartyToReveal.add(names.get(member));
+                }
+            }
             return;
         }
 
-        Group group = new Group(members);
-        this.groups.add(group);
-        for (String member : members) {
-            this.groupOf.put(member, group);
-        }
+        this.changes.add(members.size());
     }
 
     private static String key(String name) {

@@ -3,6 +3,13 @@ package tabstats.util;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -87,25 +94,65 @@ class LobbyPartiesTest {
         assertEquals(2, full(2, 300 + LATER));
     }
 
+    /** A 3v3v3v3 lobby of 2026-12-05: a party came, and left under three new made-up names. */
     @Test
-    void aMemberLeavingBreaksTheParty_andComingBackRestoresIt() {
-        line("eLAX3i78W has joined (13/16)!", 0);
-        line("FZrMXU has joined (14/16)!", 200);
-        assertEquals(1, full(2, 200 + LATER));
+    void aPartyLeavingUnderNewNamesIsNoLongerCounted() {
+        line("BCroissant1000 has joined (1/12)!", 0);
+        line("Aevsies has joined (2/12)!", 0);
+        line("Milone0 has joined (3/12)!", 0);
+        line("Fd6idUybhnuQBV has joined (4/12)!", 4_000);
+        line("MI28Jw has joined (5/12)!", 4_000);
+        line("4J0tcnTXxZElrs has joined (6/12)!", 4_000);
+        assertEquals(1, full(3, 4_000 + LATER));
 
-        line("FZrMXU has quit!", 5_000);
-        assertEquals(0, full(2, 5_000));
+        line("ZAs9dwnU has quit!", 11_000);
+        line("E429eM1YMFI has quit!", 11_000);
+        line("s4ynE3o has quit!", 11_000);
+        assertEquals(0, full(3, 11_000 + LATER));
 
-        line("FZrMXU has joined (14/16)!", 9_000);
-        assertEquals(1, full(2, 9_000 + LATER));
+        line("6qumX8GL has joined (4/12)!", 15_000);
+        assertEquals(0, full(3, 15_000 + LATER));
     }
 
     @Test
-    void aQuitWhileStillJoiningShrinksTheGroup() {
-        line("aaa has joined (5/16)!", 0);
-        line("bbb has joined (6/16)!", 100);
-        line("bbb has quit!", 300);
-        assertEquals(0, full(2, 300 + LATER));
+    void quitsOneByOneTakeNoPartyOff_butTheLobbyCountDoes() {
+        line("aaa has joined (1/16)!", 0);
+        line("Milone0 has joined (2/16)!", 0);
+        line("bbb has joined (3/16)!", 5_000);
+        line("ccc has joined (4/16)!", 5_000);
+        line("ddd has joined (5/16)!", 9_000);
+        assertEquals(1, full(2, 9_000 + LATER));
+
+        // A solo leaving is no party leaving
+        line("x1 has quit!", 12_000);
+        assertEquals(1, full(2, 12_000 + LATER));
+
+        // But with only the own party left, no stranger party can still be here
+        line("x2 has quit!", 15_000);
+        assertEquals(0, full(2, 15_000 + LATER));
+    }
+
+    /** A Doubles lobby of 2026-12-06: two left before a pair came, so they cannot have been that pair. */
+    @Test
+    void quitsBeforeAPartyCameDoNotTakeItOff() {
+        line("Milone0 has joined (7/16)!", 0);
+        line("gourmands has joined (8/16)!", 0);
+        line("quJWr0ssj has joined (9/16)!", 14_000);
+        line("Lno4EwxxEfTx has quit!", 18_000);
+        line("81LwMmcBYX2 has quit!", 18_000);
+        line("jfWIaUTI has joined (8/16)!", 29_000);
+        line("3EkPEs has joined (9/16)!", 29_000);
+
+        assertEquals(1, full(2, 29_000 + LATER));
+    }
+
+    @Test
+    void theOwnPartyLeavingAndComingBackIsNoStrangerParty() {
+        line("Milone0 has joined (1/16)!", 0);
+        line("Mate_1 has joined (2/16)!", 0);
+        line("Mate_1 has quit!", 5_000);
+        line("Mate_1 has joined (2/16)!", 9_000);
+        assertEquals(0, full(2, 9_000 + LATER));
     }
 
     @Test
@@ -144,5 +191,139 @@ class LobbyPartiesTest {
         line("The game starts in 20 seconds!", 0);
         line("Hans: has joined (1/2)!", 0);
         assertFalse(this.parties.isWaiting());
+    }
+
+    private List<String> ownParty(int teamSize, long at) {
+        return this.parties.takeOwnPartyNames(teamSize, SELF, at, name -> false);
+    }
+
+    /** A nicked party member's join line, as logged in a Doubles lobby on 2026-11-30. */
+    @Test
+    void theOwnPartyIsHandedOutOnceWithItsSpelling() {
+        line("Milone0 has joined (9/16)!", 0);
+        line("ameliehall2012 has joined (10/16)!", 100);
+        line("aTy7c has joined (9/16)!", 18_000);
+
+        assertEquals(Collections.singletonList("ameliehall2012"), ownParty(2, 18_000 + LATER));
+        assertTrue(ownParty(2, 30_000).isEmpty());
+        // Still not counted as a party of strangers
+        assertEquals(0, full(2, 30_000));
+    }
+
+    @Test
+    void theOwnPartyWaitsForTheTeamSize() {
+        line("Milone0 has joined (9/16)!", 0);
+        line("ameliehall2012 has joined (10/16)!", 100);
+
+        assertTrue(ownParty(0, LATER + 100).isEmpty());
+        assertEquals(Collections.singletonList("ameliehall2012"), ownParty(2, LATER + 200));
+    }
+
+    @Test
+    void aMemberWhoComesBackIsHandedOutAgainAndCountsAsNoStranger() {
+        line("Milone0 has joined (1/16)!", 0);
+        line("Unknown_Party has joined (2/16)!", 0);
+        assertEquals(Collections.singletonList("Unknown_Party"), ownParty(2, LATER));
+
+        line("Unknown_Party has quit!", 5_000);
+        line("Unknown_Party has joined (2/16)!", 9_000);
+
+        assertEquals(Collections.singletonList("Unknown_Party"), ownParty(2, 9_000 + LATER));
+        assertEquals(0, full(2, 9_000 + LATER));
+    }
+
+    @Test
+    void aMemberWhoLeavesBeforeBeingShownIsNotShown() {
+        line("Milone0 has joined (1/16)!", 0);
+        line("Unknown_Party has joined (2/16)!", 0);
+        line("Unknown_Party has quit!", LATER);
+
+        assertTrue(ownParty(2, LATER + 100).isEmpty());
+    }
+
+    /** More players than one team arrived with the player, and the tab names none of them. */
+    @Test
+    void aGroupBiggerThanATeamRevealsNobody() {
+        line("Milone0 has joined (1/16)!", 0);
+        line("PIGGYPOWER357 has joined (2/16)!", 0);
+        line("silverdragon3i5 has joined (3/16)!", 0);
+
+        assertTrue(ownParty(2, LobbyParties.SETTLE_MS).isEmpty());
+        assertTrue(ownParty(2, 60_000).isEmpty());
+        assertEquals(java.util.Arrays.asList("PIGGYPOWER357", "silverdragon3i5"), sorted(freshOwnParty(4)));
+    }
+
+    /** The same three lines as above, looked at in a 4v4v4v4 lobby instead. */
+    private List<String> freshOwnParty(int teamSize) {
+        this.parties = new LobbyParties();
+        line("Milone0 has joined (1/16)!", 0);
+        line("PIGGYPOWER357 has joined (2/16)!", 0);
+        line("silverdragon3i5 has joined (3/16)!", 0);
+        return ownParty(teamSize, LATER);
+    }
+
+    private static List<String> sorted(List<String> names) {
+        List<String> copy = new java.util.ArrayList<>(names);
+        Collections.sort(copy);
+        return copy;
+    }
+
+    /** The 4v4v4v4 lobby of 2026-12-05: a stranger arrived with the party, the nick sat inside it. */
+    private static final Set<String> TAB = new HashSet<>(Arrays.asList("twilightbuilds", "gemynds", "milone0"));
+
+    private void partyOfFourAndAStranger() {
+        line("TwilightBuilds has joined (6/16)!", 0);
+        line("gemynds has joined (7/16)!", 0);
+        line("TheoLazyWild has joined (8/16)!", 0);
+        line("Milone0 has joined (9/16)!", 0);
+        line("LtSfGpQWP has joined (10/16)!", 0);
+    }
+
+    private List<String> ownPartyWithTab(long at) {
+        return this.parties.takeOwnPartyNames(4, SELF, at, name -> TAB.contains(name.toLowerCase(Locale.ROOT)));
+    }
+
+    @Test
+    void aStrangerArrivingWithThePartyIsToldApartByTheTab() {
+        partyOfFourAndAStranger();
+
+        // The tab gets a moment to list the party first
+        assertTrue(ownPartyWithTab(LATER).isEmpty());
+        // The listed ones come out too - the tab shows them already, so they are skipped later
+        assertEquals(Arrays.asList("TwilightBuilds", "gemynds", "TheoLazyWild"), ownPartyWithTab(LobbyParties.SETTLE_MS));
+        assertTrue(ownPartyWithTab(60_000).isEmpty());
+    }
+
+    @Test
+    void theStrangerWhoArrivedWithThePartyIsNotShownWhenComingBack() {
+        partyOfFourAndAStranger();
+        ownPartyWithTab(LobbyParties.SETTLE_MS);
+
+        line("LtSfGpQWP has quit!", 5_000);
+        line("LtSfGpQWP has joined (10/16)!", 9_000);
+        line("TheoLazyWild has quit!", 10_000);
+        line("TheoLazyWild has joined (10/16)!", 12_000);
+
+        assertEquals(Collections.singletonList("TheoLazyWild"), ownPartyWithTab(20_000));
+    }
+
+    @Test
+    void aRunLongerThanATeamRevealsNobody() {
+        line("TwilightBuilds has joined (6/16)!", 0);
+        line("gemynds has joined (7/16)!", 0);
+        line("TheoLazyWild has joined (8/16)!", 0);
+        line("LtSfGpQWP has joined (9/16)!", 0);
+        line("Milone0 has joined (10/16)!", 0);
+
+        assertTrue(ownPartyWithTab(LobbyParties.SETTLE_MS).isEmpty());
+    }
+
+    @Test
+    void aNewWorldForgetsTheOwnParty() {
+        line("Milone0 has joined (9/16)!", 0);
+        line("ameliehall2012 has joined (10/16)!", 100);
+        this.parties.reset();
+
+        assertTrue(ownParty(2, LATER + 100).isEmpty());
     }
 }

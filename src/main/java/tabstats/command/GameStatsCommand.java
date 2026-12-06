@@ -2,7 +2,6 @@ package tabstats.command;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.BlockPos;
-import net.minecraft.util.ChatComponentText;
 import net.weavemc.api.command.Command;
 import tabstats.config.ModConfig;
 import tabstats.config.StatColumnLayout;
@@ -12,6 +11,7 @@ import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatString;
 import tabstats.shout.ShoutText;
 import tabstats.shout.Shouter;
+import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 import tabstats.util.HypixelServer;
@@ -390,7 +390,7 @@ public class GameStatsCommand extends Command {
             }
 
             for (String line : lines.get()) {
-                mc.thePlayer.addChatMessage(new ChatComponentText(line));
+                OwnChat.show(line);
             }
         });
     }

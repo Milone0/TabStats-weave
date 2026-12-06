@@ -1,7 +1,6 @@
 package tabstats.playerapi.api;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.ChatComponentText;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.playerapi.HPlayer;
@@ -10,6 +9,7 @@ import tabstats.playerapi.api.UrchinAPI.UrchinReport;
 import tabstats.playerapi.api.UrchinAPI.UrchinReportType;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.BadJsonException;
+import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 import tabstats.util.Log;
@@ -121,7 +121,7 @@ public final class UrchinTags {
                     ChatColor.GRAY + "- Reason: " + ChatColor.WHITE + reason + " \n" +
                     ChatColor.GRAY + "- Added on: " + ChatColor.WHITE + addedOn + ChatColor.RESET;
 
-            mc.thePlayer.addChatMessage(new ChatComponentText(message));
+            OwnChat.show(message);
         });
     }
 

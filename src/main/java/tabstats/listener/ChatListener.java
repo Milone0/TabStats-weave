@@ -1,8 +1,6 @@
 package tabstats.listener;
 
-import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.util.IChatComponent;
 import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.SubscribeEvent;
@@ -15,9 +13,12 @@ import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
 import tabstats.util.HypixelServer;
 import tabstats.util.LobbyParties;
+import tabstats.util.Log;
+import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.PartyTracker;
 import tabstats.util.SummaryBanner;
+import tabstats.util.TabList;
 
 /**
  * Feeds names written in chat into the stat world, so players that a pre-game lobby keeps hidden
@@ -27,8 +28,20 @@ public class ChatListener {
     /** Spots the game summary that ends the waiting phase, telling it apart from other banners. */
     private final SummaryBanner banner = new SummaryBanner();
 
+    /**
+     * An exception thrown from here makes the client drop the chat line, so a bug in TabStats
+     * would silence the chat. It is logged instead, and the line goes through.
+     */
     @SubscribeEvent
     public void onChatReceived(ChatEvent.Received event) {
+        try {
+            handleReceived(event);
+        } catch (RuntimeException ex) {
+            Log.warn("Could not read a chat line", ex);
+        }
+    }
+
+    private void handleReceived(ChatEvent.Received event) {
         IChatComponent message = event.getMessage();
         if (message == null) {
             return;
@@ -47,6 +60,11 @@ public class ChatListener {
         }
 
         if (!TabStats.isActive()) {
+            return;
+        }
+
+        /* A line the mod printed itself names nobody in this lobby - "[TabStats] scoreboard: ..." was once a player. */
+        if (OwnChat.isOwn(message)) {
             return;
         }
 
@@ -85,7 +103,7 @@ public class ChatListener {
         }
 
         /* The server lists them itself, so there is nothing left to uncover. */
-        if (listedInTab(name)) {
+        if (TabList.lists(name)) {
             return;
         }
 
@@ -117,21 +135,5 @@ public class ChatListener {
     private boolean isSelf(String name) {
         Minecraft mc = Minecraft.getMinecraft();
         return mc.thePlayer != null && name.equalsIgnoreCase(mc.thePlayer.getName());
-    }
-
-    private boolean listedInTab(String name) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null || mc.thePlayer.sendQueue == null) {
-            return false;
-        }
-
-        for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
-            GameProfile profile = info == null ? null : info.getGameProfile();
-            if (profile != null && name.equalsIgnoreCase(profile.getName())) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

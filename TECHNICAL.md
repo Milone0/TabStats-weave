@@ -303,21 +303,44 @@ world and the game starting is therefore not always a world change:
 
 A quit line drops that one name again.
 
+**The player's own party is the exception to "joining reveals nobody".** A party member's join line
+carries the name they play under - the nick, for a nicked one - while a stranger's is made up. The
+tab list gives a nicked party member no usable entry in the pre-game lobby (logged 2026-11-30: only
+the player's own entry had a valid name), so before this they never showed. `LobbyParties` already
+recognises the join group that contains the player's own line; it now hands the other names of that
+group to `WorldLoader.revealOwnParty`, which reveals them exactly like a name from chat - a Mojang
+404 becomes a `[NICKED]` row. Two guards keep strangers out: nothing is handed out before `/locraw`
+has given the team size, and a group bigger than one team is split before anything comes out.
+Strangers can arrive in the same moment (logged 2026-12-05: `LtSfGpQWP` right after a party of four,
+which hid the party's nick). A party's join lines follow each other, and its members who are not
+nicked are listed in the tab under their real names, so the party is taken to be the run of lines
+from the first listed member to the last, the player included. Only names inside that run are
+handed out, after a 1.5 s pause that gives the tab time to list everyone. If the run is longer than
+a team, nothing is handed out. A nick at either end of the run cannot be told from a stranger and
+stays hidden. A member who quits and comes back is shown again, and no longer miscounted as a party
+of strangers.
+
 ### Full parties in the pre-game lobby
 
 The join lines that name nobody still give parties away. `LobbyParties` reads them, and
 `StatsTab` shows its count as an extra header line while a Bed Wars pre-game lobby is filling.
-Two observations carry it, both taken from ~500 logged lobbies:
+It rests on one observation, taken from ~500 logged lobbies: a party is moved in as one, so
+its join lines arrive together. Consecutive join lines one second apart were no more frequent
+than two or five seconds apart, while the same second was eight times as frequent - so join
+lines within `BURST_GAP_MS` (500 ms) form one group, which holds as many full parties as the
+team size fits into it.
 
-- a party is moved in as one, so its join lines arrive together. Consecutive join lines one
-  second apart were no more frequent than two or five seconds apart, while the same second
-  was eight times as frequent - so join lines within `BURST_GAP_MS` (500 ms) form one group;
-- the made-up name in a join line stays the same while the player is in that lobby: their
-  quit line uses it, and so does their join line when they come back.
-
-A group holds as many full parties as the team size fits into it, and counts only those it
-still has the players for, so a member quitting lowers the count and their return restores
-it. The team size is read from the `/locraw` mode (`BEDWARS_<teams>_<players>`); without one
+Leaving is harder. A stranger's quit line carries a *new* made-up name, not the one they joined
+under: across 40 logs (up to 2026-12-05) almost no quit name had been seen joining, and the few
+that had were real names. Once the counter assumed otherwise; a party of three that came and
+left as `ZAs9dwnU`, `E429eM1YMFI`, `s4ynE3o` stayed counted, which looked like the player's own
+party being counted. So leaving is told by timing too: quit lines within `BURST_GAP_MS` of each
+other form a run, and a run takes as many parties off the count as the team size fits into it -
+of those counted before it only, since players who left before a party came were not that party.
+On top, the count never exceeds what the players in the lobby (the last join line's count, less
+the quits since) minus the player's own party could make up; that bound is never wrong, the
+quit runs are a guess - a party that was there before the player came and leaves together
+takes a counted one off. The team size is read from the `/locraw` mode (`BEDWARS_<teams>_<players>`); without one
 the line is not shown. The group that contains the player's own join line is their own party
 and is skipped. Players already in the lobby before the player arrived are never announced,
 so they cannot be counted. Counts are dropped on the game's start summary, and when the world

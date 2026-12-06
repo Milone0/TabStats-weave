@@ -8,13 +8,16 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
+import tabstats.util.LobbyParties;
 import tabstats.util.PartyTracker;
 import tabstats.util.PlayerNames;
+import tabstats.util.TabList;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import net.minecraft.world.World;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -105,6 +108,8 @@ public class WorldLoader extends StatWorld {
             return;
         }
 
+        revealOwnParty();
+
         boolean added = false;
         for (EntityPlayer entityPlayer : mc.theWorld.playerEntities) {
             UUID uuid = entityPlayer.getUniqueID();
@@ -140,6 +145,23 @@ public class WorldLoader extends StatWorld {
 
         if (added) {
             checkCacheSize();
+        }
+    }
+
+    /**
+     * A pre-game lobby gives a nicked party member no usable tab entry, so the name from their join
+     * line is revealed like a name written in chat: a nick shows up as [NICKED], anyone else with
+     * their stats. A member the server does list is drawn from that entry and needs nothing.
+     */
+    private void revealOwnParty() {
+        LobbyParties parties = LobbyParties.get();
+        parties.enterWorld(mc.theWorld);
+        List<String> names = parties.takeOwnPartyNames(HypixelLocation.teamSize(), mc.thePlayer.getName(),
+                System.currentTimeMillis(), TabList::lists);
+        for (String name : names) {
+            if (!TabList.lists(name)) {
+                this.revealFromChat(name);
+            }
         }
     }
 

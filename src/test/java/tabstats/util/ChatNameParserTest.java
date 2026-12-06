@@ -24,6 +24,14 @@ class ChatNameParserTest {
         assertReveal(ChatNameParser.Kind.REVEAL, "Klaus_99", "§b[MVP§c+§b] Klaus_99§f: gg");
     }
 
+    /** The mod's own lines, which once made a player out of "Scoreboard" (logged 2026-11-24 and -30). */
+    @Test
+    void theModsOwnLabelsAreNoPlayers() {
+        assertNull(ChatNameParser.parse("§6[TabStats] §7scoreboard: §fBEDWARS§7 | locraw: §fserver=mini192BA"));
+        assertNull(ChatNameParser.parse("§7  Stats: §8bblr, finals, fkdr"));
+        assertNull(ChatNameParser.parse("§6[BW] §7Usage:"));
+    }
+
     @Test
     void levelAndGuildTagsAreNotTheName() {
         assertReveal(ChatNameParser.Kind.REVEAL, "Hans", "[123✫] [VIP] Hans [GUILD]: hi");
