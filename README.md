@@ -116,6 +116,10 @@ and not to your other versions.
     minute, so this packs everything into one message (`Red: A | B // Blue: C`) with as
     much as fits; what did not fit is shown only to you
   - *Shout Settings...* can also run `/bw shout` by itself at the start of every game
+- *Bed Alert* (menu, off by default): in Bed Wars, a chat line only you see, with a sound,
+  when a player of another team comes within 30 blocks of your bed — once per approach,
+  again after they went back beyond 36. Invisible players count too; players waiting to
+  respawn do not. Stops once your bed is broken. Nothing is sent to the server
 - the menu also toggles the mod and the header/footer
 - on any server other than Hypixel, and in singleplayer, the mod switches itself off: vanilla
   tab list, no API calls, and `/bw` goes to that server. `/tabstats` still opens the menu

@@ -15,6 +15,7 @@ import java.io.Writer;
 import java.util.LinkedHashMap;
 
 import static tabstats.config.ModConfigNames.APIKEY;
+import static tabstats.config.ModConfigNames.BED_ALERT;
 import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.SHOUT;
 import static tabstats.config.ModConfigNames.STAT_COLUMNS;
@@ -29,6 +30,7 @@ public class ModConfig {
     private File configFile;
     private volatile boolean renderHeaderFooter = true;
     private volatile boolean modEnabled = true;
+    private volatile boolean bedAlert;
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
     private long configLastLoaded = -1L;
@@ -96,6 +98,15 @@ public class ModConfig {
         this.modEnabled = value;
     }
 
+    /** Whether a player of another team coming near the own bed in Bed Wars is warned about. */
+    public boolean isBedAlertEnabled() {
+        return this.bedAlert;
+    }
+
+    public void setBedAlertEnabled(boolean value) {
+        this.bedAlert = value;
+    }
+
     /** Which stat columns the tab draws, and in what order. Edited through the /tabstats GUI. */
     public StatColumnLayout getStatColumns() {
         return this.statColumns;
@@ -153,6 +164,7 @@ public class ModConfig {
                 JsonObject defaults = new JsonObject();
                 defaults.addProperty(MOD_ENABLED.toString(), true);
                 defaults.addProperty(RENDER_HEADER_FOOTER.toString(), true);
+                defaults.addProperty(BED_ALERT.toString(), false);
                 defaults.addProperty(APIKEY.toString(), "");
                 defaults.addProperty(URCHIN_API_KEY.toString(), "");
                 defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
@@ -179,6 +191,7 @@ public class ModConfig {
         urchinApiKey = getString(config, URCHIN_API_KEY);
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
         modEnabled = getBoolean(config, MOD_ENABLED, true);
+        bedAlert = getBoolean(config, BED_ALERT, false);
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
         configLastLoaded = getFile().lastModified();
@@ -219,6 +232,7 @@ public class ModConfig {
         LinkedHashMap<String, Object> map = new LinkedHashMap<>();
         map.put(MOD_ENABLED.toString(), this.modEnabled);
         map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
+        map.put(BED_ALERT.toString(), this.bedAlert);
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
         map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
         map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());
