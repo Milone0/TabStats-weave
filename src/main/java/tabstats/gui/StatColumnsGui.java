@@ -32,6 +32,8 @@ public class StatColumnsGui extends GuiScreen {
     private static final int ARROW_WIDTH = 20;
     /** Room between the gamemode button and the first row, where the ordering hint sits. */
     private static final int HINT_GAP = 16;
+    /** Space between the two halves of the list when it is too long for one. */
+    private static final int COLUMN_GAP = 8;
 
     private final GuiScreen parent;
     private int gamemodeIndex;
@@ -75,7 +77,19 @@ public class StatColumnsGui extends GuiScreen {
 
         int centerX = this.width / 2;
         int rowStride = ROW_HEIGHT + ROW_GAP;
-        int blockHeight = ROW_HEIGHT + HINT_GAP + columns.size() * rowStride + 8 + ROW_HEIGHT;
+
+        /*
+         * One list while it fits on screen; otherwise it continues in a second column to the right,
+         * so the buttons at the bottom stay reachable on small GUI scales.
+         */
+        int listColumns = 1;
+        int rowsPerColumn = columns.size();
+        int blockHeight = blockHeight(rowsPerColumn, rowStride);
+        if (32 + blockHeight > this.height && this.width >= ROW_WIDTH * 2 + COLUMN_GAP) {
+            listColumns = 2;
+            rowsPerColumn = (columns.size() + 1) / 2;
+            blockHeight = blockHeight(rowsPerColumn, rowStride);
+        }
         int top = Math.max(32, (this.height - blockHeight) / 2);
 
         this.titleY = top - 22;
@@ -86,12 +100,14 @@ public class StatColumnsGui extends GuiScreen {
                 "Gamemode: " + prettyGamemode(gamemode())));
 
         int toggleWidth = ROW_WIDTH - (ARROW_WIDTH + ROW_GAP) * 2;
-        int rowX = centerX - ROW_WIDTH / 2;
+        int listWidth = listColumns * ROW_WIDTH + (listColumns - 1) * COLUMN_GAP;
+        int listX = centerX - listWidth / 2;
         int shownSoFar = 0;
 
         for (int i = 0; i < columns.size(); i++) {
             StatColumnLayout.Column column = columns.get(i);
-            int rowY = this.listTop + i * rowStride;
+            int rowX = listX + (i / rowsPerColumn) * (ROW_WIDTH + COLUMN_GAP);
+            int rowY = this.listTop + (i % rowsPerColumn) * rowStride;
             int baseId = ROW_ID_BASE + i * ROW_ID_STRIDE;
 
             if (column.isEnabled()) {
@@ -111,10 +127,16 @@ public class StatColumnsGui extends GuiScreen {
             this.buttonList.add(down);
         }
 
-        int bottomY = this.listTop + columns.size() * rowStride + 8;
+        int bottomY = this.listTop + rowsPerColumn * rowStride + 8;
+        int rowX = centerX - ROW_WIDTH / 2;
         int halfWidth = (ROW_WIDTH - ROW_GAP * 2) / 2;
         this.buttonList.add(new GuiButton(ID_RESET, rowX, bottomY, halfWidth, ROW_HEIGHT, "Reset"));
         this.buttonList.add(new GuiButton(ID_DONE, rowX + halfWidth + ROW_GAP * 2, bottomY, halfWidth, ROW_HEIGHT, "Done"));
+    }
+
+    /** Gamemode button, hint, the rows and the Reset/Done line. */
+    private static int blockHeight(int rows, int rowStride) {
+        return ROW_HEIGHT + HINT_GAP + rows * rowStride + 8 + ROW_HEIGHT;
     }
 
     @Override
@@ -188,6 +210,14 @@ public class StatColumnsGui extends GuiScreen {
      */
     private String formatRowLabel(StatColumnLayout.Column column, int position) {
         String name = column.getName().trim();
+        if (StatColumnLayout.PING.equals(column.getKey())) {
+            // Says where the requests go before anyone switches it on
+            name = name + " (bordic.xyz)";
+        } else if (StatColumnLayout.isLive(name)) {
+            // Read from the game itself, not from the API
+            name = name + " (live)";
+        }
+
         if (column.isEnabled()) {
             return ChatColor.GREEN + (position + ". " + name);
         }

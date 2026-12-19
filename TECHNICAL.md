@@ -239,6 +239,23 @@ trailing spaces to widen its column. A stat the layout has no entry for is appen
 dropped, so a column added in a later version shows up instead of silently disappearing. The
 order is stored per gamemode under `StatColumns` in `config.json`.
 
+`HP` and `PING` are *live* columns (`StatColumnLayout.isLive`): every gamemode's layout has
+them, so they move and toggle like the rest, but no game class produces them. `StatsTab` adds
+them to a copy of each row's stat map every frame. The chat commands skip live columns, since
+a looked-up player is usually not in the same game.
+
+- `HP` comes from the first objective in the tab list (display slot 0) or under the name tags
+  (slot 2) that `HealthLabels` accepts - drawn as hearts, or titled `❤`/`♥`/`hp`/`health`.
+  The client is never sent an objective's criteria, so the title is all there is to go by.
+  Without one, the player entity's health plus absorption, within render distance only.
+- `PING` shows the tab entry's latency when it is above 1. In a Hypixel game it never is, and
+  the real latency of other players reaches the client nowhere else, so `PingCache` asks
+  `bordic.xyz/api/v2/resources/ping?uuid=` (no key; one entry per day with min/avg/max) and
+  shows the latest day's average with a `~`. Lookups start only from the draw loop, so only
+  while the column is on and the tab open; at most four at a time, answers kept 30 minutes, a
+  minute's pause after any failure. Nicks and non-v4 UUIDs are never sent. The column is off by
+  default (`HIDDEN_BY_DEFAULT`) because it sends every co-player's UUID to a third party.
+
 ### When stats are loaded again
 
 Players stay cached across worlds, but a winstreak is worthless once a game has ended since it

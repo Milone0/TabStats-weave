@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatColumnLayoutTest {
     private static final List<String> BEDWARS_DEFAULTS =
-            Arrays.asList("TAG", "STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR");
+            Arrays.asList("TAG", "STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING");
 
     private static List<String> keys(List<StatColumnLayout.Column> columns) {
         List<String> keys = new ArrayList<>();
@@ -49,13 +49,13 @@ class StatColumnLayoutTest {
     }
 
     @Test
-    void aFreshLayoutShowsEveryDefaultColumn() {
+    void aFreshLayoutShowsEveryDefaultColumnButPing() {
         StatColumnLayout layout = new StatColumnLayout();
 
         List<StatColumnLayout.Column> columns = layout.getColumns("BEDWARS");
         assertEquals(BEDWARS_DEFAULTS, keys(columns));
         for (StatColumnLayout.Column column : columns) {
-            assertTrue(column.isEnabled(), column.getKey());
+            assertEquals(!"PING".equals(column.getKey()), column.isEnabled(), column.getKey());
         }
     }
 
@@ -78,7 +78,7 @@ class StatColumnLayoutTest {
 
         assertTrue(layout.moveUp("BEDWARS", 1));
         assertTrue(layout.moveDown("BEDWARS", 2));
-        assertEquals(Arrays.asList("STAR", "TAG", "FKDR", "WS", "FINALS", "WLR", "WINS", "BBLR"),
+        assertEquals(Arrays.asList("STAR", "TAG", "FKDR", "WS", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING"),
                 keys(layout.getColumns("BEDWARS")));
 
         assertTrue(layout.toggle("BEDWARS", 0));
@@ -110,10 +110,13 @@ class StatColumnLayoutTest {
         layout.moveUp("BEDWARS", 3);
         layout.toggle("BEDWARS", 0);
 
+        layout.toggle("BEDWARS", BEDWARS_DEFAULTS.indexOf("PING"));
+
         layout.resetToDefaults("BEDWARS");
 
         assertEquals(BEDWARS_DEFAULTS, keys(layout.getColumns("BEDWARS")));
         assertTrue(layout.getColumns("BEDWARS").get(0).isEnabled());
+        assertFalse(layout.getColumns("BEDWARS").get(BEDWARS_DEFAULTS.indexOf("PING")).isEnabled());
     }
 
     @Test
@@ -130,7 +133,7 @@ class StatColumnLayoutTest {
                 + "]}"));
 
         List<StatColumnLayout.Column> columns = layout.getColumns("BEDWARS");
-        assertEquals(Arrays.asList("WINS", "FKDR", "TAG", "STAR", "WS", "FINALS", "WLR", "BBLR"), keys(columns));
+        assertEquals(Arrays.asList("WINS", "FKDR", "TAG", "STAR", "WS", "FINALS", "WLR", "BBLR", "HP", "PING"), keys(columns));
         assertFalse(columns.get(0).isEnabled());
         assertTrue(columns.get(1).isEnabled(), "a bare string counts as shown");
     }
@@ -153,6 +156,55 @@ class StatColumnLayoutTest {
                 assertEquals(before.get(i).isEnabled(), after.get(i).isEnabled(), gamemode + " " + before.get(i).getKey());
             }
         }
+    }
+
+    @Test
+    void everyGamemodeOffersTheLiveColumns() {
+        StatColumnLayout layout = new StatColumnLayout();
+
+        for (String gamemode : StatColumnLayout.GAMEMODES) {
+            List<String> keys = keys(layout.getColumns(gamemode));
+            assertTrue(keys.contains("HP"), gamemode);
+            assertTrue(keys.contains("PING"), gamemode);
+        }
+
+        assertTrue(StatColumnLayout.isLive(" hp "));
+        assertTrue(StatColumnLayout.isLive("Ping"));
+        assertFalse(StatColumnLayout.isLive("FKDR"));
+    }
+
+    @Test
+    void theHpColumnCanBeMovedAndSwitchedOffLikeAnyOther() {
+        StatColumnLayout layout = new StatColumnLayout();
+        int hp = keys(layout.getColumns("SKYWARS")).indexOf("HP");
+
+        assertTrue(layout.moveUp("SKYWARS", hp));
+        assertTrue(layout.toggle("SKYWARS", hp - 1));
+
+        StatColumnLayout loaded = new StatColumnLayout();
+        loaded.loadFrom(new Gson().toJsonTree(layout.toSerializable()).getAsJsonObject());
+        StatColumnLayout.Column moved = loaded.getColumns("SKYWARS").get(hp - 1);
+        assertEquals("HP", moved.getKey());
+        assertFalse(moved.isEnabled());
+    }
+
+    @Test
+    void pingStaysOnOnceSwitchedOn() {
+        StatColumnLayout layout = new StatColumnLayout();
+        int ping = keys(layout.getColumns("BEDWARS")).indexOf("PING");
+        assertTrue(layout.toggle("BEDWARS", ping));
+
+        StatColumnLayout loaded = new StatColumnLayout();
+        loaded.loadFrom(new Gson().toJsonTree(layout.toSerializable()).getAsJsonObject());
+
+        assertTrue(loaded.getColumns("BEDWARS").get(ping).isEnabled());
+    }
+
+    @Test
+    void applyIgnoresLiveColumnsThatHaveNoStat() {
+        StatColumnLayout layout = new StatColumnLayout();
+
+        assertEquals(Arrays.asList("STAR", "FKDR"), names(layout.apply(stats("FKDR", "STAR"), "BEDWARS")));
     }
 
     @Test

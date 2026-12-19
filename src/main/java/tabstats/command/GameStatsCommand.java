@@ -298,11 +298,16 @@ public class GameStatsCommand extends Command {
         }
     }
 
-    /** Every stat of this gamemode, in the configured order, hidden ones included. */
+    /**
+     * Every stat of this gamemode, in the configured order, hidden ones included. HP and PING are
+     * left out: they belong to the tab, not to a lookup.
+     */
     private Set<String> knownStats() {
         Set<String> names = new LinkedHashSet<>();
         for (StatColumnLayout.Column column : ModConfig.getInstance().getStatColumns().getColumns(this.gamemode)) {
-            names.add(column.getKey());
+            if (!StatColumnLayout.isLive(column.getKey())) {
+                names.add(column.getKey());
+            }
         }
         return names;
     }
