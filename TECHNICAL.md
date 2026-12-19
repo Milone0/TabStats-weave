@@ -256,6 +256,48 @@ a looked-up player is usually not in the same game.
   minute's pause after any failure. Nicks and non-v4 UUIDs are never sent. The column is off by
   default (`HIDDEN_BY_DEFAULT`) because it sends every co-player's UUID to a third party.
 
+### Stats without a Hypixel key
+
+`HypixelAPI.getWholeObject` is the one door every stat lookup goes through (the tab and `/bw`
+alike). It asks Hypixel only while `ModConfig.getStatsSource()` is `HYPIXEL`, and otherwise
+`BordicStatsAPI`: `api.bordic.xyz/v3/cache/hypixel?uuid=`, no key.
+
+The source is picked in `StatsSourceGui` and stored as `StatsSource` in `config.json`; Bordic is
+the default. `HYPIXEL` can only be chosen through `HypixelApiKeyGui`, whose *Save & Use* runs
+`HypixelAPI.checkKey` (one player request: 200 or 429 is a known key, 403 an unknown one) and
+selects Hypixel only on a known key. `getStatsSource()` reports Bordic whenever no key is
+stored, and a 403 during play switches the stored source back to Bordic - developer keys expire
+after a few days. A config from before the choice existed has no `StatsSource`; if it holds a
+key, it is read as `HYPIXEL`, so an update does not quietly swap live stats for cached ones.
+bordic.xyz keeps a trimmed copy of Hypixel's player object, so the game classes parse it
+unchanged; its JSON nulls are dropped first so a missing stat reads as missing, the way Hypixel
+leaves one out. Its `lastUpdated` is carried along as `BordicStatsAPI.AS_OF` and ends up in
+`HPlayer.getCachedAt()`, which drives the note above the tab and the age in `/bw`.
+
+What the cache lacks: Duels stats per mode and the active title (`TITLE` stays empty), and the
+best Duels winstreak (`BWS`). It does carry the current winstreak of players who show theirs,
+but `toWholeObject` drops it: data seen while testing was 2-19 hours old, and a winstreak that
+old says nothing about the game at hand, so `WS` shows `-`.
+
+bordic.xyz sits behind Cloudflare, which blocks an address that asks too much - every request,
+the ping API included, then gets a 403 challenge page. A first test game did exactly that:
+sixteen players at once, each failure retried eight times. So:
+
+- Lookups are batched (`BordicBatcher`). Joining a lobby asks for every player within a moment;
+  whatever arrives within 200 ms of the first ask goes out as one
+  `POST /v3/cache/hypixel {"uuids":[...]}` (compact lowercase UUIDs, at most 100 a request),
+  answered as an object keyed by UUID with each value shaped like a single answer. A full lobby
+  is one request instead of sixteen. Batches are sent one after another on their own thread
+  (`TabStats-Bordic`); the lookup threads wait for their player's part. Should bordic.xyz turn
+  the batch down (400/404/405), the batches go out one player at a time from then on.
+- A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
+  through the `ApiThrottleException` the tab already waits on.
+- A player the cache does not have (404, or missing from a batch answer: `NotCachedException`)
+  is shown without stats right away instead of being retried - asking again would get the same
+  answer. Saving a key rechecks every player, so
+cached stats are replaced as soon as a key works. Abyss, the other keyless source Mellow
+uses, refuses clients that do not pose as its own overlay, so it is not used.
+
 ### When stats are loaded again
 
 Players stay cached across worlds, but a winstreak is worthless once a game has ended since it

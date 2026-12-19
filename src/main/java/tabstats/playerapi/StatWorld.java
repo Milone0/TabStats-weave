@@ -7,6 +7,7 @@ import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.playerapi.exception.InvalidKeyException;
+import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
 import tabstats.util.ChatColor;
@@ -249,6 +250,12 @@ public class StatWorld {
              * No key, or one Hypixel rejects. Asking again would only repeat the answer - each tick,
              * for every player. They stay in statAssembly instead; saving a new key rechecks everyone.
              */
+        } catch (NotCachedException ex) {
+            if (versionTwo) {
+                return;
+            }
+            // The cache's answer would not change a moment later; retrying only adds load
+            giveUp(uuid, playerName, displayComponent);
         } catch (PlayerNullException ex) {
             if (versionTwo) {
                 // Version 2 UUIDs with no API data are NPCs and lobby bots - leave in statAssembly so we don't re-fetch
@@ -266,21 +273,25 @@ public class StatWorld {
 
     private void retryLater(UUID uuid, String playerName, String displayComponent, int attempt, long delayMs) {
         if (attempt >= MAX_API_RETRIES) {
-            // Out of retries: show them as a player without stats rather than not at all
             Log.warn("Giving up on the stats of " + playerName + " after " + (attempt + 1) + " attempts");
-            if (getPlayerByUUID(uuid) != null) {
-                // A failed reload: the stats from an earlier game stay, and are not asked for again in this world
-                this.refreshed.add(uuid);
-                this.removeFromStatAssembly(uuid);
-                return;
-            }
-
-            HPlayer bare = new HPlayer(uuid, playerName);
-            cachePlayer(uuid, bare, playerName, displayComponent);
+            giveUp(uuid, playerName, displayComponent);
             return;
         }
 
         fetchStatsWithRetry(uuid, playerName, displayComponent, attempt + 1, delayMs);
+    }
+
+    /** Shows the player without stats rather than not at all, and stops asking for them in this world. */
+    private void giveUp(UUID uuid, String playerName, String displayComponent) {
+        if (getPlayerByUUID(uuid) != null) {
+            // A failed reload: the stats from an earlier game stay, and are not asked for again in this world
+            this.refreshed.add(uuid);
+            this.removeFromStatAssembly(uuid);
+            return;
+        }
+
+        HPlayer bare = new HPlayer(uuid, playerName);
+        cachePlayer(uuid, bare, playerName, displayComponent);
     }
 
     /** Exponential backoff for failed calls: 0, 250, 500, 1000 ... 16000 ms. */

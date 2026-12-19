@@ -11,6 +11,7 @@ import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.playerapi.exception.InvalidKeyException;
+import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
 import tabstats.util.Handler;
@@ -49,6 +50,8 @@ public final class PlayerLookup {
         /** A real account that has never been on Hypixel. */
         NO_HYPIXEL_DATA,
         NO_API_KEY,
+        /** Bordic is the stats source, and its cache has nothing on the player. */
+        NOT_CACHED,
         /** Network trouble, throttling, anything else worth retrying. */
         FAILED
     }
@@ -205,6 +208,8 @@ public final class PlayerLookup {
             return new Result(displayName(player, resolvedName), Status.OK, player);
         } catch (InvalidKeyException ex) {
             return new Result(resolvedName, Status.NO_API_KEY, null);
+        } catch (NotCachedException ex) {
+            return new Result(resolvedName, Status.NOT_CACHED, null);
         } catch (PlayerNullException ex) {
             return new Result(resolvedName, Status.NO_HYPIXEL_DATA, null);
         } catch (PlayerCooldownException ex) {

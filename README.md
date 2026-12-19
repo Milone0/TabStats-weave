@@ -15,8 +15,11 @@ See [TECHNICAL.md](TECHNICAL.md).
 ## Requirements
 
 - Lunar Client with Minecraft **1.8.9**
-- A Hypixel API key from the [Developer Dashboard](https://developer.hypixel.net/dashboard)
-  (the old in-game `/api new` was removed in 2023)
+- Optional: a Hypixel API key from the [Developer Dashboard](https://developer.hypixel.net/dashboard)
+  (the old in-game `/api new` was removed in 2023). Without one, stats come from the
+  [bordic.xyz](https://bordic.xyz) cache: up to about a day old, no winstreaks, and in Duels
+  no title or best winstreak. A line above the tab says so, and `/bw` adds the age to each
+  player
 - The vanilla `1.8.9.jar` at `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar`
   — Weave reads it to build its mappings. If it is missing, launch 1.8.9 once in the
   official Minecraft launcher, or point Weave elsewhere with
@@ -85,7 +88,12 @@ and not to your other versions.
 
 ## Use
 
-- `/tabstats` (or `/ts`) opens the menu — paste your Hypixel key and save
+- `/tabstats` (or `/ts`) opens the menu. *Stats Source...* picks where stats come from;
+  the one in use is framed green:
+  - **Bordic** (default): no key, see Requirements
+  - **Hypixel API**: opens the key field. *Save & Use* checks the key with Hypixel and
+    switches to Hypixel only if it is accepted. A key that expires later switches back to
+    Bordic by itself
 - join a Bedwars, Duels or Skywars lobby and hold Tab
 - scroll with the mouse wheel while Tab is held
 - besides the stats, two columns filled while the tab is open. Like every column they

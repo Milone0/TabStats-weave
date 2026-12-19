@@ -204,10 +204,26 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int fontHeight = this.mc.fontRendererObj.FONT_HEIGHT;
         int textColor = ChatColor.WHITE.getRGB();
 
+        playerList = playerList.subList(0, Math.min(playerList.size(), MAX_TAB_PLAYERS));
+        int playerListSize = playerList.size();
+        this.lastPlayerListSize = playerListSize;
+
+        LiveColumns live = LiveColumns.of(columns, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
+
+        // Every row is resolved up front: the column widths, and the cache line, depend on all of them
+        List<Row> rows = new ArrayList<>(playerListSize);
+        for (NetworkPlayerInfo playerInfo : playerList) {
+            rows.add(resolveRow(playerInfo, statWorld, chatRows, gamemode, live));
+        }
+
         TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null);
         String partyLine = partyLine();
         if (partyLine != null) {
             headerBlock = headerBlock.withLine(partyLine, textWidth(partyLine));
+        }
+        String cacheLine = cacheLine(rows);
+        if (cacheLine != null) {
+            headerBlock = headerBlock.withLine(cacheLine, textWidth(cacheLine));
         }
         TextBlock footerBlock = createTextBlock(this.renderHeaderFooter ? this.footer : null);
         int headerHeight = headerBlock.height(fontHeight);
@@ -224,18 +240,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
         if (scoreObjectiveIn != null && scoreObjectiveIn.getRenderType() == IScoreObjectiveCriteria.EnumRenderType.HEARTS) {
             // Health is drawn inside the objective column, which needs the room for it
             objectiveLabelWidth = Math.max(objectiveLabelWidth, 5 + this.mc.fontRendererObj.getStringWidth("20.0hp"));
-        }
-
-        playerList = playerList.subList(0, Math.min(playerList.size(), MAX_TAB_PLAYERS));
-        int playerListSize = playerList.size();
-        this.lastPlayerListSize = playerListSize;
-
-        LiveColumns live = LiveColumns.of(columns, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
-
-        // Every row is resolved up front: the column widths depend on all of them
-        List<Row> rows = new ArrayList<>(playerListSize);
-        for (NetworkPlayerInfo playerInfo : playerList) {
-            rows.add(resolveRow(playerInfo, statWorld, chatRows, gamemode, live));
         }
 
         int nameColumnWidth = this.mc.fontRendererObj.getStringWidth(MAX_RANK_SAMPLE) + 10;
@@ -509,6 +513,26 @@ public class StatsTab extends GuiPlayerTabOverlay {
         return color + Integer.toString(MathHelper.ceiling_float_int(health));
     }
 
+
+    /**
+     * A note above the list when stats come from the bordic.xyz cache, saying how old the oldest
+     * of them are - they can be a day behind, which matters. Null when none do.
+     */
+    private static String cacheLine(List<Row> rows) {
+        long oldest = Long.MAX_VALUE;
+        for (Row row : rows) {
+            if (row.hPlayer != null && row.hPlayer.isFromCache()) {
+                oldest = Math.min(oldest, row.hPlayer.getCachedAt());
+            }
+        }
+
+        if (oldest == Long.MAX_VALUE) {
+            return null;
+        }
+
+        return ChatColor.GRAY + "Stats from bordic.xyz: up to "
+                + StatFormatting.age(System.currentTimeMillis() - oldest) + " old, no winstreaks";
+    }
 
     /**
      * The count of full parties that joined the pre-game lobby, shown above the player list -

@@ -1,6 +1,8 @@
 package tabstats.playerapi.api;
 
 import tabstats.config.ModConfig;
+import tabstats.config.StatsSource;
+import tabstats.util.Handler;
 import tabstats.playerapi.exception.*;
 import tabstats.util.Log;
 import com.google.gson.JsonElement;
@@ -34,15 +36,58 @@ public class HypixelAPI {
     private static volatile long notBefore;
     private static volatile String lastRejectedKey;
 
+    /** What Hypixel made of a key, see {@link #checkKey}. */
+    public enum KeyCheck {
+        VALID,
+        INVALID,
+        /** No answer that says either way: offline, Hypixel down, or something unexpected. */
+        UNREACHABLE
+    }
+
+    /** Asked for when a key is checked. Any player does; this one has been around forever. */
+    private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
+
+    /**
+     * Asks Hypixel whether it takes a key, with one player request - the same kind the mod makes
+     * all the time. Blocks; run it off the client thread.
+     */
+    public static KeyCheck checkKey(String apiKey) {
+        String key = apiKey == null ? "" : apiKey.trim();
+        if (key.isEmpty()) {
+            return KeyCheck.INVALID;
+        }
+
+        HttpGet request = new HttpGet(String.format(PLAYER_ENDPOINT, PROBE_UUID));
+        request.addHeader("Accept", "application/json");
+        request.addHeader("API-Key", key);
+        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
+            EntityUtils.consumeQuietly(response.getEntity());
+            int status = response.getStatusLine().getStatusCode();
+            if (status == 200 || status == 429) {
+                // A throttled key is a key Hypixel knows
+                lastRejectedKey = null;
+                return KeyCheck.VALID;
+            }
+            return status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
+        } catch (IOException ex) {
+            return KeyCheck.UNREACHABLE;
+        }
+    }
+
     /** How long requests are paused for, 0 when they may go out right away. */
     public static long millisUntilAllowed() {
         return Math.max(0L, notBefore - System.currentTimeMillis());
     }
 
     /**
+     * Unless Hypixel is the chosen stats source, the answer comes from the bordic.xyz cache instead
+     * ({@link BordicStatsAPI}): older, and without winstreaks, but stats all the same. Such an
+     * answer carries {@link BordicStatsAPI#AS_OF}. A key Hypixel rejects switches the source back
+     * to Bordic, so an expired key leaves older stats behind rather than an empty tab.
+     *
      * @param uuid Target player's UUID
      * @return JsonObject of the player's whole api result, with a non-null "player" object
-     * @throws InvalidKeyException If Hypixel API Key is missing or Invalid
+     * @throws InvalidKeyException never at the moment: a missing or rejected key falls back to the cache
      * @throws PlayerNullException If Target Player UUID is returned Null from the Hypixel API
      * @throws ApiThrottleException If requests are paused, or Hypixel throttled this one
      * @throws PlayerCooldownException If Hypixel refused this player because they were asked for a moment ago
@@ -50,9 +95,10 @@ public class HypixelAPI {
      * @throws BadJsonException If the answer was not a JSON object
      */
     public JsonObject getWholeObject(UUID uuid) throws InvalidKeyException, PlayerNullException, ApiRequestException, BadJsonException {
-        String apiKey = ModConfig.getInstance().getApiKey().trim();
-        if (apiKey.isEmpty()) {
-            throw new InvalidKeyException();
+        ModConfig config = ModConfig.getInstance();
+        String apiKey = config.getApiKey().trim();
+        if (config.getStatsSource() != StatsSource.HYPIXEL || apiKey.isEmpty()) {
+            return new BordicStatsAPI().getWholeObject(uuid);
         }
 
         long wait = millisUntilAllowed();
@@ -124,9 +170,14 @@ public class HypixelAPI {
             if (status == 403 || "Invalid API key".equalsIgnoreCase(cause)) {
                 if (!apiKey.equals(lastRejectedKey)) {
                     lastRejectedKey = apiKey;
-                    Log.warn("Hypixel rejected the API key - set a new one with /tabstats");
+                    Log.warn("Hypixel rejected the API key - switching the stats source to Bordic; set a new key under /tabstats -> Stats Source");
+                    // Developer keys expire after a few days; older stats beat an empty tab
+                    Handler.onClientThread(() -> {
+                        ModConfig.getInstance().setStatsSource(StatsSource.BORDIC);
+                        ModConfig.getInstance().save();
+                    });
                 }
-                throw new InvalidKeyException();
+                return new BordicStatsAPI().getWholeObject(uuid);
             }
 
             throw cause.isEmpty() ? new ApiRequestException("Hypixel API request failed (HTTP " + status + ")") : new ApiRequestException(cause);
