@@ -263,9 +263,13 @@ alike). It asks Hypixel only while `ModConfig.getStatsSource()` is `HYPIXEL`, an
 `BordicStatsAPI`: `api.bordic.xyz/v3/cache/hypixel?uuid=`, no key.
 
 The source is picked in `StatsSourceGui` and stored as `StatsSource` in `config.json`; Bordic is
-the default. `HYPIXEL` can only be chosen through `HypixelApiKeyGui`, whose *Save & Use* runs
-`HypixelAPI.checkKey` (one player request: 200 or 429 is a known key, 403 an unknown one) and
-selects Hypixel only on a known key. `getStatsSource()` reports Bordic whenever no key is
+the default. `HYPIXEL` is only chosen with a key `HypixelAPI.checkKey` accepted (one player
+request: 200 or 429 is a known key, 403 an unknown one) - by the *Use* button in the list, which
+checks the stored key first, or by `HypixelApiKeyGui` when the list sent the player there for
+lack of a key. Both list screens share `SourceListGui` (name button opens the settings, a
+narrow button switches the source); keyed settings screens share `CheckedKeyGui`, and keys a
+source accepted this session are remembered in `VerifiedKeys`, so turning it on right after
+saving does not ask again. `getStatsSource()` reports Bordic whenever no key is
 stored, and a 403 during play switches the stored source back to Bordic - developer keys expire
 after a few days. A config from before the choice existed has no `StatsSource`; if it holds a
 key, it is read as `HYPIXEL`, so an update does not quietly swap live stats for cached ones.
@@ -291,12 +295,37 @@ sixteen players at once, each failure retried eight times. So:
   (`TabStats-Bordic`); the lookup threads wait for their player's part. Should bordic.xyz turn
   the batch down (400/404/405), the batches go out one player at a time from then on.
 - A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
-  through the `ApiThrottleException` the tab already waits on.
+  through the `ApiThrottleException` the tab already waits on. The ping lookup (`PingAPI`)
+  keeps to the same pause and closes it on a 403 of its own, so neither keeps a block alive.
 - A player the cache does not have (404, or missing from a batch answer: `NotCachedException`)
   is shown without stats right away instead of being retried - asking again would get the same
   answer. Saving a key rechecks every player, so
 cached stats are replaced as soon as a key works. Abyss, the other keyless source Mellow
 uses, refuses clients that do not pose as its own overlay, so it is not used.
+
+### Blacklist tags
+
+The `TAG` column (Bedwars) is filled by `BlacklistTags` from every tag source that is on
+(`TagSource`: Urchin, Xadia; `/tabstats` -> *Blacklists...*). A source counts as active when it
+is in the config's `TagSources` list **and** has a key; it gets onto the list only through its
+*On* button or its settings screen (`TagSourceSettingsGui`), once the source accepted the key (`checkKey`: one probe lookup,
+2xx/429 valid, 401/403 invalid). A config from before the list keeps Urchin on if it had a key.
+
+- Urchin: `POST https://api.urchin.gg/v3/players {"uuids":[...]}`, key in `X-API-Key`.
+- Xadia: `POST https://xadia.club/v1/players {"players":[...],"verified_only":..}`, key in
+  `X-API-Key`, answered `{"results":[{"query","found","tags":[{"type","label","reason","verified"}]}]}`.
+  Taken from Mellow's client; not tried against the live API here, for want of a key.
+
+Lookups made within 125 ms share one request per source. Each source's answers are cached apart
+for the session, by compact UUID, as its most serious tag or none. A tag is *pending* while no
+active source answered and *complete* once all did; Bedwars shows what is there and asks again
+(three times, 15 s apart and growing) for the sources still missing. All tags sit on one scale
+(confirmed > blatant/hacker > closet/risky > sniper > possible > legit sniper > caution >
+replays needed > account/alt > anything else; Urchin's short forms as on urchin.gg: S, BC,
+CC closet, CCC confirmed, RN); the column shows the top one, the chat announces each source's
+tag once per session. Changing a key or Xadia's verified-only setting drops that source's
+answers; turning a source on or off reloads the players, since whether a player has a TAG cell
+is settled when they are loaded.
 
 ### When stats are loaded again
 

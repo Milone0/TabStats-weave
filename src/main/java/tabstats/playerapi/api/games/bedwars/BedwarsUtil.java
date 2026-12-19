@@ -94,7 +94,7 @@ public abstract class BedwarsUtil extends HGameBase {
         return ChatColor.DARK_PURPLE;
     }
 
-    /** The identity Urchin is asked about: the player's UUID. */
+    /** The identity the tag sources are asked about: the player's UUID. */
     protected String getLookupIdentity() {
         String uuid = getPlayerUUID();
         if (uuid == null) {

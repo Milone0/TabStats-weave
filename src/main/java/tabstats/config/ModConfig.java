@@ -4,6 +4,7 @@ import tabstats.TabStats;
 import tabstats.util.Handler;
 import tabstats.util.Log;
 import net.minecraft.client.Minecraft;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -12,7 +13,11 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.Writer;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
 
 import static tabstats.config.ModConfigNames.APIKEY;
 import static tabstats.config.ModConfigNames.BED_ALERT;
@@ -20,13 +25,20 @@ import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.SHOUT;
 import static tabstats.config.ModConfigNames.STAT_COLUMNS;
 import static tabstats.config.ModConfigNames.STATS_SOURCE;
+import static tabstats.config.ModConfigNames.TAG_SOURCES;
 import static tabstats.config.ModConfigNames.MOD_ENABLED;
 import static tabstats.config.ModConfigNames.URCHIN_API_KEY;
+import static tabstats.config.ModConfigNames.XADIA_API_KEY;
+import static tabstats.config.ModConfigNames.XADIA_VERIFIED_ONLY;
 
 public class ModConfig {
     private static final String CONFIG_FILENAME = "config.json";
     private String apiKey;
     private String urchinApiKey;
+    private String xadiaApiKey;
+    /** Turned on in the Blacklists screen; a source counts only while its key is set as well. */
+    private final Set<TagSource> tagSources = EnumSet.noneOf(TagSource.class);
+    private volatile boolean xadiaVerifiedOnly = true;
     private static ModConfig instance;
     private File configFile;
     private volatile boolean renderHeaderFooter = true;
@@ -51,6 +63,69 @@ public class ModConfig {
     public synchronized String getUrchinApiKey() {
         reloadKeysFromDiskIfNeeded();
         return this.urchinApiKey == null ? "" : this.urchinApiKey;
+    }
+
+    public synchronized String getXadiaApiKey() {
+        reloadKeysFromDiskIfNeeded();
+        return this.xadiaApiKey == null ? "" : this.xadiaApiKey;
+    }
+
+    public synchronized void setXadiaApiKey(String key) {
+        if (!normalizeKey(key).equals(normalizeKey(this.xadiaApiKey))) {
+            this.xadiaApiKey = key;
+        }
+    }
+
+    public String getTagSourceKey(TagSource source) {
+        return source == TagSource.XADIA ? getXadiaApiKey() : getUrchinApiKey();
+    }
+
+    public void setTagSourceKey(TagSource source, String key) {
+        if (source == TagSource.XADIA) {
+            setXadiaApiKey(key);
+        } else {
+            setUrchinApiKey(key);
+        }
+    }
+
+    /** Whether tags are asked of a source: turned on, and with a key set. */
+    public boolean isTagSourceActive(TagSource source) {
+        synchronized (this.tagSources) {
+            if (!this.tagSources.contains(source)) {
+                return false;
+            }
+        }
+        return !getTagSourceKey(source).trim().isEmpty();
+    }
+
+    /** The sources tags are asked of right now, see {@link #isTagSourceActive}. */
+    public List<TagSource> getActiveTagSources() {
+        List<TagSource> active = new ArrayList<>();
+        for (TagSource source : TagSource.values()) {
+            if (isTagSourceActive(source)) {
+                active.add(source);
+            }
+        }
+        return active;
+    }
+
+    public void setTagSourceEnabled(TagSource source, boolean enabled) {
+        synchronized (this.tagSources) {
+            if (enabled) {
+                this.tagSources.add(source);
+            } else {
+                this.tagSources.remove(source);
+            }
+        }
+    }
+
+    /** Whether Xadia is asked for verified tags only, leaving out reports nobody has checked yet. */
+    public boolean isXadiaVerifiedOnly() {
+        return this.xadiaVerifiedOnly;
+    }
+
+    public void setXadiaVerifiedOnly(boolean value) {
+        this.xadiaVerifiedOnly = value;
     }
 
     /**
@@ -142,10 +217,12 @@ public class ModConfig {
         }
 
         long modified = file.lastModified();
-        if (this.apiKey == null || this.urchinApiKey == null || modified != this.configLastLoaded) {
+        if (this.apiKey == null || this.urchinApiKey == null || this.xadiaApiKey == null
+                || modified != this.configLastLoaded) {
             JsonObject config = readConfig();
             this.apiKey = keyFromDisk(this.apiKey, getString(config, APIKEY));
             this.urchinApiKey = keyFromDisk(this.urchinApiKey, getString(config, URCHIN_API_KEY));
+            this.xadiaApiKey = keyFromDisk(this.xadiaApiKey, getString(config, XADIA_API_KEY));
             this.configLastLoaded = modified;
         }
     }
@@ -186,6 +263,9 @@ public class ModConfig {
                 defaults.addProperty(STATS_SOURCE.toString(), StatsSource.BORDIC.configValue());
                 defaults.addProperty(APIKEY.toString(), "");
                 defaults.addProperty(URCHIN_API_KEY.toString(), "");
+                defaults.addProperty(XADIA_API_KEY.toString(), "");
+                defaults.add(TAG_SOURCES.toString(), new JsonArray());
+                defaults.addProperty(XADIA_VERIFIED_ONLY.toString(), true);
                 defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
                 defaults.add(SHOUT.toString(), Handler.getGson().toJsonTree(this.shoutSettings.toSerializable()));
 
@@ -208,6 +288,9 @@ public class ModConfig {
         JsonObject config = readConfig();
         apiKey = getString(config, APIKEY);
         urchinApiKey = getString(config, URCHIN_API_KEY);
+        xadiaApiKey = getString(config, XADIA_API_KEY);
+        xadiaVerifiedOnly = getBoolean(config, XADIA_VERIFIED_ONLY, true);
+        loadTagSources(config);
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
         modEnabled = getBoolean(config, MOD_ENABLED, true);
         bedAlert = getBoolean(config, BED_ALERT, false);
@@ -221,6 +304,37 @@ public class ModConfig {
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
         configLastLoaded = getFile().lastModified();
+    }
+
+    /**
+     * A config from before the Blacklists screen has no list: Urchin was the only source then, and
+     * on whenever its key was set - so it stays on for whoever had one.
+     */
+    private void loadTagSources(JsonObject config) {
+        JsonElement stored = config == null ? null : config.get(TAG_SOURCES.toString());
+        synchronized (this.tagSources) {
+            this.tagSources.clear();
+            if (stored != null && stored.isJsonArray()) {
+                for (JsonElement element : stored.getAsJsonArray()) {
+                    TagSource source = element.isJsonPrimitive() ? TagSource.fromConfig(element.getAsString()) : null;
+                    if (source != null) {
+                        this.tagSources.add(source);
+                    }
+                }
+            } else if (urchinApiKey != null && !urchinApiKey.trim().isEmpty()) {
+                this.tagSources.add(TagSource.URCHIN);
+            }
+        }
+    }
+
+    private List<String> tagSourcesForConfig() {
+        List<String> values = new ArrayList<>();
+        synchronized (this.tagSources) {
+            for (TagSource source : this.tagSources) {
+                values.add(source.configValue());
+            }
+        }
+        return values;
     }
 
     public File getFile() {
@@ -262,6 +376,9 @@ public class ModConfig {
         map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
         map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
+        map.put(XADIA_API_KEY.toString(), this.xadiaApiKey == null ? "" : this.xadiaApiKey);
+        map.put(TAG_SOURCES.toString(), tagSourcesForConfig());
+        map.put(XADIA_VERIFIED_ONLY.toString(), this.xadiaVerifiedOnly);
         map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());
         map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
         File file = getFile();

@@ -8,6 +8,7 @@ import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.util.EntityUtils;
 import tabstats.playerapi.exception.ApiRequestException;
+import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.util.BuildInfo;
 
 import java.io.IOException;
@@ -30,6 +31,11 @@ public class PingAPI {
      * @return the average ping of the most recent recorded day, or {@link #NO_DATA}
      */
     public int fetchAveragePing(String compactUuid) throws ApiRequestException {
+        long wait = BordicStatsAPI.millisUntilAllowed();
+        if (wait > 0L) {
+            throw new ApiThrottleException(false, wait);
+        }
+
         HttpGet request = new HttpGet(ENDPOINT + compactUuid);
         request.setHeader("Accept", "application/json");
         request.setHeader("User-Agent", USER_AGENT);
@@ -42,6 +48,10 @@ public class PingAPI {
             // A player bordic.xyz has never seen is a 404, not an error
             if (status == 404) {
                 return NO_DATA;
+            }
+
+            if (status == 403) {
+                throw BordicStatsAPI.refused();
             }
 
             if (status < 200 || status >= 300) {

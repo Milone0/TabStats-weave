@@ -36,14 +36,6 @@ public class HypixelAPI {
     private static volatile long notBefore;
     private static volatile String lastRejectedKey;
 
-    /** What Hypixel made of a key, see {@link #checkKey}. */
-    public enum KeyCheck {
-        VALID,
-        INVALID,
-        /** No answer that says either way: offline, Hypixel down, or something unexpected. */
-        UNREACHABLE
-    }
-
     /** Asked for when a key is checked. Any player does; this one has been around forever. */
     private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
 
@@ -87,14 +79,13 @@ public class HypixelAPI {
      *
      * @param uuid Target player's UUID
      * @return JsonObject of the player's whole api result, with a non-null "player" object
-     * @throws InvalidKeyException never at the moment: a missing or rejected key falls back to the cache
      * @throws PlayerNullException If Target Player UUID is returned Null from the Hypixel API
      * @throws ApiThrottleException If requests are paused, or Hypixel throttled this one
      * @throws PlayerCooldownException If Hypixel refused this player because they were asked for a moment ago
      * @throws ApiRequestException If the request failed in any other way, network errors included
      * @throws BadJsonException If the answer was not a JSON object
      */
-    public JsonObject getWholeObject(UUID uuid) throws InvalidKeyException, PlayerNullException, ApiRequestException, BadJsonException {
+    public JsonObject getWholeObject(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
         ModConfig config = ModConfig.getInstance();
         String apiKey = config.getApiKey().trim();
         if (config.getStatsSource() != StatsSource.HYPIXEL || apiKey.isEmpty()) {

@@ -107,7 +107,7 @@ public final class ShoutPlayer {
         return this.state != State.LOADING;
     }
 
-    /** Nicked or tagged by Urchin: worth a warning whatever the stats say. */
+    /** Nicked or tagged by a blacklist: worth a warning whatever the stats say. */
     public boolean isFlagged() {
         return this.state == State.NICKED || this.tagged;
     }

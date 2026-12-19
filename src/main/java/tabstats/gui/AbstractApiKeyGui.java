@@ -41,11 +41,29 @@ abstract class AbstractApiKeyGui extends GuiScreen {
      * Called after Save with the key now stored, whether or not it changed - a screen that checks
      * keys checks it again either way.
      */
-    protected void afterSave(String key, boolean changed) {
+    protected void afterSave(String key) {
     }
 
     /** Called after Clear removed a stored key. */
     protected void afterClear() {
+    }
+
+    /** Adds the screen's own settings below the status line, starting at {@code y}. */
+    protected void addExtraButtons(int x, int y, int width) {
+    }
+
+    /** How much room {@link #addExtraButtons} takes, so the info lines go below it. */
+    protected int extraHeight() {
+        return 0;
+    }
+
+    /** What the source is like, drawn at the bottom of the screen; none by default. */
+    protected String[] infoLines() {
+        return new String[0];
+    }
+
+    /** Handles a button added by {@link #addExtraButtons}; ids from 10 up are free. */
+    protected void extraAction(GuiButton button) {
     }
 
     @Override
@@ -53,7 +71,9 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         super.initGui();
         this.buttonList.clear();
 
-        this.titleY = this.height / 2 - 60;
+        // Room for the info lines below: the whole block is centred
+        int blockHeight = 110 + extraHeight() + (infoLines().length == 0 ? 0 : 8 + infoLines().length * 11);
+        this.titleY = Math.max(10, (this.height - blockHeight) / 2);
         this.fieldWidth = Math.max(220, this.fontRendererObj.getStringWidth("WWWWWWWW-WWWW-WWWW-WWWW-WWWWWWWWWWWW") + 10);
         this.fieldX = this.width / 2 - this.fieldWidth / 2;
         this.fieldY = this.titleY + 32;
@@ -74,6 +94,8 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         this.buttonList.add(new GuiButton(0, this.fieldX, this.buttonRowY, actionButtonWidth, 20, saveLabel()));
         this.buttonList.add(new GuiButton(1, this.fieldX + actionButtonWidth + buttonSpacing, this.buttonRowY, actionButtonWidth, 20, "Clear"));
         this.buttonList.add(new GuiButton(2, this.fieldX + (actionButtonWidth + buttonSpacing) * 2, this.buttonRowY, actionButtonWidth, 20, "Back"));
+
+        addExtraButtons(this.fieldX, this.buttonRowY + 46, this.fieldWidth);
     }
 
     @Override
@@ -92,6 +114,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
                 toggleVisibility(button);
                 break;
             default:
+                extraAction(button);
                 break;
         }
     }
@@ -110,7 +133,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
             triggerPlayerRefresh();
         }
 
-        afterSave(newKey, changed);
+        afterSave(newKey);
     }
 
     private void handleClear() {
@@ -181,6 +204,18 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         String status = statusLine();
         if (status != null) {
             drawCenteredString(this.fontRendererObj, status, this.width / 2, this.buttonRowY + 30, 0xFFFFFF);
+        }
+
+        // Left-aligned lines, the block as a whole centred
+        String[] info = infoLines();
+        int infoWidth = 0;
+        for (String line : info) {
+            infoWidth = Math.max(infoWidth, this.fontRendererObj.getStringWidth(line));
+        }
+        int infoX = this.width / 2 - infoWidth / 2;
+        int infoY = this.buttonRowY + 46 + extraHeight() + 8;
+        for (int i = 0; i < info.length; i++) {
+            drawString(this.fontRendererObj, info[i], infoX, infoY + i * 11, 0xFFFFFF);
         }
     }
 

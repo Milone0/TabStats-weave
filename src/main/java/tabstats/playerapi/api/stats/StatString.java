@@ -1,7 +1,7 @@
 package tabstats.playerapi.api.stats;
 
 public class StatString extends Stat {
-    /** Volatile: the Urchin TAG is filled in by a worker thread while the tab draws it. */
+    /** Volatile: the blacklist TAG is filled in by a worker thread while the tab draws it. */
     private volatile String value;
 
     public StatString(String statName, String value) {

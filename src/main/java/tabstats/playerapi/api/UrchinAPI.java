@@ -86,14 +86,46 @@ public class UrchinAPI {
         return results;
     }
 
-    private JsonObject execute(String apiKey, String body) throws ApiRequestException, BadJsonException {
+    /** Asked for when a key is checked. Any player does. */
+    private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
+
+    /** Asks Urchin about one player to see whether it takes the key. Blocks; run it off the client thread. */
+    public static KeyCheck checkKey(String apiKey) {
+        String key = apiKey == null ? "" : apiKey.trim();
+        if (key.isEmpty()) {
+            return KeyCheck.INVALID;
+        }
+
+        JsonObject payload = new JsonObject();
+        JsonArray uuids = new JsonArray();
+        uuids.add(new JsonPrimitive(PROBE_UUID));
+        payload.add("uuids", uuids);
+
+        try (CloseableHttpResponse response = Http.CLIENT.execute(playersRequest(key, payload.toString()))) {
+            EntityUtils.consumeQuietly(response.getEntity());
+            int status = response.getStatusLine().getStatusCode();
+            if ((status >= 200 && status < 300) || status == 429) {
+                return KeyCheck.VALID;
+            }
+            return status == 401 || status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
+        } catch (IOException ex) {
+            return KeyCheck.UNREACHABLE;
+        }
+    }
+
+    /** A batch lookup of the players in {@code body}, as both the lookup and the key check send it. */
+    private static HttpPost playersRequest(String apiKey, String body) {
         HttpPost request = new HttpPost(PLAYERS_ENDPOINT);
         request.setHeader("Accept", "application/json");
-        request.setHeader("Content-Type", "application/json");
         request.setHeader("User-Agent", USER_AGENT);
         // A header rather than a query parameter, so the key never ends up in a logged URL
         request.setHeader("X-API-Key", apiKey);
         request.setEntity(new StringEntity(body, ContentType.APPLICATION_JSON));
+        return request;
+    }
+
+    private JsonObject execute(String apiKey, String body) throws ApiRequestException, BadJsonException {
+        HttpPost request = playersRequest(apiKey, body);
 
         try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
             int statusCode = response.getStatusLine().getStatusCode();
@@ -224,6 +256,7 @@ public class UrchinAPI {
         BLATANT_CHEATER("blatant_cheater"),
         CLOSET_CHEATER("closet_cheater"),
         CAUTION("caution"),
+        REPLAYS_NEEDED("replays_needed"),
         ACCOUNT("account"),
         INFO("info");
 
@@ -256,7 +289,7 @@ public class UrchinAPI {
         private final String addedOn;
         private final String reason;
 
-        private UrchinReport(UrchinReportType type, String addedOn, String reason) {
+        UrchinReport(UrchinReportType type, String addedOn, String reason) {
             this.type = type;
             this.addedOn = addedOn == null ? "" : addedOn;
             this.reason = reason == null ? "" : reason;

@@ -8,7 +8,10 @@ public enum ModConfigNames {
     STAT_COLUMNS("StatColumns"),
     SHOUT("Shout"),
     BED_ALERT("BedAlert"),
-    STATS_SOURCE("StatsSource");
+    STATS_SOURCE("StatsSource"),
+    XADIA_API_KEY("XadiaApiKey"),
+    TAG_SOURCES("TagSources"),
+    XADIA_VERIFIED_ONLY("XadiaVerifiedOnly");
 
     private final String name;
 
