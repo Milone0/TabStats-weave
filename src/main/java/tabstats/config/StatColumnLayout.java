@@ -23,6 +23,25 @@ public final class StatColumnLayout {
     /** The gamemodes {@link tabstats.util.Gamemodes} can resolve, in the order the GUI cycles them. */
     public static final String[] GAMEMODES = {"BEDWARS", "SKYWARS", "DUELS"};
 
+    /** A player's health, read live from the game rather than from the Hypixel API. */
+    public static final String HP = "HP";
+    /**
+     * A player's latency. Hypixel reports 1 for everyone in a game, so this is mostly the player's
+     * usual ping as bordic.xyz has recorded it - see {@link tabstats.playerapi.PingCache}.
+     */
+    public static final String PING = "PING";
+    /**
+     * Columns the tab fills while it is drawn instead of from the Hypixel stats. They are in every
+     * gamemode's layout so they can be moved and switched off like the rest, but the chat commands
+     * leave them out: a lookup of a player who is not here has nothing to put in them.
+     */
+    private static final List<String> LIVE_COLUMNS = Collections.unmodifiableList(Arrays.asList(HP, PING));
+    /**
+     * Columns that start out switched off. PING asks a third party about every player in the game,
+     * which nobody should get without having chosen it.
+     */
+    private static final List<String> HIDDEN_BY_DEFAULT = Collections.singletonList(PING);
+
     private static final Map<String, List<String>> DEFAULTS = buildDefaults();
 
     private final Map<String, List<Column>> byGamemode = new LinkedHashMap<>();
@@ -58,10 +77,21 @@ public final class StatColumnLayout {
 
     private static Map<String, List<String>> buildDefaults() {
         Map<String, List<String>> defaults = new LinkedHashMap<>();
-        defaults.put("BEDWARS", Arrays.asList("TAG", "STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR"));
-        defaults.put("SKYWARS", Arrays.asList("STAR", "KDR", "KILLS", "WLR", "WINS"));
-        defaults.put("DUELS", Arrays.asList("TITLE", "WS", "BWS", "KILLS", "WLR", "WINS", "LOSSES"));
+        defaults.put("BEDWARS", withLiveColumns("TAG", "STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR"));
+        defaults.put("SKYWARS", withLiveColumns("STAR", "KDR", "KILLS", "WLR", "WINS"));
+        defaults.put("DUELS", withLiveColumns("TITLE", "WS", "BWS", "KILLS", "WLR", "WINS", "LOSSES"));
         return Collections.unmodifiableMap(defaults);
+    }
+
+    private static List<String> withLiveColumns(String... stats) {
+        List<String> columns = new ArrayList<>(Arrays.asList(stats));
+        columns.addAll(LIVE_COLUMNS);
+        return Collections.unmodifiableList(columns);
+    }
+
+    /** Whether a column is filled while the tab is drawn (HP, PING) rather than from the API. */
+    public static boolean isLive(String name) {
+        return LIVE_COLUMNS.contains(normalize(name));
     }
 
     private static String normalize(String name) {
@@ -85,7 +115,7 @@ public final class StatColumnLayout {
         if (defaults != null) {
             for (String name : defaults) {
                 if (indexOf(columns, name) < 0) {
-                    columns.add(new Column(name, true));
+                    columns.add(new Column(name, !HIDDEN_BY_DEFAULT.contains(name)));
                 }
             }
         }
@@ -135,7 +165,7 @@ public final class StatColumnLayout {
         return true;
     }
 
-    /** Puts one gamemode back to the order the stat classes produce, with everything shown. */
+    /** Puts one gamemode back to the default order, with every column shown that is shown by default. */
     public void resetToDefaults(String gamemode) {
         this.byGamemode.remove(normalize(gamemode));
         getColumns(gamemode);

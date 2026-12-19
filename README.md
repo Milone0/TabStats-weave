@@ -88,6 +88,16 @@ and not to your other versions.
 - `/tabstats` (or `/ts`) opens the menu — paste your Hypixel key and save
 - join a Bedwars, Duels or Skywars lobby and hold Tab
 - scroll with the mouse wheel while Tab is held
+- besides the stats, two columns filled while the tab is open. Like every column they
+  can be switched off and moved under `/ts` → *Stat Columns...*, per gamemode; `/bw` and
+  `/bw shout` leave them out:
+  - **HP** (on by default): everyone's health, from the scoreboard objective Hypixel titles
+    with a heart; players within render distance also without one
+  - **PING** (off by default): Hypixel tells every client in a game that everyone has a
+    ping of 1, so this shows the player's *usual* ping instead, e.g. `~126` - the average of
+    the latest day [bordic.xyz](https://bordic.xyz) recorded for them. Not every player has
+    one. Switching it on sends the UUIDs of the players in your games to bordic.xyz; nothing
+    is sent while it is off
 - in a pre-game lobby, every player that writes something in chat is added to the tab list
   with their stats, even though the lobby gives them no tab entry — enough to decide
   whether to skip the lobby before it starts. Those rows disappear again once the game

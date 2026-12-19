@@ -4,10 +4,13 @@ import tabstats.TabStats;
 import tabstats.config.StatColumnLayout;
 import tabstats.playerapi.ChatRevealedPlayer;
 import tabstats.playerapi.HPlayer;
+import tabstats.playerapi.PingCache;
 import tabstats.playerapi.StatWorld;
 import tabstats.listener.GameOverlayListener;
 import tabstats.playerapi.api.stats.Stat;
+import tabstats.playerapi.api.stats.StatString;
 import tabstats.util.ChatColor;
+import tabstats.util.HealthLabels;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
 import tabstats.util.PlayerNames;
@@ -227,10 +230,12 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int playerListSize = playerList.size();
         this.lastPlayerListSize = playerListSize;
 
+        LiveColumns live = LiveColumns.of(columns, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
+
         // Every row is resolved up front: the column widths depend on all of them
         List<Row> rows = new ArrayList<>(playerListSize);
         for (NetworkPlayerInfo playerInfo : playerList) {
-            rows.add(resolveRow(playerInfo, statWorld, chatRows, gamemode));
+            rows.add(resolveRow(playerInfo, statWorld, chatRows, gamemode, live));
         }
 
         int nameColumnWidth = this.mc.fontRendererObj.getStringWidth(MAX_RANK_SAMPLE) + 10;
@@ -338,9 +343,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
                         name = color + hPlayer.getPlayerName();
                     }
                     /* Otherwise keep the name exactly as the server sent it, original team colors included. */
-
-                    drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor);
                 }
+
+                /* Also without API stats: HP does not depend on them. */
+                drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor);
 
                 if (chatRow != null) {
                     name = formatChatRevealedName(hPlayer, chatRow);
@@ -381,26 +387,128 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /** Looks a row's player up once per frame; spectators get no stats, as before. */
-    private Row resolveRow(NetworkPlayerInfo playerInfo, StatWorld statWorld, Map<UUID, ChatRevealedPlayer> chatRows, String gamemode) {
+    private Row resolveRow(NetworkPlayerInfo playerInfo, StatWorld statWorld, Map<UUID, ChatRevealedPlayer> chatRows, String gamemode, LiveColumns live) {
         GameProfile gameProfile = playerInfo.getGameProfile();
         ChatRevealedPlayer chatRow = chatRows.get(gameProfile.getId());
-        if (statWorld == null || playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
+        if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
             return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap());
         }
 
-        IChatComponent displayName = playerInfo.getDisplayName();
-        HPlayer hPlayer = statWorld.getPlayerByIdentity(
-                gameProfile.getId(),
-                displayName != null ? displayName.getFormattedText() : null,
-                gameProfile.getName()
-        );
+        HPlayer hPlayer = null;
+        if (statWorld != null) {
+            IChatComponent displayName = playerInfo.getDisplayName();
+            hPlayer = statWorld.getPlayerByIdentity(
+                    gameProfile.getId(),
+                    displayName != null ? displayName.getFormattedText() : null,
+                    gameProfile.getName()
+            );
+        }
 
         // Only the current gamemode's stats: someone without any shows just their name
         Map<String, Stat> stats = hPlayer == null || gamemode == null
                 ? Collections.<String, Stat>emptyMap()
                 : hPlayer.getGameStatsByKey(gamemode);
+
+        /* A chat-revealed player has no tab entry and no scoreboard line, so nothing live to show. */
+        if (chatRow == null && live.any()) {
+            stats = withLiveStats(stats, playerInfo, hPlayer, live);
+        }
+
         return new Row(playerInfo, hPlayer, chatRow, stats);
     }
+
+    /**
+     * The API stats plus HP and PING. A copy: the API map belongs to the cached player and is
+     * shared by every frame.
+     */
+    private Map<String, Stat> withLiveStats(Map<String, Stat> apiStats, NetworkPlayerInfo playerInfo, HPlayer hPlayer, LiveColumns live) {
+        String health = live.hp ? healthOf(playerInfo, live) : null;
+        String ping = live.ping ? pingOf(playerInfo, hPlayer) : null;
+        if (health == null && ping == null) {
+            return apiStats;
+        }
+
+        Map<String, Stat> stats = new HashMap<>(apiStats);
+        if (health != null) {
+            stats.put(StatColumnLayout.HP, new StatString(StatColumnLayout.HP, health));
+        }
+        if (ping != null) {
+            stats.put(StatColumnLayout.PING, new StatString(StatColumnLayout.PING, ping));
+        }
+        return stats;
+    }
+
+    /**
+     * The ping the server lists when it is a real one. Hypixel lists 1 for everyone in a game, so
+     * then it is the player's usual ping from bordic.xyz instead, marked with a "~" since it is an
+     * average of an earlier day rather than this moment. Null while nothing is known.
+     */
+    private static String pingOf(NetworkPlayerInfo playerInfo, HPlayer hPlayer) {
+        int listed = playerInfo.getResponseTime();
+        if (listed > 1) {
+            return pingColor(listed) + Integer.toString(listed);
+        }
+
+        UUID uuid = playerInfo.getGameProfile().getId();
+        /* Only real accounts: a nick's UUID belongs to nobody, so there is nothing to find for it. */
+        if (uuid == null || uuid.version() != 4 || (hPlayer != null && hPlayer.isNicked())) {
+            return null;
+        }
+
+        int usual = PingCache.get().lookup(uuid);
+        if (usual <= 0) {
+            return null;
+        }
+
+        return pingColor(usual) + "~" + usual;
+    }
+
+    /** Coloured roughly like the vanilla ping bars. */
+    private static ChatColor pingColor(int ping) {
+        return ping < 100 ? ChatColor.GREEN
+                : ping < 150 ? ChatColor.DARK_GREEN
+                : ping < 250 ? ChatColor.YELLOW
+                : ping < 400 ? ChatColor.GOLD
+                : ChatColor.RED;
+    }
+
+    /**
+     * Health in hit points, coloured by how much is left. The scoreboard comes first: Hypixel keeps
+     * everyone's health there, near or far - but only an objective titled like health counts, so a
+     * mode that puts something else in the tab or under the name tags does not show up as HP. The
+     * player entity is the fallback, and only knows players within render distance.
+     */
+    private String healthOf(NetworkPlayerInfo playerInfo, LiveColumns live) {
+        GameProfile profile = playerInfo.getGameProfile();
+        String name = profile.getName();
+        EntityPlayer entity = this.mc.theWorld == null || profile.getId() == null
+                ? null
+                : this.mc.theWorld.getPlayerEntityByUUID(profile.getId());
+
+        float max = entity != null && entity.getMaxHealth() > 0 ? entity.getMaxHealth() : 20.0F;
+        float health;
+
+        if (live.healthObjective != null && name != null
+                && live.scoreboard.entityHasObjective(name, live.healthObjective)) {
+            health = live.scoreboard.getValueFromObjective(name, live.healthObjective).getScorePoints();
+        } else if (entity != null) {
+            health = entity.getHealth() + entity.getAbsorptionAmount();
+        } else {
+            return null;
+        }
+
+        if (health <= 0) {
+            return ChatColor.DARK_GRAY + "0";
+        }
+
+        float fraction = health / max;
+        ChatColor color = fraction > 0.75F ? ChatColor.GREEN
+                : fraction > 0.5F ? ChatColor.YELLOW
+                : fraction > 0.25F ? ChatColor.GOLD
+                : ChatColor.RED;
+        return color + Integer.toString(MathHelper.ceiling_float_int(health));
+    }
+
 
     /**
      * The count of full parties that joined the pre-game lobby, shown above the player list -
@@ -776,6 +884,58 @@ public class StatsTab extends GuiPlayerTabOverlay {
             this.key = key;
             this.label = label;
             this.width = width;
+        }
+    }
+
+    /** Which live columns this frame draws, and where health is read from. Worked out once per frame. */
+    private static final class LiveColumns {
+        /** Display slots that can hold everyone's health: the tab list, then under the name tags. */
+        private static final int[] HEALTH_SLOTS = {0, 2};
+
+        private final boolean hp;
+        private final boolean ping;
+        private final Scoreboard scoreboard;
+        private final ScoreObjective healthObjective;
+
+        private LiveColumns(boolean hp, boolean ping, Scoreboard scoreboard, ScoreObjective healthObjective) {
+            this.hp = hp;
+            this.ping = ping;
+            this.scoreboard = scoreboard;
+            this.healthObjective = healthObjective;
+        }
+
+        private boolean any() {
+            return this.hp || this.ping;
+        }
+
+        private static LiveColumns of(List<StatColumnLayout.Column> columns, Scoreboard scoreboard) {
+            boolean hp = false;
+            boolean ping = false;
+            if (columns != null) {
+                for (StatColumnLayout.Column column : columns) {
+                    hp |= StatColumnLayout.HP.equals(column.getKey());
+                    ping |= StatColumnLayout.PING.equals(column.getKey());
+                }
+            }
+
+            return new LiveColumns(hp, ping, scoreboard, hp ? healthObjective(scoreboard) : null);
+        }
+
+        /** The first displayed objective titled like health, or null when none is. */
+        private static ScoreObjective healthObjective(Scoreboard scoreboard) {
+            if (scoreboard == null) {
+                return null;
+            }
+
+            for (int slot : HEALTH_SLOTS) {
+                ScoreObjective objective = scoreboard.getObjectiveInDisplaySlot(slot);
+                if (objective != null && HealthLabels.isHealth(objective.getDisplayName(),
+                        objective.getRenderType() == IScoreObjectiveCriteria.EnumRenderType.HEARTS)) {
+                    return objective;
+                }
+            }
+
+            return null;
         }
     }
 
