@@ -4,6 +4,7 @@ import tabstats.playerapi.api.games.HypixelGames;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatInt;
 import tabstats.playerapi.api.stats.StatString;
+import tabstats.util.ChatColor;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
@@ -20,8 +21,8 @@ public class Duels extends DuelsUtil {
             return;
         }
 
-        int winstreak = new StatInt("Winstreak", "current_winstreak", duelJson).getValue();
-        int bestWinstreak = new StatInt("Best Winstreak", "best_overall_winstreak", duelJson).getValue();
+        StatInt winstreak = new StatInt("Winstreak", "current_winstreak", duelJson);
+        StatInt bestWinstreak = new StatInt("Best Winstreak", "best_overall_winstreak", duelJson);
         int wins = new StatInt("Wins", "wins", duelJson).getValue();
         int losses = new StatInt("Losses", "losses", duelJson).getValue();
         int kills = new StatInt("Kills", "kills", duelJson).getValue();
@@ -29,8 +30,8 @@ public class Duels extends DuelsUtil {
 
         List<Stat> stats = new ArrayList<>();
         stats.add(new StatString("TITLE", buildTitle(duelJson)));
-        stats.add(new StatString("WS", this.getWSColor(winstreak).toString() + winstreak));
-        stats.add(new StatString("BWS", this.getWSColor(bestWinstreak).toString() + bestWinstreak));
+        stats.add(new StatString("WS", formatWinstreak(winstreak)));
+        stats.add(new StatString("BWS", formatWinstreak(bestWinstreak)));
         stats.add(new StatString("KILLS", this.getKillsColor(kills).toString() + kills));
         stats.add(new StatString("WLR", this.getWlrColor(wlr).toString() + wlr));
         stats.add(new StatString("WINS", /* this sets the color >>*/ this.getWinsColor(wins).toString() + /* this is what's actually displayed >>>*/ wins));
@@ -41,6 +42,18 @@ public class Duels extends DuelsUtil {
     @Override
     public HypixelGames getGame() {
         return HypixelGames.DUELS;
+    }
+
+    /**
+     * A winstreak the answer leaves out is unknown, not 0: players can hide it, and the bordic.xyz
+     * cache never has one.
+     */
+    private String formatWinstreak(StatInt winstreak) {
+        if (!winstreak.isLoadedValue()) {
+            return ChatColor.GRAY + "-";
+        }
+
+        return this.getWSColor(winstreak.getValue()).toString() + winstreak.getValue();
     }
 
     private String buildTitle(JsonObject duelJson) {

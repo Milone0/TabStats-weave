@@ -19,6 +19,7 @@ import static tabstats.config.ModConfigNames.BED_ALERT;
 import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.SHOUT;
 import static tabstats.config.ModConfigNames.STAT_COLUMNS;
+import static tabstats.config.ModConfigNames.STATS_SOURCE;
 import static tabstats.config.ModConfigNames.MOD_ENABLED;
 import static tabstats.config.ModConfigNames.URCHIN_API_KEY;
 
@@ -31,6 +32,7 @@ public class ModConfig {
     private volatile boolean renderHeaderFooter = true;
     private volatile boolean modEnabled = true;
     private volatile boolean bedAlert;
+    private volatile StatsSource statsSource = StatsSource.BORDIC;
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
     private long configLastLoaded = -1L;
@@ -107,6 +109,22 @@ public class ModConfig {
         this.bedAlert = value;
     }
 
+    /**
+     * Where stats come from. Hypixel only while a key is set - picking it requires one Hypixel
+     * accepted, and a key that is cleared or rejected later hands back to Bordic.
+     */
+    public StatsSource getStatsSource() {
+        StatsSource source = this.statsSource;
+        if (source == StatsSource.HYPIXEL && getApiKey().trim().isEmpty()) {
+            return StatsSource.BORDIC;
+        }
+        return source;
+    }
+
+    public void setStatsSource(StatsSource source) {
+        this.statsSource = source == null ? StatsSource.BORDIC : source;
+    }
+
     /** Which stat columns the tab draws, and in what order. Edited through the /tabstats GUI. */
     public StatColumnLayout getStatColumns() {
         return this.statColumns;
@@ -165,6 +183,7 @@ public class ModConfig {
                 defaults.addProperty(MOD_ENABLED.toString(), true);
                 defaults.addProperty(RENDER_HEADER_FOOTER.toString(), true);
                 defaults.addProperty(BED_ALERT.toString(), false);
+                defaults.addProperty(STATS_SOURCE.toString(), StatsSource.BORDIC.configValue());
                 defaults.addProperty(APIKEY.toString(), "");
                 defaults.addProperty(URCHIN_API_KEY.toString(), "");
                 defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
@@ -192,6 +211,13 @@ public class ModConfig {
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
         modEnabled = getBoolean(config, MOD_ENABLED, true);
         bedAlert = getBoolean(config, BED_ALERT, false);
+        StatsSource storedSource = StatsSource.fromConfig(getString(config, STATS_SOURCE));
+        /*
+         * A config from before there was a choice: whoever already had a key kept using Hypixel,
+         * and keeps doing so. Everyone else starts on Bordic, which needs nothing set up.
+         */
+        statsSource = storedSource != null ? storedSource
+                : (apiKey == null || apiKey.trim().isEmpty() ? StatsSource.BORDIC : StatsSource.HYPIXEL);
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
         configLastLoaded = getFile().lastModified();
@@ -233,6 +259,7 @@ public class ModConfig {
         map.put(MOD_ENABLED.toString(), this.modEnabled);
         map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
         map.put(BED_ALERT.toString(), this.bedAlert);
+        map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
         map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
         map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());

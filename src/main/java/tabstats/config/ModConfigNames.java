@@ -7,7 +7,8 @@ public enum ModConfigNames {
     URCHIN_API_KEY("UrchinApiKey"),
     STAT_COLUMNS("StatColumns"),
     SHOUT("Shout"),
-    BED_ALERT("BedAlert");
+    BED_ALERT("BedAlert"),
+    STATS_SOURCE("StatsSource");
 
     private final String name;
 

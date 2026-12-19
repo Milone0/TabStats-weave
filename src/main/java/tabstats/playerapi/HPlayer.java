@@ -1,5 +1,6 @@
 package tabstats.playerapi;
 
+import tabstats.playerapi.api.BordicStatsAPI;
 import tabstats.playerapi.api.games.HGameBase;
 import tabstats.playerapi.api.games.bedwars.Bedwars;
 import tabstats.playerapi.api.games.duels.Duels;
@@ -24,6 +25,11 @@ public class HPlayer {
     private final UUID uuid;
     /** When this entry was made - for a player from the API, when the stats were fetched. */
     private final long loadedAt = System.currentTimeMillis();
+    /**
+     * When the stats were taken from Hypixel, if they came from the bordic.xyz cache rather than
+     * straight from Hypixel; 0 for stats from Hypixel itself.
+     */
+    private long cachedAt;
     private String playerName;
     private String playerRank = "";
     private boolean nicked;
@@ -52,6 +58,11 @@ public class HPlayer {
 
         HPlayer player = new HPlayer(uuid, fallbackName);
         player.setPlayerRank(playerObject);
+
+        JsonElement cachedAt = wholeObject.get(BordicStatsAPI.AS_OF);
+        if (cachedAt != null && cachedAt.isJsonPrimitive()) {
+            player.cachedAt = cachedAt.getAsLong();
+        }
 
         JsonElement displayName = playerObject.get("displayname");
         if (displayName != null && displayName.isJsonPrimitive()) {
@@ -89,6 +100,16 @@ public class HPlayer {
 
     public long getLoadedAt() {
         return this.loadedAt;
+    }
+
+    /** Whether the stats came from the bordic.xyz cache, so may be up to about a day old. */
+    public boolean isFromCache() {
+        return this.cachedAt > 0L;
+    }
+
+    /** When a cached player's stats were taken from Hypixel; 0 for stats straight from Hypixel. */
+    public long getCachedAt() {
+        return this.cachedAt;
     }
 
     /** The formatted stats of one game, in the game's own order; empty when there are none. */

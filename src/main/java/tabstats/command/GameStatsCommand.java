@@ -263,7 +263,11 @@ public class GameStatsCommand extends Command {
             return prefix + name + ChatColor.DARK_GRAY + " - " + ChatColor.RED + "no " + this.tag + " stats";
         }
 
-        return prefix + name + ChatColor.DARK_GRAY + " » " + values;
+        // Cached stats say how old they are: a day can matter for someone who plays a lot
+        String age = player.isFromCache()
+                ? ChatColor.DARK_GRAY + " (" + StatFormatting.age(System.currentTimeMillis() - player.getCachedAt()) + " old)"
+                : "";
+        return prefix + name + ChatColor.DARK_GRAY + " » " + values + age;
     }
 
     /** The stats the command named, in that order, whether or not the tab list shows them. */
@@ -287,8 +291,10 @@ public class GameStatsCommand extends Command {
                 return "no such player (nicked?)";
             case NO_HYPIXEL_DATA:
                 return "never played on Hypixel";
+            case NOT_CACHED:
+                return "bordic.xyz has no stats for them - a Hypixel key (/tabstats -> Stats Source) looks anyone up";
             case NO_API_KEY:
-                return "no Hypixel API key set - use /tabstats";
+                return "no Hypixel API key set - see /tabstats -> Stats Source";
             case RATE_LIMITED:
                 return "Mojang is rate-limiting name lookups, try again in a minute";
             case COOLDOWN:

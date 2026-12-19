@@ -36,6 +36,16 @@ public final class StatFormatting {
         }
     }
 
+    /** How old something is, coarsely: "<1h", "17h", "3d". */
+    public static String age(long ageMs) {
+        long hours = Math.max(0L, ageMs) / 3_600_000L;
+        if (hours < 1L) {
+            return "<1h";
+        }
+
+        return hours < 48L ? hours + "h" : (hours / 24L) + "d";
+    }
+
     /** A stat name in the form everything matches on: trimmed and upper-cased. */
     public static String key(String statName) {
         return statName == null ? "" : statName.trim().toUpperCase(Locale.ROOT);

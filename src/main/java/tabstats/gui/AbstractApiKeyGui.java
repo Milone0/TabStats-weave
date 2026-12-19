@@ -15,6 +15,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
     private int fieldY;
     private int fieldWidth;
     private int titleY;
+    private int buttonRowY;
 
     protected AbstractApiKeyGui(GuiScreen parent) {
         this.parent = parent;
@@ -25,6 +26,27 @@ abstract class AbstractApiKeyGui extends GuiScreen {
     protected abstract String readStoredKey(ModConfig cfg);
 
     protected abstract void storeKey(ModConfig cfg, String value);
+
+    /** The label of the save button. */
+    protected String saveLabel() {
+        return "Save";
+    }
+
+    /** A line under the buttons, e.g. what became of the last save; null for none. */
+    protected String statusLine() {
+        return null;
+    }
+
+    /**
+     * Called after Save with the key now stored, whether or not it changed - a screen that checks
+     * keys checks it again either way.
+     */
+    protected void afterSave(String key, boolean changed) {
+    }
+
+    /** Called after Clear removed a stored key. */
+    protected void afterClear() {
+    }
 
     @Override
     public void initGui() {
@@ -47,11 +69,11 @@ abstract class AbstractApiKeyGui extends GuiScreen {
 
         int buttonSpacing = 4;
         int actionButtonWidth = (this.fieldWidth - buttonSpacing * 2) / 3;
-        int buttonRowY = this.fieldY + 32;
+        this.buttonRowY = this.fieldY + 32;
 
-        this.buttonList.add(new GuiButton(0, this.fieldX, buttonRowY, actionButtonWidth, 20, "Save"));
-        this.buttonList.add(new GuiButton(1, this.fieldX + actionButtonWidth + buttonSpacing, buttonRowY, actionButtonWidth, 20, "Clear"));
-        this.buttonList.add(new GuiButton(2, this.fieldX + (actionButtonWidth + buttonSpacing) * 2, buttonRowY, actionButtonWidth, 20, "Back"));
+        this.buttonList.add(new GuiButton(0, this.fieldX, this.buttonRowY, actionButtonWidth, 20, saveLabel()));
+        this.buttonList.add(new GuiButton(1, this.fieldX + actionButtonWidth + buttonSpacing, this.buttonRowY, actionButtonWidth, 20, "Clear"));
+        this.buttonList.add(new GuiButton(2, this.fieldX + (actionButtonWidth + buttonSpacing) * 2, this.buttonRowY, actionButtonWidth, 20, "Back"));
     }
 
     @Override
@@ -79,13 +101,16 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         String newKey = normalize(this.apiField.getText());
         String currentKey = normalize(readStoredKey(cfg));
 
-        if (!newKey.equals(currentKey)) {
+        boolean changed = !newKey.equals(currentKey);
+        if (changed) {
             storeKey(cfg, newKey);
             cfg.save();
             this.apiField.setText(newKey);
             this.apiField.setRevealing(this.showingApiKey);
             triggerPlayerRefresh();
         }
+
+        afterSave(newKey, changed);
     }
 
     private void handleClear() {
@@ -97,6 +122,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
             this.apiField.setText("");
             this.apiField.setRevealing(this.showingApiKey);
             triggerPlayerRefresh();
+            afterClear();
         }
     }
 
@@ -106,7 +132,8 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         this.apiField.setRevealing(this.showingApiKey);
     }
 
-    private void triggerPlayerRefresh() {
+    /** Loads every player's stats again, e.g. because they now come from somewhere else. */
+    protected static void triggerPlayerRefresh() {
         TabStats instance = TabStats.getTabStats();
         if (instance == null || !instance.isModEnabled() || instance.getStatWorld() == null) {
             return;
@@ -150,6 +177,11 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         drawString(this.fontRendererObj, getScreenTitle() + " Key:", this.fieldX, this.fieldY - 12, 0xAAAAAA);
         this.apiField.drawTextBox();
         super.drawScreen(mouseX, mouseY, partialTicks);
+
+        String status = statusLine();
+        if (status != null) {
+            drawCenteredString(this.fontRendererObj, status, this.width / 2, this.buttonRowY + 30, 0xFFFFFF);
+        }
     }
 
     private String getInitialValue() {
