@@ -6,7 +6,6 @@ import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.playerapi.exception.BadJsonException;
-import tabstats.playerapi.exception.InvalidKeyException;
 import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
@@ -245,11 +244,6 @@ public class StatWorld {
             Log.info("Hypixel refused " + playerName + " as asked for too recently - retrying in "
                     + (ex.getRetryAfterMs() / 1000L) + "s");
             retryLater(uuid, playerName, displayComponent, attempt, ex.getRetryAfterMs());
-        } catch (InvalidKeyException ex) {
-            /*
-             * No key, or one Hypixel rejects. Asking again would only repeat the answer - each tick,
-             * for every player. They stay in statAssembly instead; saving a new key rechecks everyone.
-             */
         } catch (NotCachedException ex) {
             if (versionTwo) {
                 return;

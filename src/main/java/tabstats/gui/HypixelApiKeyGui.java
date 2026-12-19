@@ -4,26 +4,63 @@ import net.minecraft.client.gui.GuiScreen;
 import tabstats.config.ModConfig;
 import tabstats.config.StatsSource;
 import tabstats.playerapi.api.HypixelAPI;
+import tabstats.playerapi.api.KeyCheck;
 import tabstats.util.ChatColor;
-import tabstats.util.Handler;
 
 /**
- * The Hypixel API key, reached from the Stats Source screen. Saving checks the key with Hypixel,
- * and only a key Hypixel accepts makes Hypixel the stats source.
+ * The Hypixel settings, reached from the Stats Source screen: the API key. Hypixel is picked as
+ * the source in that list, and only with a key Hypixel accepted; a key it rejects, or a cleared
+ * one, hands back to Bordic.
  */
-public class HypixelApiKeyGui extends AbstractApiKeyGui {
-    /** What became of the last Save or Clear on this screen; null until there was one. */
-    private String status;
-    /** Counts checks, so the answer to an older one cannot overwrite a newer one. */
-    private int checkGeneration;
-
-    public HypixelApiKeyGui(GuiScreen parent) {
-        super(parent);
+public class HypixelApiKeyGui extends CheckedKeyGui {
+    public HypixelApiKeyGui(GuiScreen parent, boolean useWhenValid) {
+        super(parent, useWhenValid);
     }
 
     @Override
-    protected String getScreenTitle() {
-        return "Hypixel API";
+    protected String sourceName() {
+        return StatsSource.HYPIXEL.getDisplayName();
+    }
+
+    @Override
+    protected KeyCheck check(String key) {
+        return HypixelAPI.checkKey(key);
+    }
+
+    @Override
+    protected boolean isOn() {
+        return ModConfig.getInstance().getStatsSource() == StatsSource.HYPIXEL;
+    }
+
+    @Override
+    protected void turnOn() {
+        use(StatsSource.HYPIXEL);
+    }
+
+    @Override
+    protected void turnOff() {
+        use(StatsSource.BORDIC);
+    }
+
+    @Override
+    protected String onText() {
+        return "Hypixel is the stats source";
+    }
+
+    @Override
+    protected String[] infoLines() {
+        return new String[]{
+                ChatColor.WHITE + "Stats straight from Hypixel's own API.",
+                ChatColor.GREEN + "+ " + ChatColor.GRAY + "Live and complete",
+                ChatColor.GREEN + "+ " + ChatColor.GRAY + "Winstreaks (if shown), Duels per mode, titles",
+                ChatColor.YELLOW + "Key: " + ChatColor.GRAY + "developer.hypixel.net, sign in,",
+                ChatColor.GRAY + "  create a key"
+        };
+    }
+
+    @Override
+    protected String storedKey() {
+        return ModConfig.getInstance().getApiKey().trim();
     }
 
     @Override
@@ -36,89 +73,17 @@ public class HypixelApiKeyGui extends AbstractApiKeyGui {
         cfg.setApiKey(value);
     }
 
-    @Override
-    protected String saveLabel() {
-        return "Save & Use";
-    }
-
-    @Override
-    protected String statusLine() {
-        if (this.status != null) {
-            return this.status;
-        }
-
-        ModConfig cfg = ModConfig.getInstance();
-        if (cfg.getStatsSource() == StatsSource.HYPIXEL) {
-            return ChatColor.GREEN + "Hypixel is the stats source";
-        }
-
-        if (cfg.getApiKey().trim().isEmpty()) {
-            return ChatColor.GRAY + "Get a key at developer.hypixel.net";
-        }
-
-        return ChatColor.YELLOW + "Key saved, but not in use - Save & Use checks it";
-    }
-
-    @Override
-    protected void afterSave(String key, boolean changed) {
-        int generation = ++this.checkGeneration;
-        if (key.isEmpty()) {
-            useBordic();
-            this.status = ChatColor.GRAY + "No key - Bordic stays the stats source";
-            return;
-        }
-
-        this.status = ChatColor.GRAY + "Checking the key with Hypixel...";
-        Handler.asExecutor(() -> {
-            HypixelAPI.KeyCheck result = HypixelAPI.checkKey(key);
-            Handler.onClientThread(() -> applyCheck(generation, key, result));
-        });
-    }
-
-    @Override
-    protected void afterClear() {
-        this.checkGeneration++;
-        useBordic();
-        this.status = ChatColor.GRAY + "Key removed - Bordic is the stats source";
-    }
-
-    private void applyCheck(int generation, String key, HypixelAPI.KeyCheck result) {
-        ModConfig cfg = ModConfig.getInstance();
-        // A later Save or Clear, or a key changed since, makes this answer moot
-        if (generation != this.checkGeneration || !key.equals(cfg.getApiKey().trim())) {
-            return;
-        }
-
-        switch (result) {
-            case VALID:
-                if (cfg.getStatsSource() != StatsSource.HYPIXEL) {
-                    cfg.setStatsSource(StatsSource.HYPIXEL);
-                    cfg.save();
-                    triggerPlayerRefresh();
-                }
-                this.status = ChatColor.GREEN + "Key works - Hypixel is now the stats source";
-                break;
-            case INVALID:
-                useBordic();
-                this.status = ChatColor.RED + "Hypixel rejected this key - Bordic stays the stats source";
-                break;
-            default:
-                this.status = ChatColor.RED + "Could not reach Hypixel - try again in a moment";
-                break;
-        }
-    }
-
     /**
-     * Always stored, even when Bordic is already in effect: with the key cleared, getStatsSource
-     * reports Bordic while "Hypixel" may still be stored - and a key typed in later must not bring
-     * Hypixel back unchecked.
+     * Always stored, even when the source is already in effect: with the key cleared,
+     * getStatsSource reports Bordic while "Hypixel" may still be stored - and a key typed in later
+     * must not bring Hypixel back unchecked.
      */
-    private static void useBordic() {
+    static void use(StatsSource source) {
         ModConfig cfg = ModConfig.getInstance();
-        boolean wasHypixel = cfg.getStatsSource() == StatsSource.HYPIXEL;
-        cfg.setStatsSource(StatsSource.BORDIC);
+        StatsSource before = cfg.getStatsSource();
+        cfg.setStatsSource(source);
         cfg.save();
-        if (wasHypixel) {
+        if (before != cfg.getStatsSource()) {
             triggerPlayerRefresh();
         }
     }

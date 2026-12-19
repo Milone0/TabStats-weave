@@ -1,6 +1,6 @@
 package tabstats.playerapi.api.games.bedwars;
 
-import tabstats.playerapi.api.UrchinTags;
+import tabstats.playerapi.api.BlacklistTags;
 import tabstats.playerapi.api.games.HypixelGames;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatInt;
@@ -14,14 +14,14 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Bedwars extends BedwarsUtil {
-    /** A failed Urchin lookup is tried again this often, this much later each time. */
-    private static final int URCHIN_MAX_RETRIES = 3;
-    private static final long URCHIN_RETRY_DELAY_MS = 15_000L;
+    /** A failed tag lookup is tried again this often, this much later each time. */
+    private static final int TAG_MAX_RETRIES = 3;
+    private static final long TAG_RETRY_DELAY_MS = 15_000L;
 
-    /** Null when no Urchin key was set while this player was loaded. */
+    /** Null when no tag source was active while this player was loaded. */
     private final StatString tagStat;
-    private final AtomicBoolean urchinLookupScheduled = new AtomicBoolean();
-    private int urchinRetries;
+    private final AtomicBoolean tagLookupScheduled = new AtomicBoolean();
+    private int tagRetries;
 
     public Bedwars(String playerName, String playerUUID, JsonObject player) {
         super(playerName, playerUUID);
@@ -52,7 +52,7 @@ public class Bedwars extends BedwarsUtil {
         double bblr = ratio(bedsBroken, bedsLost);
 
         // TAG stays the first column, so it is added before everything else
-        this.tagStat = UrchinTags.activeApiKey().isEmpty() ? null : new StatString("TAG", "");
+        this.tagStat = BlacklistTags.anyActive() ? new StatString("TAG", "") : null;
         if (this.tagStat != null) {
             stats.add(this.tagStat);
         }
@@ -67,7 +67,7 @@ public class Bedwars extends BedwarsUtil {
         setFormattedStats(stats);
 
         if (this.tagStat != null) {
-            scheduleUrchinLookup();
+            scheduleTagLookup();
         }
     }
 
@@ -76,8 +76,8 @@ public class Bedwars extends BedwarsUtil {
         return HypixelGames.BEDWARS;
     }
 
-    private void scheduleUrchinLookup() {
-        if (UrchinTags.activeApiKey().isEmpty()) {
+    private void scheduleTagLookup() {
+        if (!BlacklistTags.anyActive()) {
             return;
         }
 
@@ -86,43 +86,45 @@ public class Bedwars extends BedwarsUtil {
             return;
         }
 
-        UrchinTags.Tag cached = UrchinTags.cached(identity);
+        BlacklistTags.Tag cached = BlacklistTags.cached(identity);
         if (cached != null) {
-            applyUrchinResult(cached);
+            applyTag(cached);
             return;
         }
 
-        if (!this.urchinLookupScheduled.compareAndSet(false, true)) {
+        if (!this.tagLookupScheduled.compareAndSet(false, true)) {
             return;
         }
 
-        UrchinTags.lookUp(identity, result -> {
-            this.urchinLookupScheduled.set(false);
-            if (result.isPending()) {
-                retryUrchinLookupLater();
-            } else {
-                applyUrchinResult(result);
+        BlacklistTags.lookUp(identity, result -> {
+            this.tagLookupScheduled.set(false);
+            if (!result.isPending()) {
+                applyTag(result);
+            }
+            if (!result.isComplete()) {
+                // Some source did not answer: what the others said shows meanwhile
+                retryTagLookupLater();
             }
         });
     }
 
-    /** Urchin did not answer. The TAG cell stays empty until a later attempt gets through. */
-    private void retryUrchinLookupLater() {
-        if (this.urchinRetries >= URCHIN_MAX_RETRIES) {
+    /** A source did not answer. Its part of the TAG cell is missing until a later attempt gets through. */
+    private void retryTagLookupLater() {
+        if (this.tagRetries >= TAG_MAX_RETRIES) {
             return;
         }
 
-        this.urchinRetries++;
-        Handler.schedule(this::scheduleUrchinLookup, URCHIN_RETRY_DELAY_MS * this.urchinRetries);
+        this.tagRetries++;
+        Handler.schedule(this::scheduleTagLookup, TAG_RETRY_DELAY_MS * this.tagRetries);
     }
 
-    private void applyUrchinResult(UrchinTags.Tag data) {
+    private void applyTag(BlacklistTags.Tag data) {
         if (data == null) {
             return;
         }
 
         this.tagStat.setValue(data.getDisplayValue());
-        UrchinTags.announce(data, getPlayerName());
+        BlacklistTags.announce(data, getPlayerName());
     }
 
     private String formatWsValue(StatInt wsStat) {

@@ -1,6 +1,7 @@
 package tabstats.playerapi;
 
 import tabstats.playerapi.api.PingAPI;
+import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.util.Handler;
 import tabstats.util.Log;
 
@@ -86,6 +87,9 @@ public final class PingCache {
                 try {
                     int ping = this.fetcher.fetch(compactUuid);
                     this.entries.put(uuid, new Entry(ping, this.clock.getAsLong() + KEEP_MS));
+                } catch (ApiThrottleException ex) {
+                    // bordic.xyz is paused for everyone, and has already said so in the log
+                    this.pausedUntil = this.clock.getAsLong() + Math.max(ex.getRetryAfterMs(), PAUSE_AFTER_ERROR_MS);
                 } catch (Exception ex) {
                     boolean firstFailure = this.clock.getAsLong() >= this.pausedUntil;
                     this.pausedUntil = this.clock.getAsLong() + PAUSE_AFTER_ERROR_MS;

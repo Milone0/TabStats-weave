@@ -205,7 +205,7 @@ public class ShoutSettingsGui extends GuiScreen {
     }
 
     private static String flaggedLabel(ShoutSettings settings) {
-        return "Nicks & Urchin tags: " + (settings.isAlwaysShowFlagged()
+        return "Nicks & blacklist tags: " + (settings.isAlwaysShowFlagged()
                 ? ChatColor.GREEN + "Always shown" : ChatColor.YELLOW + "Rules apply");
     }
 

@@ -53,7 +53,7 @@ public class TabStatsGui extends GuiScreen {
         int apiButtonY = headerToggleY + rowSpacing;
 
         this.buttonList.add(new GuiButton(7, apiStartX, apiButtonY, halfWidth, buttonHeight, "Stats Source..."));
-        this.buttonList.add(new GuiButton(8, apiStartX + halfWidth + buttonSpacing, apiButtonY, halfWidth, buttonHeight, "Urchin API"));
+        this.buttonList.add(new GuiButton(8, apiStartX + halfWidth + buttonSpacing, apiButtonY, halfWidth, buttonHeight, "Blacklists..."));
     }
 
     @Override
@@ -104,7 +104,7 @@ public class TabStatsGui extends GuiScreen {
         } else if (button.id == 7) {
             Minecraft.getMinecraft().displayGuiScreen(new StatsSourceGui(this));
         } else if (button.id == 8) {
-            Minecraft.getMinecraft().displayGuiScreen(new UrchinApiKeyGui(this));
+            Minecraft.getMinecraft().displayGuiScreen(new BlacklistSourcesGui(this));
         }
     }
 

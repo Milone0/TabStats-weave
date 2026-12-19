@@ -293,8 +293,6 @@ public class GameStatsCommand extends Command {
                 return "never played on Hypixel";
             case NOT_CACHED:
                 return "bordic.xyz has no stats for them - a Hypixel key (/tabstats -> Stats Source) looks anyone up";
-            case NO_API_KEY:
-                return "no Hypixel API key set - see /tabstats -> Stats Source";
             case RATE_LIMITED:
                 return "Mojang is rate-limiting name lookups, try again in a minute";
             case COOLDOWN:

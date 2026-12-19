@@ -88,12 +88,15 @@ and not to your other versions.
 
 ## Use
 
-- `/tabstats` (or `/ts`) opens the menu. *Stats Source...* picks where stats come from;
-  the one in use is framed green:
-  - **Bordic** (default): no key, see Requirements
-  - **Hypixel API**: opens the key field. *Save & Use* checks the key with Hypixel and
-    switches to Hypixel only if it is accepted. A key that expires later switches back to
-    Bordic by itself
+- `/tabstats` (or `/ts`) opens the menu. *Stats Source...* and *Blacklists...* list their
+  sources the same way: the source's name opens its settings, the small button beside it
+  turns it on or off, and what is on is written green. What a source is like is said in
+  its settings. A source that needs a key is turned on
+  only once it accepted the key - without one, the small button leads to the key field.
+  - Stats sources, always exactly one in use (*Use* / *In use*):
+    - **Bordic** (default): no key, see Requirements; its button says what to expect
+    - **Hypixel API**: the key field. A key Hypixel stops accepting switches back to Bordic by
+      itself
 - join a Bedwars, Duels or Skywars lobby and hold Tab
 - scroll with the mouse wheel while Tab is held
 - besides the stats, two columns filled while the tab is open. Like every column they
@@ -141,8 +144,13 @@ and not to your other versions.
 - the menu also toggles the mod and the header/footer
 - on any server other than Hypixel, and in singleplayer, the mod switches itself off: vanilla
   tab list, no API calls, and `/bw` goes to that server. `/tabstats` still opens the menu
-- optional: an [Urchin](https://discord.gg/urchin) key adds cheater tags, Bedwars only.
-  Without one that column is just a grey `-`
+- optional: cheater and sniper tags (Bedwars only, `TAG` column) from blacklists - `/tabstats`
+  -> *Blacklists...*. Urchin and Xadia, each with its own key; one or both can be on (*On* /
+  *Off*), and the tab shows the most serious tag of either. Keys: Urchin's comes from its bot,
+  via the Discord linked on [urchin.gg](https://urchin.gg); xadia.club does not say, its
+  Discord (linked there) is the place to ask. In Xadia's settings its tags can
+  be limited to verified ones (the default). Without an active blacklist the `TAG` column is
+  not drawn
 
 Settings and keys live in `%APPDATA%\.minecraft\tabstats\config.json`, in plaintext.
 

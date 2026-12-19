@@ -3,6 +3,7 @@ package tabstats.listener;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.StatColumnLayout;
+import tabstats.playerapi.api.BlacklistTags;
 import tabstats.render.StatsTab;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
@@ -30,8 +31,8 @@ public class GameOverlayListener {
     private boolean overlayInjected = false;
     private GuiPlayerTabOverlay originalOverlay;
     private boolean modEnabled;
-    /** Refreshed every tick rather than every frame: asking for the key checks the config file. */
-    private boolean urchinKeySet;
+    /** Refreshed every tick rather than every frame: asking for the keys checks the config file. */
+    private boolean tagSourceActive;
 
     public GameOverlayListener() {
         this.statsTab = new StatsTab(this.mc, this.mc.ingameGUI);
@@ -59,7 +60,7 @@ public class GameOverlayListener {
         }
 
         syncModEnabled();
-        this.urchinKeySet = !ModConfig.getInstance().getUrchinApiKey().trim().isEmpty();
+        this.tagSourceActive = BlacklistTags.anyActive();
 
         /* Outside of games and pre-game lobbies the vanilla tab list stays in place. */
         if (this.modEnabled && Gamemodes.inSupportedGame()) {
@@ -111,8 +112,8 @@ public class GameOverlayListener {
         List<StatColumnLayout.Column> all = ModConfig.getInstance().getStatColumns().getColumns(gamemode);
         List<StatColumnLayout.Column> visible = new ArrayList<>(all.size());
         for (StatColumnLayout.Column column : all) {
-            // TAG is only ever filled with an Urchin key
-            if (column.isEnabled() && (this.urchinKeySet || !"TAG".equals(column.getKey()))) {
+            // TAG is only ever filled while a tag source is active
+            if (column.isEnabled() && (this.tagSourceActive || !"TAG".equals(column.getKey()))) {
                 visible.add(column);
             }
         }

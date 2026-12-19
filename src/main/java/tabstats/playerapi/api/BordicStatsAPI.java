@@ -235,9 +235,22 @@ public class BordicStatsAPI {
             return pause(response.retryAfterMs > 0L ? response.retryAfterMs : DEFAULT_THROTTLE_MS, "throttled");
         }
         if (response.status == 403) {
-            return pause(BLOCKED_PAUSE_MS, "refused the request (HTTP 403, likely a Cloudflare block)");
+            return refused();
         }
         return null;
+    }
+
+    /**
+     * How long nothing should be asked of bordic.xyz, 0 when it may be asked now. The ping API sits
+     * behind the same Cloudflare front, so it keeps to the same pauses.
+     */
+    static long millisUntilAllowed() {
+        return Math.max(0L, notBefore - System.currentTimeMillis());
+    }
+
+    /** bordic.xyz refused a request outright (403): every lookup there pauses, stats and ping alike. */
+    static ApiThrottleException refused() {
+        return pause(BLOCKED_PAUSE_MS, "refused the request (HTTP 403, likely a Cloudflare block)");
     }
 
     /** Closes the gate for everyone, logging only when it was open. */

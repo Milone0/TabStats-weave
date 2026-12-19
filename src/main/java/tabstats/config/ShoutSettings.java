@@ -13,7 +13,7 @@ import java.util.Map;
  *
  * <p>A player is "good" when they reach the minimum of at least one rule - or of every rule, when
  * {@link #isMatchAll()} is set. A stat without a minimum is no rule at all, and with no rules left
- * everyone counts as good. Nicked and Urchin-tagged players can be let through regardless, since
+ * everyone counts as good. Nicked and blacklist-tagged players can be let through regardless, since
  * a nick hides exactly the stats the rules would look at.
  */
 public final class ShoutSettings {
@@ -93,7 +93,7 @@ public final class ShoutSettings {
     /**
      * @param values  the player's stats as numbers, keyed by stat key; a stat the player has no
      *                number for is simply absent
-     * @param flagged nicked, or tagged by Urchin
+     * @param flagged nicked, or tagged by a blacklist
      */
     public synchronized boolean isGood(Map<String, Double> values, boolean flagged) {
         if (flagged && this.alwaysShowFlagged) {
