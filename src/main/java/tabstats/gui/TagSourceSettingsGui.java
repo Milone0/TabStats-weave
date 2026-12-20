@@ -94,8 +94,8 @@ public class TagSourceSettingsGui extends CheckedKeyGui {
                     ChatColor.GRAY + "caution, alt",
                     ChatColor.GRAY + "Verified only asks Xadia to leave out",
                     ChatColor.GRAY + "tags it has not verified.",
-                    ChatColor.YELLOW + "Key: " + ChatColor.GRAY + "xadia.club does not say how - ask",
-                    ChatColor.GRAY + "  in the Xadia Discord, linked on xadia.club"
+                    ChatColor.YELLOW + "Key: " + ChatColor.GRAY + "join the Discord linked on xadia.club",
+                    ChatColor.GRAY + "  and run /key generate with the Xadia bot"
             };
         }
         return new String[]{
