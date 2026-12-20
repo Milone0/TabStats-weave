@@ -10,69 +10,51 @@ someone wants to port it to Weave you may."* - this is that port.
 Curious *why* Lunar cannot load the Forge build, or need to fix a bug?
 See [TECHNICAL.md](TECHNICAL.md).
 
-## Quick install (Windows)
 
-**You need:**
 
-- Windows. On a Mac, see [Quick install (macOS)](#quick-install-macos)
-- Lunar Client with Minecraft **1.8.9**, launched at least once
 
-**Download:** [`Install-TabStats.bat`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.bat)
-— if the browser shows the file as text, right-click the link and choose *Save link as...*.
+## Quick install
+
+**You need:** Lunar Client with Minecraft **1.8.9**, launched at least once.
+
+**Download** the installer for your system. If the browser shows it as text, right-click
+the link and save it (*Save link as...*, in Safari *Download Linked File*).
+
+| Windows | macOS |
+|---|---|
+| [`Install-TabStats.bat`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.bat) | [`Install-TabStats.command`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.command) |
 
 **What you do:**
 
-1. Close Lunar completely: the game, the launcher, and the tray icon.
-2. Double-click `Install-TabStats.bat`. If Windows warns about an unknown file, choose
-   *More info* → *Run anyway*.
+1. Close Lunar completely: the game and the launcher. On Windows also the tray icon, on
+   macOS quit both with Cmd+Q.
+2. Run the installer:
+   - **Windows:** double-click `Install-TabStats.bat`. If Windows warns about an unknown
+     file, choose *More info* → *Run anyway*.
+   - **macOS:** open **Terminal** (Cmd+Space, type *Terminal*) and run
+     `bash ~/Downloads/Install-TabStats.command`. If you saved it elsewhere, type `bash `
+     and drag the file into the window. Double-clicking does not work: macOS refuses to run
+     a downloaded script.
 3. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
 
 To update TabStats later, run it again.
 
-**What the installer does by itself:**
+**What the installer does by itself** (`~` is your user folder, `%USERPROFILE%` on Windows):
 
 - downloads TabStats from the [latest release](https://github.com/Milone0/TabStats-weave/releases/latest),
   or uses a `TabStats-*.jar` lying next to it
-- downloads Weave Loader 1.4.0 into `%USERPROFILE%\.weave\loader`, checked against its
-  SHA-256
+- downloads Weave Loader 1.4.0 into `~/.weave/loader`, checked against its SHA-256
 - downloads the vanilla 1.8.9 jar from Mojang, which Weave needs, but only if it is missing
-- puts TabStats into `%USERPROFILE%\.weave\mods\1.8.9` and removes older TabStats jars there
+- puts TabStats into `~/.weave/mods/1.8.9` and removes older TabStats jars there
 - adds Weave to every Lunar 1.8.9 profile (the `-javaagent` JVM argument). It keeps your other
   arguments and replaces an older Weave entry. If a profile is set to Forge, it switches it
   back to the Lunar loader, because Weave does not run on Forge
-- backs up Lunar's profile list first, as
-  `%USERPROFILE%\.lunarclient\db\profiles.db.tabstats-<date>`
+- backs up Lunar's profile list first, as `~/.lunarclient/db/profiles.db.tabstats-<date>`
 
-## Quick install (macOS)
+It needs nothing installed besides Lunar: it uses only what Windows or macOS ship with.
 
-**You need:**
 
-- Lunar Client with Minecraft **1.8.9**, launched at least once
 
-**Download:** [`Install-TabStats.command`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.command)
-— if the browser shows the file as text, right-click the link and choose *Download Linked File*
-(Safari) or *Save link as...*.
-
-**What you do:**
-
-1. Quit Lunar completely: Cmd+Q on the game and on the launcher.
-2. Open **Terminal** (Cmd+Space, type *Terminal*) and run:
-
-   ```bash
-   bash ~/Downloads/Install-TabStats.command
-   ```
-
-   If you saved it elsewhere, type `bash ` and drag the file into the Terminal window.
-   Double-clicking it does not work as downloaded: macOS refuses to run it.
-3. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
-
-To update TabStats later, run it again.
-
-It does the same as the Windows installer, with macOS paths: Weave goes to
-`~/.weave/loader`, TabStats to `~/.weave/mods/1.8.9`, the vanilla jar (if missing) to
-`~/Library/Application Support/minecraft/versions/1.8.9`, and the backup of Lunar's profile
-list to `~/.lunarclient/db/profiles.db.tabstats-<date>`. It uses only tools that come with
-macOS.
 
 ## Manual install
 
@@ -135,6 +117,9 @@ the vanilla jar, which takes a few minutes. The result is
 `build/libs/TabStats-1.3.0-weave.7.jar`. `build` also runs the unit tests; `./gradlew test`
 runs only the tests. If `java` is not on your `PATH`, run
 `JAVA_HOME=/path/to/jdk-17 ./gradlew build`.
+
+
+
 
 ## Use
 
