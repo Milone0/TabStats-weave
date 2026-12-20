@@ -21,16 +21,41 @@ See [TECHNICAL.md](TECHNICAL.md).
   no title or best winstreak. A line above the tab says so, and `/bw` adds the age to each
   player
 - The vanilla `1.8.9.jar` at `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar`
-  — Weave reads it to build its mappings. If it is missing, launch 1.8.9 once in the
-  official Minecraft launcher, or point Weave elsewhere with
-  `-Dweave.vanilla.jar.path=...`
+  — Weave reads it to build its mappings. The installer downloads it from Mojang if it is
+  missing; otherwise launch 1.8.9 once in the official Minecraft launcher, or point Weave
+  elsewhere with `-Dweave.vanilla.jar.path=...`
 - **JDK 17** or newer — only if you build the mod yourself
+
+## Quick install (Windows)
+
+1. Download `Install-TabStats.bat` from the
+   [latest release](https://github.com/Milone0/TabStats-weave/releases/latest).
+2. Launch 1.8.9 in Lunar once if you never have, then close Lunar completely.
+3. Double-click `Install-TabStats.bat`. If Windows warns about an unknown file, choose
+   *More info* → *Run anyway*.
+4. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
+
+The installer:
+
+- downloads TabStats from the latest release, or uses a `TabStats-*.jar` lying next to it
+- downloads Weave Loader 1.4.0 into `%USERPROFILE%\.weave\loader`, checked against its
+  SHA-256
+- downloads the vanilla 1.8.9 jar from Mojang, but only if it is missing
+- replaces older TabStats jars in `%USERPROFILE%\.weave\mods\1.8.9`
+- adds the `-javaagent` argument to every Lunar 1.8.9 profile, in place of any older Weave
+  agent, and keeps your other arguments. It switches a profile's loader from Forge back to
+  Lunar, because Weave does not run on Forge
+- backs up Lunar's profile database first, as
+  `%USERPROFILE%\.lunarclient\db\profiles.db.tabstats-<date>`
+
+Run it again to update TabStats. The [manual steps](#install) below do the same by hand,
+and are the way on macOS and Linux.
 
 ## Get the jar
 
 Download `TabStats-1.3.0-weave.6.jar` from the
 [latest release](https://github.com/Milone0/TabStats-weave/releases/latest). That is all
-most people need — continue at [Install](#install).
+the manual install needs — continue at [Install](#install).
 
 To build it from source instead, e.g. to change something:
 

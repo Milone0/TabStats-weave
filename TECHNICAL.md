@@ -66,6 +66,14 @@ and `TweakOrder: 0` as the cause).
 **Lunar's Forge 1.8.9 module exists to run Lunar's own Forge-based integrations, chiefly
 ReplayMod — not third-party mods.**
 
+Weave cannot fill that gap either. With the agent attached, the Forge module crashes at
+startup (exit code 1) with `IllegalStateException: Method 'handlePlayerListItem' not found`
+from Weave's `PlayerListEventHook` (2026-12). Weave's `MappingsHandler` picks the runtime
+namespace from the detected client: `LUNAR` means MCP names, `FORGE` means `mcp-srg`. Lunar's
+Forge module is detected as `LUNAR`, but runs on SRG names. The system property
+`-Dweave.namespace.environment.runtime=mcp-srg` overrides the choice. That is untested, and
+it would gain nothing: the module still loads no third-party Forge mods.
+
 ## 2. Why Weave works instead
 
 Weave is not a mod loader that Lunar has to cooperate with. It is a plain JVM agent, so
@@ -513,6 +521,23 @@ This is the most likely source of future NPEs in this codebase.
 | `~/.lunarclient/settings/launcher.json` | `settings.jvmArgs` (global), `settings.advancedMode` |
 | `%APPDATA%/.minecraft/tabstats/config.json` | mod settings and API keys, plaintext |
 | `%APPDATA%/.minecraft/versions/1.8.9/1.8.9.jar` | vanilla jar Weave needs for mappings |
+| `~/.weave/loader/Weave-Loader-Agent-1.4.0.jar` | where `installer/Install-TabStats.bat` puts the agent |
+
+**The Windows installer** (`installer/Install-TabStats.bat`) is a batch file that runs the
+PowerShell script below its `#ps-start` line. It writes `profiles.jvm_arguments` through
+`winsqlite3.dll`, which ships with Windows 10 and 11, so it needs nothing installed. It
+changes only rows with `game_version = '1.8.9'`. In each row it drops every `-javaagent:`
+token naming a jar with "weave" in its name, then appends its own. A row whose
+`lunar_module` is Forge is set back to `lunar`. Advanced Mode is left alone: the launcher
+passes `jvm_arguments` with it switched off too, and only hides the field (verified
+2026-12-20 from a clean state: no `~/.weave`, no argument, Advanced Mode off, then the
+installer and one launch). Lunar must be closed while it runs, so
+the launcher cannot write its own copy of the profiles over the change. The database
+is copied to `profiles.db.tabstats-<date>` before the change. The launcher splits the field
+on spaces, so a home folder with a space in it is written with its 8.3 short name; the jar
+keeps its long name, so a rerun still recognises the agent. Weave is pinned to 1.4.0 and
+checked by SHA-256; the TabStats jar comes from the latest GitHub release, checked by the
+`digest` the API reports. Release it as an asset next to the jar.
 
 ## 9. Debugging
 
@@ -576,8 +601,11 @@ before decompiling anything.
   stats. The stat world also takes over a fresh `/bw` result by UUID
   (`PlayerLookup.getRecentByUuid`), so that path no longer asks twice at all.
 - **`jvm_arguments` lives in SQLite.** A launcher schema migration, or deleting and
-  recreating the profile, drops the setting. It is then re-entered under
-  Settings → Game → JVM Arguments (needs Advanced Mode).
+  recreating the profile, drops the setting. Running the installer again restores it, or it
+  can be entered by hand under Settings → Game → JVM Arguments (needs Advanced Mode). A
+  schema change that renames the table or a column breaks the installer. It then stops
+  with the SQLite error already in step 1, before it changes anything. The update itself
+  runs in one transaction.
 - **Global vs per-profile JVM args.** Set globally, Weave attaches to *every* Lunar
   version, including modern ones where it will look for mappings it does not need. Use the
   profile field.
