@@ -322,9 +322,12 @@ is in the config's `TagSources` list **and** has a key; it gets onto the list on
 - Urchin: `POST https://api.urchin.gg/v3/players {"uuids":[...]}`, key in `X-API-Key`.
 - Xadia: `POST https://xadia.club/v1/players {"players":[...],"verified_only":..}`, key in
   `X-API-Key`, answered `{"results":[{"query","found","tags":[{"type","label","reason","verified"}]}]}`.
-  Taken from Mellow's client; not tried against the live API here, for want of a key. The key
-  comes from `/key generate` with Xadia's Discord bot, as Mellow's README says; xadia.club
-  itself does not explain it.
+  Matches Xadia's own reference (xadia.club/docs, spec at `/openapi.json`, read 2026-12-20);
+  not yet tried against the live API, for want of a key. The key comes from `/key generate`
+  with the Xadia Discord bot. Limits: 600 requests per key per 5 minutes, rolling; in a batch
+  every player counts as one, and a batch larger than what is left is refused whole with 429.
+  Tag types there: `hacker`, `sniper`, `caution`, `risky`, `legit_sniper`, `alt`, at most one
+  per player. Mellow calls Risky `possibly_cheating`; both are mapped.
 
 Lookups made within 125 ms share one request per source. Each source's answers are cached apart
 for the session, by compact UUID, as its most serious tag or none. A tag is *pending* while no

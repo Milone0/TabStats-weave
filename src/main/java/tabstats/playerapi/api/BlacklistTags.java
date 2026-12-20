@@ -88,7 +88,10 @@ public final class BlacklistTags {
         urchin(UrchinReportType.ACCOUNT, RANK_ACCOUNT, ChatColor.DARK_AQUA, "A", "Account");
         urchin(UrchinReportType.INFO, RANK_OTHER, ChatColor.DARK_GRAY, "I", "Info");
 
+        // The types of xadia.club/docs; Risky's key is "risky" there
         xadia("hacker", RANK_BLATANT_CHEATER, ChatColor.RED, "H", "Hacker");
+        xadia("risky", RANK_CLOSET_CHEATER, ChatColor.GOLD, "R", "Risky");
+        // Mellow's name for Risky, kept in case older answers still use it
         xadia("possibly_cheating", RANK_CLOSET_CHEATER, ChatColor.GOLD, "R", "Risky");
         xadia("sniper", RANK_SNIPER, ChatColor.DARK_RED, "S", "Sniper");
         xadia("legit_sniper", RANK_LEGIT_SNIPER, ChatColor.DARK_AQUA, "LS", "Legit Sniper");

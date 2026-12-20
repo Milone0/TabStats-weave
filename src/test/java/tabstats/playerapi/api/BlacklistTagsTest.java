@@ -100,6 +100,13 @@ class BlacklistTagsTest {
     }
 
     @Test
+    void xadiasRiskyTypeIsKnownAndOutranksSniper() {
+        BlacklistTags.Hit risky = BlacklistTags.xadiaHit(Arrays.asList(xadia("sniper", true), xadia("risky", true)));
+        assertTrue(risky.columnLabel.endsWith("R"), risky.columnLabel);
+        assertTrue(risky.chatLabel.endsWith("Risky"), risky.chatLabel);
+    }
+
+    @Test
     void urchinsShortFormsKeepConfirmedAndClosetApart() {
         BlacklistTags.Hit confirmed = BlacklistTags.urchinHit(Collections.singletonList(urchin(UrchinReportType.CONFIRMED_CHEATER)));
         BlacklistTags.Hit closet = BlacklistTags.urchinHit(Collections.singletonList(urchin(UrchinReportType.CLOSET_CHEATER)));
