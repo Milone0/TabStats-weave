@@ -14,8 +14,7 @@ See [TECHNICAL.md](TECHNICAL.md).
 
 **You need:**
 
-- Windows. A macOS installer is planned for later; until then, use the
-  [manual install](#manual-install)
+- Windows. On a Mac, see [Quick install (macOS)](#quick-install-macos)
 - Lunar Client with Minecraft **1.8.9**, launched at least once
 
 **Download:** [`Install-TabStats.bat`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.bat)
@@ -44,13 +43,45 @@ To update TabStats later, run it again.
 - backs up Lunar's profile list first, as
   `%USERPROFILE%\.lunarclient\db\profiles.db.tabstats-<date>`
 
+## Quick install (macOS)
+
+**You need:**
+
+- Lunar Client with Minecraft **1.8.9**, launched at least once
+
+**Download:** [`Install-TabStats.command`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.command)
+— if the browser shows the file as text, right-click the link and choose *Download Linked File*
+(Safari) or *Save link as...*.
+
+**What you do:**
+
+1. Quit Lunar completely: Cmd+Q on the game and on the launcher.
+2. Open **Terminal** (Cmd+Space, type *Terminal*) and run:
+
+   ```bash
+   bash ~/Downloads/Install-TabStats.command
+   ```
+
+   If you saved it elsewhere, type `bash ` and drag the file into the Terminal window.
+   Double-clicking it does not work as downloaded: macOS refuses to run it.
+3. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
+
+To update TabStats later, run it again.
+
+It does the same as the Windows installer, with macOS paths: Weave goes to
+`~/.weave/loader`, TabStats to `~/.weave/mods/1.8.9`, the vanilla jar (if missing) to
+`~/Library/Application Support/minecraft/versions/1.8.9`, and the backup of Lunar's profile
+list to `~/.lunarclient/db/profiles.db.tabstats-<date>`. It uses only tools that come with
+macOS.
+
 ## Manual install
 
 **You need:**
 
 - Lunar Client with Minecraft **1.8.9**
-- The vanilla `1.8.9.jar` in `.minecraft\versions\1.8.9\`, at
-  `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar` on Windows. Weave reads it to build its
+- The vanilla `1.8.9.jar`, at
+  `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar` on Windows and
+  `~/Library/Application Support/minecraft/versions/1.8.9/1.8.9.jar` on macOS. Weave reads it to build its
   mappings. If it is missing, launch 1.8.9 once in the official Minecraft launcher, or point
   Weave elsewhere with `-Dweave.vanilla.jar.path=...`
 

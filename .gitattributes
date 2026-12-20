@@ -1,2 +1,4 @@
 # Stored with CRLF as-is, so the raw download from GitHub runs in cmd exactly as tested.
 *.bat -text
+# LF always: bash on macOS chokes on CR, and the README links the raw file on GitHub.
+*.command text eol=lf

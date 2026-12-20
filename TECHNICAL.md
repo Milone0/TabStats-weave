@@ -521,7 +521,8 @@ This is the most likely source of future NPEs in this codebase.
 | `~/.lunarclient/settings/launcher.json` | `settings.jvmArgs` (global), `settings.advancedMode` |
 | `%APPDATA%/.minecraft/tabstats/config.json` | mod settings and API keys, plaintext |
 | `%APPDATA%/.minecraft/versions/1.8.9/1.8.9.jar` | vanilla jar Weave needs for mappings |
-| `~/.weave/loader/Weave-Loader-Agent-1.4.0.jar` | where `installer/Install-TabStats.bat` puts the agent |
+| `~/Library/Application Support/minecraft/versions/1.8.9/1.8.9.jar` | the same on macOS |
+| `~/.weave/loader/Weave-Loader-Agent-1.4.0.jar` | where both installers put the agent |
 
 **The Windows installer** (`installer/Install-TabStats.bat`) is a batch file that runs the
 PowerShell script below its `#ps-start` line. It writes `profiles.jvm_arguments` through
@@ -541,6 +542,21 @@ checked by SHA-256; the TabStats jar comes from the latest GitHub release, check
 straight from `main` (`raw/main/installer/Install-TabStats.bat`), so one link always serves
 the newest installer. `.gitattributes` keeps `*.bat` byte-for-byte (`-text`), so that download
 has the CRLF line endings it was tested with.
+
+**The macOS installer** (`installer/Install-TabStats.command`) does the same six steps in
+bash 3.2 with only what macOS ships: `curl`, `shasum`, `sqlite3` for the profiles
+and `osascript -l JavaScript` to read the GitHub and Mojang JSON, as there is no `jq`. The
+whole profile update goes to one `sqlite3 -bail` run inside `BEGIN IMMEDIATE … COMMIT`, so an
+error leaves the database unchanged. Values are written as SQL literals with `'` doubled.
+Weave 1.4.0 looks for the vanilla jar in `~/Library/Application Support/minecraft/versions/1.8.9/`
+on macOS (`MappingsRetrievalKt`, matched on `os.name` containing `mac`), so that is where the
+installer puts it. A home folder with a space cannot be shortened as on Windows, so the
+agent is then copied to `/Users/Shared/TabStats-Weave/`. Lunar counts as running while a
+process matches `Lunar Client.app/Contents/MacOS/` (the launcher) or `/.lunarclient/jre/`
+(the game). `.gitattributes` forces LF on `*.command`, and git stores the file executable.
+A browser download loses that bit and adds quarantine, so the README has it started with
+`bash <file>`, which needs neither. Tested on Windows with stand-ins for `uname`, `pgrep`,
+`sqlite3` and `osascript` (2026-12-20). Not yet tested on a real Mac.
 
 ## 9. Debugging
 
