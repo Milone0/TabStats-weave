@@ -7,84 +7,61 @@ from Forge to [Weave Loader](https://github.com/Weave-MC/Weave-Loader), so that 
 **Lunar Client 1.8.9**. Upstream closes its README with *"This does not work on Lunar - if
 someone wants to port it to Weave you may."* - this is that port.
 
-On plain Forge 1.8.9, use upstream instead. Nothing here improves on it.
-
 Curious *why* Lunar cannot load the Forge build, or need to fix a bug?
 See [TECHNICAL.md](TECHNICAL.md).
 
-## Requirements
-
-- Lunar Client with Minecraft **1.8.9**
-- Optional: a Hypixel API key from the [Developer Dashboard](https://developer.hypixel.net/dashboard)
-  (the old in-game `/api new` was removed in 2023). Without one, stats come from the
-  [bordic.xyz](https://bordic.xyz) cache: up to about a day old, no winstreaks, and in Duels
-  no title or best winstreak. A line above the tab says so, and `/bw` adds the age to each
-  player
-- The vanilla `1.8.9.jar` at `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar`
-  — Weave reads it to build its mappings. The installer downloads it from Mojang if it is
-  missing; otherwise launch 1.8.9 once in the official Minecraft launcher, or point Weave
-  elsewhere with `-Dweave.vanilla.jar.path=...`
-- **JDK 17** or newer — only if you build the mod yourself
-
 ## Quick install (Windows)
 
-1. Download `Install-TabStats.bat` from the
-   [latest release](https://github.com/Milone0/TabStats-weave/releases/latest).
-2. Launch 1.8.9 in Lunar once if you never have, then close Lunar completely.
-3. Double-click `Install-TabStats.bat`. If Windows warns about an unknown file, choose
+**You need:**
+
+- Windows. A macOS installer is planned for later; until then, use the
+  [manual install](#manual-install)
+- Lunar Client with Minecraft **1.8.9**, launched at least once
+
+**Download:** [`Install-TabStats.bat`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.bat)
+— if the browser shows the file as text, right-click the link and choose *Save link as...*.
+
+**What you do:**
+
+1. Close Lunar completely: the game, the launcher, and the tray icon.
+2. Double-click `Install-TabStats.bat`. If Windows warns about an unknown file, choose
    *More info* → *Run anyway*.
-4. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
+3. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
 
-The installer:
+To update TabStats later, run it again.
 
-- downloads TabStats from the latest release, or uses a `TabStats-*.jar` lying next to it
+**What the installer does by itself:**
+
+- downloads TabStats from the [latest release](https://github.com/Milone0/TabStats-weave/releases/latest),
+  or uses a `TabStats-*.jar` lying next to it
 - downloads Weave Loader 1.4.0 into `%USERPROFILE%\.weave\loader`, checked against its
   SHA-256
-- downloads the vanilla 1.8.9 jar from Mojang, but only if it is missing
-- replaces older TabStats jars in `%USERPROFILE%\.weave\mods\1.8.9`
-- adds the `-javaagent` argument to every Lunar 1.8.9 profile, in place of any older Weave
-  agent, and keeps your other arguments. It switches a profile's loader from Forge back to
-  Lunar, because Weave does not run on Forge
-- backs up Lunar's profile database first, as
+- downloads the vanilla 1.8.9 jar from Mojang, which Weave needs, but only if it is missing
+- puts TabStats into `%USERPROFILE%\.weave\mods\1.8.9` and removes older TabStats jars there
+- adds Weave to every Lunar 1.8.9 profile (the `-javaagent` JVM argument). It keeps your other
+  arguments and replaces an older Weave entry. If a profile is set to Forge, it switches it
+  back to the Lunar loader, because Weave does not run on Forge
+- backs up Lunar's profile list first, as
   `%USERPROFILE%\.lunarclient\db\profiles.db.tabstats-<date>`
 
-Run it again to update TabStats. The [manual steps](#install) below do the same by hand,
-and are the way on macOS and Linux.
+## Manual install
 
-## Get the jar
+**You need:**
 
-Download `TabStats-1.3.0-weave.7.jar` from the
-[latest release](https://github.com/Milone0/TabStats-weave/releases/latest). That is all
-the manual install needs — continue at [Install](#install).
-
-To build it from source instead, e.g. to change something:
-
-```bash
-git clone https://github.com/Milone0/TabStats-weave.git
-cd TabStats-weave
-./gradlew build          # Windows: gradlew.bat build
-```
-
-The first run downloads Gradle, the Weave artifacts and the Minecraft libraries, and
-remaps the vanilla jar — expect a few minutes. Result: `build/libs/TabStats-1.3.0-weave.7.jar`.
-
-`build` also runs the unit tests in `src/test`, which cover the parts that read Hypixel's chat
-(names, `/party list`, `/locraw`) and the column layout. `./gradlew test` runs just those.
-
-If `java` is not on your `PATH`, point Gradle at a JDK explicitly:
-
-```bash
-JAVA_HOME=/path/to/jdk-17 ./gradlew build
-```
-
-## Install
+- Lunar Client with Minecraft **1.8.9**
+- The vanilla `1.8.9.jar` in `.minecraft\versions\1.8.9\`, at
+  `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar` on Windows. Weave reads it to build its
+  mappings. If it is missing, launch 1.8.9 once in the official Minecraft launcher, or point
+  Weave elsewhere with `-Dweave.vanilla.jar.path=...`
 
 **1. Get Weave Loader.** Download `Weave-Loader-Agent-1.4.0.jar` from the
 [Weave releases](https://github.com/Weave-MC/Weave-Loader/releases) and put it somewhere
-permanent — Lunar will reference this exact path on every launch.
+permanent. Lunar uses this exact path on every launch.
 
-**2. Install the mod.** Copy the built jar into Weave's version-specific mods folder
-(create it if needed):
+**2. Install the mod.** Download `TabStats-1.3.0-weave.7.jar` from the
+[latest release](https://github.com/Milone0/TabStats-weave/releases/latest). Copy it into
+Weave's mods folder for 1.8.9 (create the folder if needed), and delete any older TabStats
+jar there:
 
 | OS | Path |
 |---|---|
@@ -94,90 +71,93 @@ permanent — Lunar will reference this exact path on every launch.
 The `1.8.9` subfolder matters: jars placed directly in `mods/` load on *every* Minecraft
 version.
 
-**3. Add the agent to Lunar.** In the Lunar launcher:
+**3. Add Weave to Lunar.** In the Lunar launcher:
 
-- open **Settings**, and turn on **Advanced Mode** in the left sidebar
-  — the next field is hidden without it, even from the search box
-- go to **Game** and find **JVM Arguments**
+- open **Settings**, and turn on **Advanced Mode** in the left sidebar. The JVM field is
+  hidden without it. Once the argument is saved, you can turn Advanced Mode off again
+- open your **1.8.9 profile's** settings and find **JVM Arguments**. The profile's field
+  is better than the global one under *Settings → Game*, because then Weave attaches only
+  to 1.8.9
 - set it to, with your own path:
 
 ```
 -javaagent:C:/path/to/Weave-Loader-Agent-1.4.0.jar
 ```
 
-Use forward slashes. The path must not contain spaces — the launcher splits the field on
-spaces. Prefer the **profile** field over the global one, so Weave only attaches to 1.8.9
-and not to your other versions.
+Use forward slashes. The path must not contain spaces, because the launcher splits the
+field on spaces.
 
-**4. Launch** version 1.8.9 with the module set to **Lunar** — not Forge.
+**4. Launch** version 1.8.9 with the module set to **Lunar**, not Forge.
+
+### Build from source
+
+Building needs **JDK 17** or newer:
+
+```bash
+git clone https://github.com/Milone0/TabStats-weave.git
+cd TabStats-weave
+./gradlew build          # Windows: gradlew.bat build
+```
+
+The first run downloads Gradle, the Weave artifacts and the Minecraft libraries, and remaps
+the vanilla jar, which takes a few minutes. The result is
+`build/libs/TabStats-1.3.0-weave.7.jar`. `build` also runs the unit tests; `./gradlew test`
+runs only the tests. If `java` is not on your `PATH`, run
+`JAVA_HOME=/path/to/jdk-17 ./gradlew build`.
 
 ## Use
 
-- `/tabstats` (or `/ts`) opens the menu. *Stats Source...* and *Blacklists...* list their
-  sources the same way: the source's name opens its settings, the small button beside it
-  turns it on or off, and what is on is written green. What a source is like is said in
-  its settings. A source that needs a key is turned on
-  only once it accepted the key - without one, the small button leads to the key field.
-  - Stats sources, always exactly one in use (*Use* / *In use*):
-    - **Bordic** (default): no key, see Requirements; its button says what to expect
-    - **Hypixel API**: the key field. A key Hypixel stops accepting switches back to Bordic by
-      itself
-- join a Bedwars, Duels or Skywars lobby and hold Tab
-- scroll with the mouse wheel while Tab is held
-- besides the stats, two columns filled while the tab is open. Like every column they
-  can be switched off and moved under `/ts` → *Stat Columns...*, per gamemode; `/bw` and
-  `/bw shout` leave them out:
-  - **HP** (on by default): everyone's health, from the scoreboard objective Hypixel titles
-    with a heart; players within render distance also without one
-  - **PING** (off by default): Hypixel tells every client in a game that everyone has a
-    ping of 1, so this shows the player's *usual* ping instead, e.g. `~126` - the average of
-    the latest day [bordic.xyz](https://bordic.xyz) recorded for them. Not every player has
-    one. Switching it on sends the UUIDs of the players in your games to bordic.xyz; nothing
-    is sent while it is off
-- in a pre-game lobby, every player that writes something in chat is added to the tab list
-  with their stats, even though the lobby gives them no tab entry — enough to decide
-  whether to skip the lobby before it starts. Those rows disappear again once the game
-  begins, or when the player leaves
-- in a Bed Wars pre-game lobby, a line above the tab list counts the **full parties** that
-  joined after you: 2 players in Doubles, 3 in 3v3v3v3, 4 in 4v4v4v4 and 4v4. A party is
-  told by its members joining at the same moment; when one of them leaves, the count goes
-  down again, and back up if they return. Your own party is not counted, and neither is
-  anyone who was in the lobby before you
-- `/bw <player>` writes Bedwars stats into your chat, for players that are nowhere near you:
-  - `/bw Hans Klaus` — both players, with the stats the menu is set to show, in that order
-  - `/bw Hans Klaus fkdr` — only the FKDR of both; name any stats after the players, and
-    they are shown in the order you typed them, even ones switched off in the menu
-  - `/bw p` — everyone in your party (`/bw p fkdr` for one stat); says so when you are in none
-- `/bw shout` *sends* what the tab shows into the chat you are in (team in a game, party
-  after `/chat p`): one message per player, team first, then the tab's columns —
-  `Red: Hans STAR:412 WS:12 FKDR:3.45 ...`. Plain text only, since players can send neither
-  colours nor line breaks, and at most 100 characters per message. Messages go out a second
-  apart.
-  - `/bw shout` — only the good players of the other teams; what counts as good is set
-    under `/ts` → *Shout Settings...* (a minimum per stat, any or all of them)
-  - `/bw shout all` (or `.`) — everyone in the game
-  - `/bw shout red blue` — everyone in those teams
-  - `/bw shout Hans Klaus` — those players; works outside a game too
-  - `/shout /bw shout ...` — the same, but to everyone in the game. `/shout` works once a
-    minute, so this packs everything into one message (`Red: A | B // Blue: C`) with as
-    much as fits; what did not fit is shown only to you
-  - *Shout Settings...* can also run `/bw shout` by itself at the start of every game
-- *Bed Alert* (menu, off by default): in Bed Wars, a chat line only you see, with a sound,
-  when a player of another team comes within 30 blocks of your bed — once per approach,
-  again after they went back beyond 36. Invisible players count too; players waiting to
-  respawn do not. Stops once your bed is broken. Nothing is sent to the server
-- the menu also toggles the mod and the header/footer
-- on any server other than Hypixel, and in singleplayer, the mod switches itself off: vanilla
-  tab list, no API calls, and `/bw` goes to that server. `/tabstats` still opens the menu
-- optional: cheater and sniper tags (Bedwars only, `TAG` column) from blacklists - `/tabstats`
-  -> *Blacklists...*. Urchin and Xadia, each with its own key; one or both can be on (*On* /
-  *Off*), and the tab shows the most serious tag of either. Keys: Urchin's comes from its bot,
-  via the Discord linked on [urchin.gg](https://urchin.gg); xadia.club does not say, its
-  Discord (linked there) is the place to ask. In Xadia's settings its tags can
-  be limited to verified ones (the default). Without an active blacklist the `TAG` column is
-  not drawn
+Join a Bedwars, Duels or Skywars lobby on Hypixel and hold **Tab**. Scroll with the mouse
+wheel while Tab is held.
 
-Settings and keys live in `%APPDATA%\.minecraft\tabstats\config.json`, in plaintext.
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/tabstats` or `/ts` | opens the menu |
+| `/ts where` | says whether TabStats is active where you are, and why |
+| `/bw <player> [player ...]` | Bedwars stats of those players in your chat |
+| `/bw <player> ... <stat> ...` | only those stats, in the order you typed them, e.g. `/bw Hans Klaus fkdr wlr` |
+| `/bw p [stat ...]` | everyone in your party |
+| `/bw shout` | *sends* the good players of the other teams into the chat you are in (team chat in a game, party chat after `/chat p`). What counts as good is set under *Shout Settings...* |
+| `/bw shout all` (or `.`) | the same, for everyone in the game |
+| `/bw shout red blue` | the same, for those teams |
+| `/bw shout Hans Klaus` | the same, for those players; works outside a game too |
+| `/shout /bw shout ...` | the same, to everyone in the game, packed into one message. `/shout` works once a minute |
+
+`/bw` on its own lists the commands and all stat names.
+
+### Menu (`/ts`)
+
+- **Stats Source...**: where stats come from; always exactly one is in use.
+  - **Bordic** (default): no key needed. Stats are up to about a day old, have no
+    winstreaks, and in Duels no title or best winstreak. Players Bordic does not know show no
+    stats.
+  - **Hypixel API**: live and complete stats. It needs your own key from the
+    [Developer Dashboard](https://developer.hypixel.net/dashboard). A key that Hypixel stops
+    accepting switches back to Bordic by itself.
+- **Blacklists...**: cheater and sniper tags in a `TAG` column (Bedwars only), from **Urchin**
+  and **Xadia**. Each needs its own key; its settings say where to get one.
+- **Stat Columns...**: which columns are shown and in what order, per gamemode. This
+  includes **HP** (everyone's health, on by default) and **PING** (a player's usual ping,
+  off by default; Hypixel shows everyone with a ping of 1).
+- **Shout Settings...**: what counts as a good player for `/bw shout`. It can also shout at
+  the start of every game by itself.
+- **Bed Alert** (off by default): in Bed Wars, a sound and a chat line only you see when a
+  player of another team comes within 30 blocks of your bed.
+- **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
+
+In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small
+button beside it turns it on or off, and whatever is on is written green.
+
+### Good to know
+
+- In a pre-game lobby, players who write in chat are added to the tab with their stats. In
+  Bed Wars, a line above the tab counts the full parties that joined after you.
+- Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
+- Bordic and the PING column send the UUIDs of the players in your games to
+  [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.
+- Settings and keys are stored in `%APPDATA%\.minecraft\tabstats\config.json`, in plain text.
 
 ## Did it work?
 
@@ -189,9 +169,9 @@ Settings and keys live in `%APPDATA%\.minecraft\tabstats\config.json`, in plaint
 [..] Weave initialized in ....ms
 ```
 
-No `Attached Weave` means the JVM argument never reached the game — check
-`* Custom JVM Arguments:` in `~/.lunarclient/logs/launcher/main.log`. Further
-troubleshooting is in [TECHNICAL.md](TECHNICAL.md#9-debugging).
+If `Attached Weave` is missing, the JVM argument never reached the game. Check
+`* Custom JVM Arguments:` in `~/.lunarclient/logs/launcher/main.log`. More troubleshooting
+is in [TECHNICAL.md](TECHNICAL.md#9-debugging).
 
 ## Notes
 

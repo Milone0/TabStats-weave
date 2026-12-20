@@ -537,7 +537,10 @@ is copied to `profiles.db.tabstats-<date>` before the change. The launcher split
 on spaces, so a home folder with a space in it is written with its 8.3 short name; the jar
 keeps its long name, so a rerun still recognises the agent. Weave is pinned to 1.4.0 and
 checked by SHA-256; the TabStats jar comes from the latest GitHub release, checked by the
-`digest` the API reports. Release it as an asset next to the jar.
+`digest` the API reports. Releases carry only the jar: the README links the installer
+straight from `main` (`raw/main/installer/Install-TabStats.bat`), so one link always serves
+the newest installer. `.gitattributes` keeps `*.bat` byte-for-byte (`-text`), so that download
+has the CRLF line endings it was tested with.
 
 ## 9. Debugging
 
