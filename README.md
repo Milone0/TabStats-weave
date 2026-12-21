@@ -37,7 +37,7 @@ the link and save it (*Save link as...*, in Safari *Download Linked File*).
      a downloaded script.
 3. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
 
-To update TabStats later, run it again.
+To update TabStats later, type `/ts update` in game, or run the installer again.
 
 **What the installer does by itself** (`~` is your user folder, `%USERPROFILE%` on Windows):
 
@@ -71,7 +71,7 @@ It needs nothing installed besides Lunar: it uses only what Windows or macOS shi
 [Weave releases](https://github.com/Weave-MC/Weave-Loader/releases) and put it somewhere
 permanent. Lunar uses this exact path on every launch.
 
-**2. Install the mod.** Download `TabStats-1.3.0-weave.7.jar` from the
+**2. Install the mod.** Download `TabStats-1.3.0-weave.8.jar` from the
 [latest release](https://github.com/Milone0/TabStats-weave/releases/latest). Copy it into
 Weave's mods folder for 1.8.9 (create the folder if needed), and delete any older TabStats
 jar there:
@@ -114,7 +114,7 @@ cd TabStats-weave
 
 The first run downloads Gradle, the Weave artifacts and the Minecraft libraries, and remaps
 the vanilla jar, which takes a few minutes. The result is
-`build/libs/TabStats-1.3.0-weave.7.jar`. `build` also runs the unit tests; `./gradlew test`
+`build/libs/TabStats-1.3.0-weave.8.jar`. `build` also runs the unit tests; `./gradlew test`
 runs only the tests. If `java` is not on your `PATH`, run
 `JAVA_HOME=/path/to/jdk-17 ./gradlew build`.
 
@@ -132,6 +132,9 @@ wheel while Tab is held.
 |---|---|
 | `/tabstats` or `/ts` | opens the menu |
 | `/ts where` | says whether TabStats is active where you are, and why |
+| `/ts version` or `/ts v` | shows which version of TabStats you have |
+| `/ts checkupdate` | says whether a newer version is out |
+| `/ts update` | installs the newest version. It loads the next time you start Minecraft |
 | `/bw <player> [player ...]` | Bedwars stats of those players in your chat |
 | `/bw <player> ... <stat> ...` | only those stats, in the order you typed them, e.g. `/bw Hans Klaus fkdr wlr` |
 | `/bw p [stat ...]` | everyone in your party |

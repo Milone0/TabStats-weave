@@ -5,6 +5,7 @@ import tabstats.TabStats;
 import tabstats.listener.GuiOpenListener;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
+import tabstats.update.Updater;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
@@ -15,6 +16,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.weavemc.api.command.Command;
 
+import java.util.Locale;
 import java.util.UUID;
 
 public class TabStatsCommand extends Command {
@@ -30,12 +32,36 @@ public class TabStatsCommand extends Command {
      */
     @Override
     public void execute(String[] args) {
-        if (args.length > 1 && "where".equalsIgnoreCase(args[1])) {
-            printLocation();
-            return;
+        String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (sub) {
+            case "where":
+                printLocation();
+                return;
+            case "version":
+            case "v":
+                printVersion();
+                return;
+            case "checkupdate":
+                Updater.checkUpdate();
+                return;
+            case "update":
+                Updater.update();
+                return;
+            default:
+                GuiOpenListener.requestGuiOpen();
         }
+    }
 
-        GuiOpenListener.requestGuiOpen();
+    /** {@code /tabstats version} - the running version, and one that waits for a restart. */
+    private void printVersion() {
+        String message = ChatColor.GOLD + "[TabStats] " + ChatColor.GRAY + "version "
+                + ChatColor.WHITE + Updater.currentVersion();
+        String installed = Updater.installedVersion();
+        if (installed != null) {
+            message += ChatColor.GRAY + " | " + ChatColor.GREEN + installed + ChatColor.GRAY
+                    + " installed, loads after a restart";
+        }
+        OwnChat.show(message);
     }
 
     /** {@code /tabstats where} - says why the mod is active here, or why it is not. */

@@ -573,6 +573,20 @@ A browser download loses that bit and adds quarantine, so the README has it star
 `bash <file>`, which needs neither. Tested on Windows with stand-ins for `uname`, `pgrep`,
 `sqlite3` and `osascript` (2026-12-20). Not yet tested on a real Mac.
 
+**`/ts update`** (`tabstats.update`) swaps the jar while the game runs. Weave remaps every
+mod jar into `~/.weave/.cache/jars/` and loads the copy, so the jar in the mods folder is not
+held open, not even on Windows (checked 2026-12-21 against a running game: the file opens
+with no sharing allowed). `Updater` asks `api.github.com/repos/Milone0/TabStats-weave/releases/latest`.
+`Versions` compares only the numbers in the version, left to right, so `1.3.1-weave.1` beats
+`1.3.0-weave.12`. The jar is downloaded as `<name>.jar.download`, which Weave skips because it
+only reads `*.jar`. Before anything is replaced it must match the asset's `size` and the
+`sha256` in its `digest`, and it must open as a zip with `weave.mod.json` and
+`tabstats/TabStats.class` in it. `ModJars.replace` then renames it to its `.jar` name in the
+folder the running version came from, and deletes every other `TabStats-*.jar` in
+`mods/1.8.9` and `mods`. If one of those cannot be deleted, the new jar is deleted again, so
+Weave never finds two copies. The new version loads on the next start. Nothing checks for
+updates without a command.
+
 ## 9. Debugging
 
 **Triage in order.** Each step tells you which layer failed:
