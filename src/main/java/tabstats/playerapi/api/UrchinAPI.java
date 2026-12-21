@@ -137,7 +137,7 @@ public class UrchinAPI {
                 try {
                     payload = new JsonParser().parse(responseBody).getAsJsonObject();
                 } catch (IllegalStateException | JsonSyntaxException ex) {
-                    throw new BadJsonException();
+                    throw new BadJsonException("Urchin answered with no JSON object (HTTP " + statusCode + ")");
                 }
             }
 
@@ -165,13 +165,22 @@ public class UrchinAPI {
         }
     }
 
-    private static Map<String, List<UrchinReport>> parsePlayerReports(JsonObject payload, List<String> requestedUsernames) {
+    /**
+     * The reports per requested player. Only players Urchin lists under {@code players} carry
+     * reports; whoever it leaves out of that object has none.
+     *
+     * @throws BadJsonException when there is no {@code players} object at all. That answer says
+     *         nothing about anybody, and taking it as "no reports" would mark every player clean
+     *         for the rest of the session, since a player who has an answer is not asked again.
+     */
+    static Map<String, List<UrchinReport>> parsePlayerReports(JsonObject payload, List<String> requestedUsernames)
+            throws BadJsonException {
+        if (payload == null || !payload.has("players") || !payload.get("players").isJsonObject()) {
+            throw new BadJsonException("Urchin answered without a \"players\" object");
+        }
+
         Map<String, List<UrchinReport>> results = requestedUsernames.stream()
                 .collect(Collectors.toMap(name -> name, name -> Collections.emptyList(), (a, b) -> a, java.util.LinkedHashMap::new));
-
-        if (payload == null || !payload.has("players") || !payload.get("players").isJsonObject()) {
-            return results;
-        }
 
         JsonObject players = payload.getAsJsonObject("players");
         for (Map.Entry<String, JsonElement> entry : players.entrySet()) {
