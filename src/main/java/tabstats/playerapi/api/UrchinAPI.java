@@ -3,9 +3,9 @@ package tabstats.playerapi.api;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import com.google.gson.JsonSyntaxException;
 import org.apache.http.HttpEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
@@ -131,26 +131,27 @@ public class UrchinAPI {
             int statusCode = response.getStatusLine().getStatusCode();
             HttpEntity entity = response.getEntity();
             String responseBody = entity == null ? "" : EntityUtils.toString(entity, StandardCharsets.UTF_8);
-            JsonObject payload = new JsonObject();
-
-            if (!responseBody.isEmpty()) {
-                try {
-                    payload = new JsonParser().parse(responseBody).getAsJsonObject();
-                } catch (IllegalStateException | JsonSyntaxException ex) {
-                    throw new BadJsonException("Urchin answered with no JSON object (HTTP " + statusCode + ")");
-                }
-            }
+            JsonObject payload = parseObject(responseBody);
 
             if (statusCode >= 200 && statusCode < 300) {
+                if (payload == null) {
+                    throw new BadJsonException("Urchin answered with no JSON object (HTTP " + statusCode + ")");
+                }
                 return payload;
             }
 
+            /*
+             * The status first: a throttle or an outage often comes as an error page rather than
+             * JSON, and is still a throttle or an outage - not a bad answer.
+             */
             String errorMessage = "Urchin API returned status code " + statusCode;
             if (statusCode == 401) {
                 // An unknown key gets a 401 with an empty body
                 errorMessage = "Urchin API key is invalid (401)";
             } else if (statusCode == 403) {
                 errorMessage = "Urchin API key is locked or lacks permission (403)";
+            } else if (statusCode == 429) {
+                errorMessage = "Urchin API is throttling requests (429)";
             }
             if (payload != null) {
                 if (payload.has("message") && payload.get("message").isJsonPrimitive()) {
@@ -162,6 +163,20 @@ public class UrchinAPI {
             throw new ApiRequestException(errorMessage);
         } catch (IOException ex) {
             throw new ApiRequestException("Unable to reach the Urchin API (" + ex + ")");
+        }
+    }
+
+    /** A body as a JSON object, or null when it is empty or anything else - an HTML error page, say. */
+    static JsonObject parseObject(String body) {
+        if (body == null || body.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            JsonElement parsed = new JsonParser().parse(body);
+            return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+        } catch (JsonParseException ex) {
+            return null;
         }
     }
 

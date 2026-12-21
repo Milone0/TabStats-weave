@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -54,6 +55,14 @@ class UrchinAPITest {
     void playersThatIsNoObjectMarksNobodyClean() {
         assertThrows(BadJsonException.class, () -> UrchinAPI.parsePlayerReports(json("{\"players\":[]}"), ASKED));
         assertThrows(BadJsonException.class, () -> UrchinAPI.parsePlayerReports(json("{\"players\":null}"), ASKED));
+    }
+
+    @Test
+    void anErrorPageIsNoJsonObject() {
+        assertNull(UrchinAPI.parseObject("<html><body>429 Too Many Requests</body></html>"));
+        assertNull(UrchinAPI.parseObject(""));
+        assertNull(UrchinAPI.parseObject("[]"));
+        assertTrue(UrchinAPI.parseObject("{\"message\":\"slow down\"}").has("message"));
     }
 
     @Test

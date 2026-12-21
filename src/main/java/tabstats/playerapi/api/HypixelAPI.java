@@ -66,6 +66,11 @@ public class HypixelAPI {
         }
     }
 
+    /** Lifts any pause, so one test does not leave the next waiting. */
+    static void openGate() {
+        notBefore = 0L;
+    }
+
     /** How long requests are paused for, 0 when they may go out right away. */
     public static long millisUntilAllowed() {
         return Math.max(0L, notBefore - System.currentTimeMillis());
@@ -105,30 +110,76 @@ public class HypixelAPI {
         int status;
         long remaining;
         long resetMs;
-        JsonObject obj;
+        long retryAfterMs;
+        JsonObject obj = null;
         try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
             status = response.getStatusLine().getStatusCode();
             remaining = headerSeconds(response, "RateLimit-Remaining");
-            resetMs = headerSeconds(response, "RateLimit-Reset") * 1000L;
+            resetMs = Math.max(-1L, headerSeconds(response, "RateLimit-Reset") * 1000L);
+            retryAfterMs = Math.max(-1L, headerSeconds(response, "Retry-After") * 1000L);
 
             HttpEntity entity = response.getEntity();
-            if (entity == null) {
-                throw new ApiRequestException("Hypixel API returned no body (HTTP " + status + ")");
-            }
-
-            try (InputStreamReader reader = new InputStreamReader(entity.getContent(), StandardCharsets.UTF_8)) {
-                JsonElement parsed = new JsonParser().parse(reader);
-                if (parsed == null || !parsed.isJsonObject()) {
-                    throw new BadJsonException();
+            if (entity != null) {
+                try (InputStreamReader reader = new InputStreamReader(entity.getContent(), StandardCharsets.UTF_8)) {
+                    JsonElement parsed = new JsonParser().parse(reader);
+                    if (parsed != null && parsed.isJsonObject()) {
+                        obj = parsed.getAsJsonObject();
+                    }
+                } catch (JsonParseException ex) {
+                    // Not JSON - what that means depends on the status, see interpret
+                } finally {
+                    EntityUtils.consumeQuietly(entity);
                 }
-                obj = parsed.getAsJsonObject();
-            } catch (JsonParseException ex) {
-                throw new BadJsonException();
-            } finally {
-                EntityUtils.consumeQuietly(entity);
             }
         } catch (IOException ex) {
             throw new ApiRequestException("Could not reach the Hypixel API: " + ex);
+        }
+
+        JsonObject whole = interpret(status, remaining, resetMs, retryAfterMs, obj);
+        if (whole != null) {
+            return whole;
+        }
+
+        if (!apiKey.equals(lastRejectedKey)) {
+            lastRejectedKey = apiKey;
+            Log.warn("Hypixel rejected the API key - switching the stats source to Bordic; set a new key under /tabstats -> Stats Source");
+            // Developer keys expire after a few days; older stats beat an empty tab
+            Handler.onClientThread(() -> {
+                ModConfig.getInstance().setStatsSource(StatsSource.BORDIC);
+                ModConfig.getInstance().save();
+            });
+        }
+        return new BordicStatsAPI().getWholeObject(uuid);
+    }
+
+    /**
+     * What an answer of Hypixel's comes to, the status checked before the body is trusted.
+     *
+     * @param remaining    the RateLimit-Remaining header, -1 when there is none
+     * @param resetMs      the RateLimit-Reset header in milliseconds, -1 when there is none
+     * @param retryAfterMs the Retry-After header in milliseconds, -1 when there is none
+     * @param obj          the body, or null when it was missing or no JSON object
+     * @return the whole answer, with a non-null "player" object; null when the key was rejected
+     */
+    static JsonObject interpret(int status, long remaining, long resetMs, long retryAfterMs, JsonObject obj)
+            throws PlayerNullException, ApiRequestException, BadJsonException {
+        if (obj == null) {
+            /*
+             * No JSON: an error page of whatever sits in front of the API, not an answer of
+             * Hypixel's own. A 429 is a throttle all the same, and a 5xx means the API is down or
+             * overloaded - either way every request pauses, instead of each player asking again
+             * within a second and keeping it that way.
+             */
+            if (status == 429) {
+                obj = new JsonObject();
+            } else if (status >= 500) {
+                long pause = retryAfterMs > 0L ? retryAfterMs : DEFAULT_KEY_THROTTLE_MS;
+                closeGate(pause, "HTTP " + status);
+                throw new ApiThrottleException(false, pause);
+            } else {
+                // A 403 included: from a proxy it says nothing about the key, so the source stays
+                throw new BadJsonException("Hypixel API answered with no JSON object (HTTP " + status + ")");
+            }
         }
 
         boolean success = isTrue(obj, "success");
@@ -153,22 +204,15 @@ public class HypixelAPI {
 
         if (!success) {
             if (throttled) {
-                long pause = resetMs > 0L ? resetMs : (global ? DEFAULT_GLOBAL_THROTTLE_MS : DEFAULT_KEY_THROTTLE_MS);
+                long pause = resetMs > 0L ? resetMs
+                        : retryAfterMs > 0L ? retryAfterMs
+                        : (global ? DEFAULT_GLOBAL_THROTTLE_MS : DEFAULT_KEY_THROTTLE_MS);
                 closeGate(pause, cause.isEmpty() ? "HTTP " + status : cause);
                 throw new ApiThrottleException(global, pause);
             }
 
             if (status == 403 || "Invalid API key".equalsIgnoreCase(cause)) {
-                if (!apiKey.equals(lastRejectedKey)) {
-                    lastRejectedKey = apiKey;
-                    Log.warn("Hypixel rejected the API key - switching the stats source to Bordic; set a new key under /tabstats -> Stats Source");
-                    // Developer keys expire after a few days; older stats beat an empty tab
-                    Handler.onClientThread(() -> {
-                        ModConfig.getInstance().setStatsSource(StatsSource.BORDIC);
-                        ModConfig.getInstance().save();
-                    });
-                }
-                return new BordicStatsAPI().getWholeObject(uuid);
+                return null;
             }
 
             throw cause.isEmpty() ? new ApiRequestException("Hypixel API request failed (HTTP " + status + ")") : new ApiRequestException(cause);
