@@ -65,6 +65,12 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private static final int OWN_ROW_COLOR = 0x40FFFFFF;
     /** How long each step of the loading dots stays on screen. */
     private static final long LOADING_FRAME_MS = 400L;
+    /** The loading dots at their longest; shorter steps are cut from its end. */
+    private static final String LOADING_DOTS = ChatColor.DARK_GRAY + "...";
+    /** Space after each stat column, so the values of neighbouring columns do not touch. */
+    private static final int COLUMN_GAP = 10;
+    /** The height of a heart in the vanilla icons texture. */
+    private static final int HEART_SIZE = 9;
     /** Shown in place of the stats of a player whose lookup gave up. */
     private static final String FAILED_MARK = ChatColor.GRAY + "?";
     private final Minecraft mc;
@@ -710,7 +716,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
                     widest = Math.max(widest, textWidth(StatFormatting.valueOf(stat)));
                 }
             }
-            statColumns.add(new StatColumn(key, label, widest + 10));
+            statColumns.add(new StatColumn(key, label, widest));
         }
 
         return statColumns;
@@ -719,27 +725,30 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private void drawStatHeaders(List<StatColumn> columns, int startX, int y, int color) {
         int x = startX;
         for (StatColumn column : columns) {
-            this.mc.fontRendererObj.drawStringWithShadow(column.label, x, y, color);
+            this.mc.fontRendererObj.drawStringWithShadow(column.label, column.centered(x, textWidth(column.label)), y, color);
             x += column.width;
         }
     }
 
     /**
-     * Draws each stat under the column of the same name; a column the player has nothing for stays
-     * empty. While the stats are still loading, or could not be loaded, the first empty column
-     * says so instead.
+     * Draws each stat centred under the column of the same name; a column the player has nothing
+     * for stays empty. While the stats are still loading, or could not be loaded, the first empty
+     * column says so instead.
      */
     private void drawPlayerStats(Map<String, Stat> stats, List<StatColumn> columns, int startX, int baselineY, int color, LookupState lookup) {
         String pending = lookup == LookupState.LOADING ? loadingDots()
                 : lookup == LookupState.FAILED ? FAILED_MARK
                 : null;
+        // Placed by the width of all three dots, so they grow in place instead of wobbling
+        int pendingWidth = lookup == LookupState.LOADING ? textWidth(LOADING_DOTS) : pending == null ? 0 : textWidth(pending);
         int x = startX;
         for (StatColumn column : columns) {
             Stat stat = stats.get(column.key);
             if (stat != null) {
-                this.mc.fontRendererObj.drawStringWithShadow(StatFormatting.valueOf(stat), x, baselineY, color);
+                String value = StatFormatting.valueOf(stat);
+                this.mc.fontRendererObj.drawStringWithShadow(value, column.centered(x, textWidth(value)), baselineY, color);
             } else if (pending != null) {
-                this.mc.fontRendererObj.drawStringWithShadow(pending, x, baselineY, color);
+                this.mc.fontRendererObj.drawStringWithShadow(pending, column.centered(x, pendingWidth), baselineY, color);
                 pending = null;
             }
             x += column.width;
@@ -749,7 +758,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     /** ".", "..", "..." in turn, so a row that is waiting for its stats looks alive. */
     private static String loadingDots() {
         int dots = 1 + (int) (Minecraft.getSystemTime() / LOADING_FRAME_MS % 3L);
-        return ChatColor.DARK_GRAY + "...".substring(0, dots);
+        return LOADING_DOTS.substring(0, LOADING_DOTS.length() - 3 + dots);
     }
 
     private int textWidth(String text) {
@@ -940,34 +949,38 @@ public class StatsTab extends GuiPlayerTabOverlay {
             int j = MathHelper.ceiling_float_int((float)Math.max(i, playerInfo.func_178860_m()) / 2.0F);
             int k = Math.max(MathHelper.ceiling_float_int((float)(i / 2)), Math.max(MathHelper.ceiling_float_int((float)(playerInfo.func_178860_m() / 2)), 10));
             boolean flag = playerInfo.func_178858_o() > (long)this.guiIngame.getUpdateCounter() && (playerInfo.func_178858_o() - (long)this.guiIngame.getUpdateCounter()) / 3L % 2L == 1L;
+            // Centred in the row like the text beside them: a heart is 9 high, a row 12
+            float heartY = y + (this.entryHeight - HEART_SIZE) / 2;
+            // Where the text of every other column sits, for when there is no room for hearts
+            float textY = y + (this.entryHeight / 2 - 4);
 
             if (j > 0) {
                 float f = Math.min((float)(endX - startX - 4) / (float)k, 9.0F);
 
                 if (f > 3.0F) {
                     for (int l = j; l < k; ++l) {
-                        this.drawTexturedModalRect((float)startX + (float)l * f, (float)y, flag ? 25 : 16, 0, 9, 9);
+                        this.drawTexturedModalRect((float)startX + (float)l * f, heartY, flag ? 25 : 16, 0, 9, 9);
                     }
 
                     for (int j1 = 0; j1 < j; ++j1) {
-                        this.drawTexturedModalRect((float)startX + (float)j1 * f, (float)y, flag ? 25 : 16, 0, 9, 9);
+                        this.drawTexturedModalRect((float)startX + (float)j1 * f, heartY, flag ? 25 : 16, 0, 9, 9);
 
                         if (flag) {
                             if (j1 * 2 + 1 < playerInfo.func_178860_m()) {
-                                this.drawTexturedModalRect((float)startX + (float)j1 * f, (float)y, 70, 0, 9, 9);
+                                this.drawTexturedModalRect((float)startX + (float)j1 * f, heartY, 70, 0, 9, 9);
                             }
 
                             if (j1 * 2 + 1 == playerInfo.func_178860_m()) {
-                                this.drawTexturedModalRect((float)startX + (float)j1 * f, (float)y, 79, 0, 9, 9);
+                                this.drawTexturedModalRect((float)startX + (float)j1 * f, heartY, 79, 0, 9, 9);
                             }
                         }
 
                         if (j1 * 2 + 1 < i) {
-                            this.drawTexturedModalRect((float)startX + (float)j1 * f, (float)y, j1 >= 10 ? 160 : 52, 0, 9, 9);
+                            this.drawTexturedModalRect((float)startX + (float)j1 * f, heartY, j1 >= 10 ? 160 : 52, 0, 9, 9);
                         }
 
                         if (j1 * 2 + 1 == i) {
-                            this.drawTexturedModalRect((float)startX + (float)j1 * f, (float)y, j1 >= 10 ? 169 : 61, 0, 9, 9);
+                            this.drawTexturedModalRect((float)startX + (float)j1 * f, heartY, j1 >= 10 ? 169 : 61, 0, 9, 9);
                         }
                     }
                 } else {
@@ -981,7 +994,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
                     this.mc.fontRendererObj.drawStringWithShadow(
                             s,
                             (float)((endX + startX) / 2 - this.mc.fontRendererObj.getStringWidth(s) / 2),
-                            (float)y,
+                            textY,
                             (int)((1.0F - f1) * 255.0F) << 16 | (int)(f1 * 255.0F) << 8
                     );
                 }
@@ -1031,12 +1044,21 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private static final class StatColumn {
         private final String key;
         private final String label;
+        /** The widest text in the column: its header or a value. */
+        private final int contentWidth;
+        /** What the column takes up, the gap to the next one included. */
         private final int width;
 
-        private StatColumn(String key, String label, int width) {
+        private StatColumn(String key, String label, int contentWidth) {
             this.key = key;
             this.label = label;
-            this.width = width;
+            this.contentWidth = contentWidth;
+            this.width = contentWidth + COLUMN_GAP;
+        }
+
+        /** Where text of that width starts to sit centred in a column that starts at {@code x}. */
+        private int centered(int x, int textWidth) {
+            return x + (this.contentWidth - textWidth) / 2;
         }
     }
 
