@@ -25,6 +25,7 @@ import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.SHOUT;
 import static tabstats.config.ModConfigNames.STAT_COLUMNS;
 import static tabstats.config.ModConfigNames.STATS_SOURCE;
+import static tabstats.config.ModConfigNames.TAB_SORT;
 import static tabstats.config.ModConfigNames.TAG_SOURCES;
 import static tabstats.config.ModConfigNames.MOD_ENABLED;
 import static tabstats.config.ModConfigNames.URCHIN_API_KEY;
@@ -267,6 +268,7 @@ public class ModConfig {
                 defaults.add(TAG_SOURCES.toString(), new JsonArray());
                 defaults.addProperty(XADIA_VERIFIED_ONLY.toString(), true);
                 defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
+                defaults.add(TAB_SORT.toString(), new JsonObject());
                 defaults.add(SHOUT.toString(), Handler.getGson().toJsonTree(this.shoutSettings.toSerializable()));
 
                 try (FileWriter writer = new FileWriter(file)) {
@@ -302,6 +304,7 @@ public class ModConfig {
         statsSource = storedSource != null ? storedSource
                 : (apiKey == null || apiKey.trim().isEmpty() ? StatsSource.BORDIC : StatsSource.HYPIXEL);
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
+        statColumns.loadSortFrom(getJsonObject(config, TAB_SORT));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
         configLastLoaded = getFile().lastModified();
     }
@@ -380,6 +383,7 @@ public class ModConfig {
         map.put(TAG_SOURCES.toString(), tagSourcesForConfig());
         map.put(XADIA_VERIFIED_ONLY.toString(), this.xadiaVerifiedOnly);
         map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());
+        map.put(TAB_SORT.toString(), this.statColumns.sortToSerializable());
         map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
         File file = getFile();
         try (Writer writer = new FileWriter(file)) {

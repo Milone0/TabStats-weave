@@ -41,10 +41,14 @@ public final class StatColumnLayout {
      * which nobody should get without having chosen it.
      */
     private static final List<String> HIDDEN_BY_DEFAULT = Collections.singletonList(PING);
+    /** Columns that hold text rather than a number, so there is nothing to sort the tab by. */
+    private static final List<String> UNSORTABLE = Arrays.asList("TAG", "TITLE");
 
     private static final Map<String, List<String>> DEFAULTS = buildDefaults();
 
     private final Map<String, List<Column>> byGamemode = new LinkedHashMap<>();
+    /** The column each gamemode's tab is sorted by within a team; a gamemode not in here is sorted by name. */
+    private final Map<String, String> sortBy = new LinkedHashMap<>();
 
     /** One column: the stat it stands for, plus whether the tab draws it. */
     public static final class Column {
@@ -165,10 +169,48 @@ public final class StatColumnLayout {
         return true;
     }
 
-    /** Puts one gamemode back to the default order, with every column shown that is shown by default. */
+    /**
+     * Puts one gamemode back to the default order, with every column shown that is shown by
+     * default, and the tab sorted by name again.
+     */
     public void resetToDefaults(String gamemode) {
         this.byGamemode.remove(normalize(gamemode));
+        this.sortBy.remove(normalize(gamemode));
         getColumns(gamemode);
+    }
+
+    /** Whether the tab can be sorted by a column: it has to hold a number. */
+    public static boolean isSortable(String name) {
+        return !normalize(name).isEmpty() && !UNSORTABLE.contains(normalize(name));
+    }
+
+    /**
+     * The key of the column a gamemode's tab is sorted by within each team, highest value first -
+     * or null to keep sorting by name. A stored column the gamemode does not have counts as none.
+     */
+    public String getSortKey(String gamemode) {
+        String key = this.sortBy.get(normalize(gamemode));
+        return key != null && isSortable(key) && indexOf(getColumns(gamemode), key) >= 0 ? key : null;
+    }
+
+    /** Moves on to sorting by the next sortable column, in layout order, and from the last back to by name. */
+    public void cycleSort(String gamemode) {
+        String current = getSortKey(gamemode);
+        boolean passedCurrent = current == null;
+        for (Column column : getColumns(gamemode)) {
+            if (!isSortable(column.getKey())) {
+                continue;
+            }
+
+            if (passedCurrent) {
+                this.sortBy.put(normalize(gamemode), column.getKey());
+                return;
+            }
+
+            passedCurrent = column.getKey().equals(current);
+        }
+
+        this.sortBy.remove(normalize(gamemode));
     }
 
     /**
@@ -234,6 +276,26 @@ public final class StatColumnLayout {
             out.put(gamemode, rows);
         }
         return out;
+    }
+
+    /** Shape written to config.json: gamemode to the column it is sorted by, for those not sorted by name. */
+    public Map<String, Object> sortToSerializable() {
+        return new LinkedHashMap<String, Object>(this.sortBy);
+    }
+
+    /** Reads the stored sort columns. Anything that is not a column name is skipped. */
+    public void loadSortFrom(JsonObject object) {
+        this.sortBy.clear();
+        if (object == null) {
+            return;
+        }
+
+        for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+            JsonElement value = entry.getValue();
+            if (value != null && value.isJsonPrimitive() && isSortable(value.getAsString())) {
+                this.sortBy.put(normalize(entry.getKey()), normalize(value.getAsString()));
+            }
+        }
     }
 
     /**

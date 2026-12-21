@@ -13,6 +13,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -215,5 +216,54 @@ class StatColumnLayoutTest {
         layout.loadFrom(null);
 
         assertEquals(BEDWARS_DEFAULTS, keys(layout.getColumns("BEDWARS")));
+    }
+
+    @Test
+    void sortingStartsByNameAndCyclesThroughTheNumberColumnsOnly() {
+        StatColumnLayout layout = new StatColumnLayout();
+        assertNull(layout.getSortKey("BEDWARS"));
+
+        List<String> seen = new ArrayList<>();
+        for (int i = 0; i < BEDWARS_DEFAULTS.size(); i++) {
+            layout.cycleSort("BEDWARS");
+            seen.add(layout.getSortKey("BEDWARS"));
+        }
+
+        // TAG holds text, so it is skipped; after the last column it is back to by name
+        assertEquals(Arrays.asList("STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING", null), seen);
+    }
+
+    @Test
+    void theSortColumnIsKeptPerGamemodeAndSavedWithTheConfig() {
+        StatColumnLayout layout = new StatColumnLayout();
+        layout.cycleSort("BEDWARS");
+        layout.cycleSort("BEDWARS");
+        layout.cycleSort("BEDWARS");
+
+        StatColumnLayout loaded = new StatColumnLayout();
+        loaded.loadSortFrom(new Gson().toJsonTree(layout.sortToSerializable()).getAsJsonObject());
+
+        assertEquals("FKDR", loaded.getSortKey("BEDWARS"));
+        assertNull(loaded.getSortKey("SKYWARS"));
+    }
+
+    @Test
+    void aStoredSortColumnTheGamemodeDoesNotHaveCountsAsNone() {
+        StatColumnLayout layout = new StatColumnLayout();
+        layout.loadSortFrom(new JsonParser().parse("{\"BEDWARS\":\"FKDR\",\"DUELS\":\"FKDR\",\"SKYWARS\":\"TAG\"}").getAsJsonObject());
+
+        assertEquals("FKDR", layout.getSortKey("BEDWARS"));
+        assertNull(layout.getSortKey("DUELS"));
+        assertNull(layout.getSortKey("SKYWARS"));
+    }
+
+    @Test
+    void resetAlsoSortsByNameAgain() {
+        StatColumnLayout layout = new StatColumnLayout();
+        layout.cycleSort("BEDWARS");
+
+        layout.resetToDefaults("BEDWARS");
+
+        assertNull(layout.getSortKey("BEDWARS"));
     }
 }

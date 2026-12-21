@@ -209,8 +209,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
      * @param columns the stat columns to draw, in order. They come from the column layout rather
      *                than from anyone's stats, so the headers are there no matter whose stats
      *                have loaded, and each value is drawn under the column of the same name.
+     * @param sortKey the stat each team is sorted by, highest first, or null to keep them sorted
+     *                by name
      */
-    public void renderNewPlayerlist(ScoreObjective scoreObjectiveIn, List<StatColumnLayout.Column> columns, String gamemode) {
+    public void renderNewPlayerlist(ScoreObjective scoreObjectiveIn, List<StatColumnLayout.Column> columns, String gamemode, String sortKey) {
         this.lastRenderedAt = Minecraft.getSystemTime();
         NetHandlerPlayClient netHandler = this.mc.thePlayer.sendQueue;
         StatWorld statWorld = TabStats.getTabStats().getStatWorld();
@@ -232,6 +234,9 @@ public class StatsTab extends GuiPlayerTabOverlay {
         List<Row> rows = new ArrayList<>(playerListSize);
         for (NetworkPlayerInfo playerInfo : playerList) {
             rows.add(resolveRow(playerInfo, statWorld, chatRows, gamemode, live));
+        }
+        if (sortKey != null) {
+            sortWithinTeams(rows, sortKey);
         }
 
         TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null);
@@ -868,8 +873,55 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /**
-     * The server-listed players the tab draws a row for, in the order it draws them - so sorted by
-     * team. Chat-revealed players are not part of it. Call on the client thread.
+     * Sorts each team by a stat, highest first; the teams themselves keep their order, and so do
+     * the spectators at the end. Whoever shows no number for it - still loading, a nick, a "-" -
+     * goes to the bottom of their team, in the order they had. Chat-revealed players have no team,
+     * so they are sorted in with the others that have none, as in a pre-game lobby.
+     */
+    private static void sortWithinTeams(List<Row> rows, final String sortKey) {
+        final Map<String, Integer> teamOrder = new HashMap<>();
+        for (Row row : rows) {
+            String team = teamOf(row);
+            if (!teamOrder.containsKey(team)) {
+                teamOrder.put(team, teamOrder.size());
+            }
+        }
+
+        // Stable, so equal values keep the name order they came in
+        Collections.sort(rows, new Comparator<Row>() {
+            @Override
+            public int compare(Row a, Row b) {
+                int byTeam = Integer.compare(teamOrder.get(teamOf(a)), teamOrder.get(teamOf(b)));
+                if (byTeam != 0) {
+                    return byTeam;
+                }
+
+                double valueA = StatFormatting.number(a.stats.get(sortKey));
+                double valueB = StatFormatting.number(b.stats.get(sortKey));
+                if (Double.isNaN(valueA) || Double.isNaN(valueB)) {
+                    // Known values first, unknown ones after them
+                    return Boolean.compare(Double.isNaN(valueA), Double.isNaN(valueB));
+                }
+
+                return Double.compare(valueB, valueA);
+            }
+        });
+    }
+
+    /** What a row is grouped by when sorting: its team, with all spectators as one more. */
+    private static String teamOf(Row row) {
+        if (row.info.getGameType() == WorldSettings.GameType.SPECTATOR) {
+            // Cannot clash with a team name: those never hold a control character
+            return "\u0000spectators";
+        }
+
+        ScorePlayerTeam team = row.info.getPlayerTeam();
+        return team == null ? "" : team.getRegisteredName();
+    }
+
+    /**
+     * The server-listed players the tab draws a row for, sorted by team as the tab sorts them
+     * before any stat sorting. Chat-revealed players are not part of it. Call on the client thread.
      */
     public List<NetworkPlayerInfo> listedPlayers() {
         if (this.mc.thePlayer == null || this.mc.thePlayer.sendQueue == null) {

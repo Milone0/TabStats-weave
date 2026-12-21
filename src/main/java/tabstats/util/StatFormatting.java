@@ -5,16 +5,21 @@ import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatInt;
 import tabstats.playerapi.api.stats.StatString;
+import tabstats.playerapi.api.stats.StatType;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Turns a player's stats into the strings that get shown, for the tab list and for the chat
  * commands alike - both have to agree on what a stat is called and what its value looks like.
  */
 public final class StatFormatting {
+    /** The first number in a shown value: digits, maybe with thousands commas, maybe with a fraction. */
+    private static final Pattern NUMBER = Pattern.compile("-?\\d[\\d,]*(\\.\\d+)?");
 
     private StatFormatting() {
     }
@@ -33,6 +38,33 @@ public final class StatFormatting {
                 return value == null ? "" : value;
             default:
                 return "";
+        }
+    }
+
+    /**
+     * The number a stat shows, for sorting by it: colour codes and anything around the number
+     * dropped, so "[123✫]" is 123 and "~85" is 85. NaN when it shows no number - "-" for a
+     * winstreak that is not known, or a text stat.
+     */
+    public static double number(Stat stat) {
+        if (stat == null) {
+            return Double.NaN;
+        }
+
+        if (stat.getType() == StatType.INT) {
+            return ((StatInt) stat).getValue();
+        }
+
+        String shown = ChatColor.stripColor(valueOf(stat));
+        Matcher matcher = NUMBER.matcher(shown == null ? "" : shown);
+        if (!matcher.find()) {
+            return Double.NaN;
+        }
+
+        try {
+            return Double.parseDouble(matcher.group().replace(",", ""));
+        } catch (NumberFormatException ex) {
+            return Double.NaN;
         }
     }
 

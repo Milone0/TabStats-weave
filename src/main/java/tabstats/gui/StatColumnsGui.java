@@ -22,6 +22,7 @@ public class StatColumnsGui extends GuiScreen {
     private static final int ID_GAMEMODE = 1;
     private static final int ID_RESET = 2;
     private static final int ID_DONE = 3;
+    private static final int ID_SORT = 4;
     /** Row i owns the three ids starting here: toggle, move up, move down. */
     private static final int ROW_ID_BASE = 100;
     private static final int ROW_ID_STRIDE = 3;
@@ -94,10 +95,13 @@ public class StatColumnsGui extends GuiScreen {
 
         this.titleY = top - 22;
         int gamemodeY = top;
-        this.listTop = gamemodeY + ROW_HEIGHT + HINT_GAP;
+        int sortY = gamemodeY + ROW_HEIGHT + ROW_GAP;
+        this.listTop = sortY + ROW_HEIGHT + HINT_GAP;
 
         this.buttonList.add(new GuiButton(ID_GAMEMODE, centerX - ROW_WIDTH / 2, gamemodeY, ROW_WIDTH, ROW_HEIGHT,
                 "Gamemode: " + prettyGamemode(gamemode())));
+        this.buttonList.add(new GuiButton(ID_SORT, centerX - ROW_WIDTH / 2, sortY, ROW_WIDTH, ROW_HEIGHT,
+                sortLabel(layout().getSortKey(gamemode()))));
 
         int toggleWidth = ROW_WIDTH - (ARROW_WIDTH + ROW_GAP) * 2;
         int listWidth = listColumns * ROW_WIDTH + (listColumns - 1) * COLUMN_GAP;
@@ -134,9 +138,16 @@ public class StatColumnsGui extends GuiScreen {
         this.buttonList.add(new GuiButton(ID_DONE, rowX + halfWidth + ROW_GAP * 2, bottomY, halfWidth, ROW_HEIGHT, "Done"));
     }
 
-    /** Gamemode button, hint, the rows and the Reset/Done line. */
+    /** Gamemode and sort buttons, hint, the rows and the Reset/Done line. */
     private static int blockHeight(int rows, int rowStride) {
-        return ROW_HEIGHT + HINT_GAP + rows * rowStride + 8 + ROW_HEIGHT;
+        return ROW_HEIGHT + ROW_GAP + ROW_HEIGHT + HINT_GAP + rows * rowStride + 8 + ROW_HEIGHT;
+    }
+
+    /** What the sort button says: by name, or the column each team is sorted by. */
+    private static String sortLabel(String sortKey) {
+        return sortKey == null
+                ? "Sort teams: by name"
+                : "Sort teams: " + ChatColor.YELLOW + sortKey + ChatColor.RESET + ", highest first";
     }
 
     @Override
@@ -148,6 +159,13 @@ public class StatColumnsGui extends GuiScreen {
 
         if (button.id == ID_GAMEMODE) {
             this.gamemodeIndex = (this.gamemodeIndex + 1) % StatColumnLayout.GAMEMODES.length;
+            initGui();
+            return;
+        }
+
+        if (button.id == ID_SORT) {
+            layout().cycleSort(gamemode());
+            ModConfig.getInstance().save();
             initGui();
             return;
         }

@@ -11,7 +11,8 @@ public enum ModConfigNames {
     STATS_SOURCE("StatsSource"),
     XADIA_API_KEY("XadiaApiKey"),
     TAG_SOURCES("TagSources"),
-    XADIA_VERIFIED_ONLY("XadiaVerifiedOnly");
+    XADIA_VERIFIED_ONLY("XadiaVerifiedOnly"),
+    TAB_SORT("TabSort");
 
     private final String name;
 

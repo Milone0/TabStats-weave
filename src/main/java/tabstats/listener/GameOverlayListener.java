@@ -99,7 +99,8 @@ public class GameOverlayListener {
                 ? scoreObjective
                 : (effectiveScoreboard == null ? null : effectiveScoreboard.getObjectiveInDisplaySlot(0));
 
-        this.statsTab.renderNewPlayerlist(effectiveObjective, visibleColumns(gamemode), gamemode);
+        this.statsTab.renderNewPlayerlist(effectiveObjective, visibleColumns(gamemode), gamemode,
+                ModConfig.getInstance().getStatColumns().getSortKey(gamemode));
         return true;
     }
 
