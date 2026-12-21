@@ -156,7 +156,8 @@ wheel while Tab is held.
   and **Xadia**. Each needs its own key; its settings say where to get one.
 - **Stat Columns...**: which columns are shown and in what order, per gamemode. This
   includes **HP** (everyone's health, on by default) and **PING** (a player's usual ping,
-  off by default; Hypixel shows everyone with a ping of 1).
+  off by default; Hypixel shows everyone with a ping of 1). **Sort teams** sorts each team
+  by one of the columns, highest first, instead of by name.
 - **Shout Settings...**: what counts as a good player for `/bw shout`. It can also shout at
   the start of every game by itself.
 - **Bed Alert** (off by default): in Bed Wars, a sound and a chat line only you see when a
@@ -168,6 +169,8 @@ button beside it turns it on or off, and whatever is on is written green.
 
 ### Good to know
 
+- A player whose stats are still loading shows `...`; `?` means they could not be loaded,
+  and the mod does not ask again until the next game.
 - In a pre-game lobby, players who write in chat are added to the tab with their stats. In
   Bed Wars, a line above the tab counts the full parties that joined after you.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.

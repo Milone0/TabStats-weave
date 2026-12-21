@@ -67,7 +67,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private static final long LOADING_FRAME_MS = 400L;
     /** The loading dots at their longest; shorter steps are cut from its end. */
     private static final String LOADING_DOTS = ChatColor.DARK_GRAY + "...";
-    /** Space after each stat column, so the values of neighbouring columns do not touch. */
+    /** Space after the name column and each stat column, so neighbouring columns do not touch. */
     private static final int COLUMN_GAP = 10;
     /** The height of a heart in the vanilla icons texture. */
     private static final int HEART_SIZE = 9;
@@ -392,7 +392,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
             this.mc.fontRendererObj.drawStringWithShadow(row.name, xSpacer, ySpacer + textBaselineOffset, spectator ? SPECTATOR_COLOR : -1);
 
             /* Chat-revealed players are not on the scoreboard, so there is nothing to draw for them. */
-            if (scoreObjectiveIn != null && chatRow == null && playerInfo.getGameType() != WorldSettings.GameType.SPECTATOR) {
+            if (scoreObjectiveIn != null && chatRow == null && !spectator) {
                 this.drawScoreboardValues(scoreObjectiveIn, ySpacer, gameProfile.getName(), startingX - objectiveLabelWidth, startingX - 5, playerInfo);
             }
 
@@ -435,7 +435,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
             widest = Math.max(widest, textWidth(row.name));
         }
 
-        return Math.min(widest, textWidth(MAX_RANK_SAMPLE)) + 10;
+        return Math.min(widest, textWidth(MAX_RANK_SAMPLE)) + COLUMN_GAP;
     }
 
     /**
@@ -493,7 +493,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         return profile.getName() != null && profile.getName().equalsIgnoreCase(self.getName());
     }
 
-    /** Looks a row's player up once per frame; spectators get no stats, as before. */
+    /** Looks a row's player up once per frame. Spectators get no stats, only their name. */
     private Row resolveRow(NetworkPlayerInfo playerInfo, StatWorld statWorld, Map<UUID, ChatRevealedPlayer> chatRows, String gamemode, LiveColumns live) {
         GameProfile gameProfile = playerInfo.getGameProfile();
         ChatRevealedPlayer chatRow = chatRows.get(gameProfile.getId());
@@ -1206,7 +1206,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /* Name of a nicked player: the tag stays white, but the nick itself keeps the team color so teams stay readable. */
-    public String getHPlayerName(NetworkPlayerInfo playerInfo, HPlayer hPlayer) {
+    private String getHPlayerName(NetworkPlayerInfo playerInfo, HPlayer hPlayer) {
         ScorePlayerTeam team = playerInfo.getPlayerTeam();
         String teamPrefix = team != null ? team.getColorPrefix() : "";
         String teamSuffix = team != null ? team.getColorSuffix() : "";

@@ -218,9 +218,9 @@ does:
 2. `StatsTab extends GuiPlayerTabOverlay`, so vanilla `GuiIngame.renderPlayerList` calls
    `renderPlayerlist(width, scoreboard, objective)` **on our object** every frame.
 3. Our override delegates to `GameOverlayListener.renderTab(...)`, which resolves the
-   gamemode from the scoreboard sidebar, fetches the cached `HPlayer` stats, computes its
-   own width and calls `renderNewPlayerlist(...)`. It returns `false` when the mod is
-   disabled, and the override then calls `super` — the vanilla list.
+   gamemode from the scoreboard sidebar, picks the columns and the sort column, and calls
+   `renderNewPlayerlist(...)` to lay out and draw the list. It returns `false` when the mod
+   is disabled, and the override then calls `super` — the vanilla list.
 4. Disabling the mod restores `originalOverlay` from the same tick handler.
 
 Deliberately **no Mixin**: fewer moving parts, no mixin config or access widener, and it
@@ -228,24 +228,34 @@ keeps working if Lunar ever subclasses `GuiIngame`, since the reflection walks t
 hierarchy. `setAccessible(true)` is enough even though the field is `final` — the JVM
 permits writing non-static final fields through reflection once access is granted.
 
-Note the width argument from vanilla is ignored; the mod computes a wider one to fit the
-stat columns, exactly as the Forge build did.
+The width argument from vanilla is ignored; `StatsTab` sizes the list itself. The name column
+is as wide as the widest name shown, up to a bold `[YOUTUBE]` and 16 characters, and each stat
+column as wide as its header or widest value. If the result is wider than the screen - many
+columns at a high GUI scale - the whole list is drawn scaled down until it fits.
 
 ### Which stat columns are drawn
 
 The game classes (`Bedwars`, `Skywars`, `Duels`) always build their full stat list. What the
-tab actually shows is decided one step later by `StatColumnLayout`, which reorders that list
-and drops the columns switched off in `/tabstats` -> *Stat Columns...*. It has to be applied in
-**both** places that touch stats, or headers and values drift apart:
+tab actually shows is decided one step later by `StatColumnLayout`, edited in `/tabstats` ->
+*Stat Columns...*:
 
-- `GameOverlayListener.renderTab` — the local player's list, which supplies the header labels
-  and the column widths;
-- `StatsTab.resolveStats` — every other row.
+- `GameOverlayListener.visibleColumns` takes the gamemode's switched-on columns, in layout
+  order. They become the headers, so the headers are there before anyone's stats have loaded.
+- `StatsTab.resolveRow` looks each row's values up by column key
+  (`HPlayer.getGameStatsByKey`), so every value lands under the header of the same name.
+- The chat commands reorder and filter the stat list with `StatColumnLayout.apply` instead.
 
 Columns are matched by stat name, trimmed and upper-cased, because DUELS pads `"TITLE"` with
 trailing spaces to widen its column. A stat the layout has no entry for is appended rather than
 dropped, so a column added in a later version shows up instead of silently disappearing. The
 order is stored per gamemode under `StatColumns` in `config.json`.
+
+Each gamemode can also sort the tab by one number column (the *Sort teams* button), stored
+under `TabSort` in `config.json`. `StatsTab.sortWithinTeams` sorts each team by it, highest
+first; the teams keep their order and the spectators stay last. The number is read from the
+shown value by `StatFormatting.number`, so `[123✫]` is 123 and `~85` is 85. A row without one -
+still loading, a failed lookup, a nick, a winstreak shown as `-` - goes to the bottom of its
+team.
 
 `HP` and `PING` are *live* columns (`StatColumnLayout.isLive`): every gamemode's layout has
 them, so they move and toggle like the rest, but no game class produces them. `StatsTab` adds
