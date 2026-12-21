@@ -272,17 +272,27 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         this.maxVisiblePlayers = calculateMaxVisiblePlayers(screenHeight, startingY, footerHeight, footerSpacing);
 
-        targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, Math.max(0, playerListSize - maxVisiblePlayers));
-        if (scrollOffset < 0.0f) {
-            scrollOffset = 0.0f;
-        }
+        float maxScroll = Math.max(0, playerListSize - maxVisiblePlayers);
+        targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, maxScroll);
+        /*
+         * Also from above: when players leave, or fewer fit, a list scrolled to the bottom would
+         * otherwise slide past its last row and leave a gap until the animation caught up.
+         */
+        scrollOffset = MathHelper.clamp_float(scrollOffset, 0.0f, maxScroll);
 
         updateScrollAnimation();
 
         int startIndex = Math.max(0, Math.min((int)Math.floor(scrollOffset), playerListSize - maxVisiblePlayers));
         int endIndex = Math.min(playerListSize, startIndex + maxVisiblePlayers);
-        List<Row> visibleRows = rows.subList(startIndex, endIndex);
-        int visiblePlayerCount = visibleRows.size();
+        // How many rows the list has room for; the background and the arrows go by this
+        int visiblePlayerCount = endIndex - startIndex;
+        float scrollFraction = MathHelper.clamp_float(scrollOffset - startIndex, 0.0f, 0.999f);
+        /*
+         * Part way between two rows the list is shifted up by that part, and the top row slides
+         * under the header. The row below the last one fills the room that opens at the bottom.
+         */
+        int drawnEnd = scrollFraction > 0.0f ? Math.min(playerListSize, endIndex + 1) : endIndex;
+        List<Row> drawnRows = rows.subList(startIndex, drawnEnd);
 
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1.0F);
@@ -314,18 +324,22 @@ public class StatsTab extends GuiPlayerTabOverlay {
         drawStatHeaders(statColumns, statColumnStartX, startingY + textBaselineOffset, textColor);
 
         int headerBottomY = startingY + this.entryHeight + 1;
-        int ySpacer = headerBottomY - (int)(MathHelper.clamp_float(scrollOffset - startIndex, 0.0f, 0.999f) * (this.entryHeight + 1));
+        int listBottomY = headerBottomY + visiblePlayerCount * (this.entryHeight + 1) - 1;
+        int ySpacer = headerBottomY - (int)(scrollFraction * (this.entryHeight + 1));
 
+        /*
+         * Rows are drawn only between the header and the end of the list: the top one slides under
+         * the header, the extra one at the bottom must not spill into the footer. The scissor box
+         * is in real pixels, counted from the bottom of the window, so the scale the list is drawn
+         * at applies here by hand.
+         */
+        float pixelsPerUnit = scale * scaledRes.getScaleFactor();
+        int clipTop = Math.round(headerBottomY * pixelsPerUnit);
+        int clipBottom = Math.round(listBottomY * pixelsPerUnit);
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        // In real pixels, so the scale the list is drawn at applies here by hand
-        GL11.glScissor(
-                0,
-                0,
-                this.mc.displayWidth,
-                Math.max(0, Math.round((scaledRes.getScaledHeight() - headerBottomY * scale) * scaledRes.getScaleFactor()))
-        );
+        GL11.glScissor(0, this.mc.displayHeight - clipBottom, this.mc.displayWidth, Math.max(0, clipBottom - clipTop));
 
-        for (Row row : visibleRows) {
+        for (Row row : drawnRows) {
             NetworkPlayerInfo playerInfo = row.info;
             int xSpacer = startingX;
             drawRect(xSpacer, ySpacer, contentRight, ySpacer + this.entryHeight, 553648127);
