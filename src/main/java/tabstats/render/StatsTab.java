@@ -57,6 +57,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
     /** The widest the name column gets: the longest rank in front of the longest name. */
     private static final String MAX_RANK_SAMPLE = ChatColor.BOLD + "[YOUTUBE] WWWWWWWWWWWWWWWW";
     private static final String NAME_HEADER = ChatColor.BOLD + "NAME";
+    /** See-through white, the colour vanilla draws spectators' names in. */
+    private static final int SPECTATOR_COLOR = 0x90FFFFFF;
     private final Minecraft mc;
     private final GuiIngame guiIngame;
     private IChatComponent footer;
@@ -349,11 +351,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
             xSpacer += headSize + 2;
 
-            if (row.name != null) {
-                /* Also without API stats: HP does not depend on them. */
-                drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor);
-                this.mc.fontRendererObj.drawStringWithShadow(row.name, xSpacer, ySpacer + textBaselineOffset, -1);
-            }
+            /* Also without API stats: HP does not depend on them. A spectator has none at all. */
+            drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor);
+            boolean spectator = playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR;
+            this.mc.fontRendererObj.drawStringWithShadow(row.name, xSpacer, ySpacer + textBaselineOffset, spectator ? SPECTATOR_COLOR : -1);
 
             /* Chat-revealed players are not on the scoreboard, so there is nothing to draw for them. */
             if (scoreObjectiveIn != null && chatRow == null && playerInfo.getGameType() != WorldSettings.GameType.SPECTATOR) {
@@ -396,23 +397,26 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private int nameColumnWidth(List<Row> rows) {
         int widest = textWidth(NAME_HEADER);
         for (Row row : rows) {
-            if (row.name != null) {
-                widest = Math.max(widest, textWidth(row.name));
-            }
+            widest = Math.max(widest, textWidth(row.name));
         }
 
         return Math.min(widest, textWidth(MAX_RANK_SAMPLE)) + 10;
     }
 
     /**
-     * The name a row shows, or null for a spectator, whose name is not drawn. Kept as the server
-     * sent it, team colours included, unless it cannot be read or belongs to a nick.
+     * A spectator's name, italic like vanilla draws it. Without its colours: a colour code ends
+     * the italics, and the row is drawn see-through anyway.
+     */
+    private String spectatorName(NetworkPlayerInfo playerInfo) {
+        String stripped = ChatColor.stripColor(this.getPlayerName(playerInfo));
+        return ChatColor.ITALIC + (stripped == null ? "" : stripped);
+    }
+
+    /**
+     * The name a row shows. Kept as the server sent it, team colours included, unless it cannot be
+     * read or belongs to a nick.
      */
     private String displayName(NetworkPlayerInfo playerInfo, HPlayer hPlayer, ChatRevealedPlayer chatRow) {
-        if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
-            return null;
-        }
-
         if (chatRow != null) {
             return formatChatRevealedName(hPlayer, chatRow);
         }
@@ -442,7 +446,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GameProfile gameProfile = playerInfo.getGameProfile();
         ChatRevealedPlayer chatRow = chatRows.get(gameProfile.getId());
         if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
-            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap(), null);
+            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap(), spectatorName(playerInfo));
         }
 
         HPlayer hPlayer = null;
@@ -1016,7 +1020,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         private final HPlayer hPlayer;
         private final ChatRevealedPlayer chatRow;
         private final Map<String, Stat> stats;
-        /** What the name column shows; null for a spectator, whose row stays empty. */
+        /** What the name column shows, formatting included. */
         private final String name;
 
         private Row(NetworkPlayerInfo info, HPlayer hPlayer, ChatRevealedPlayer chatRow, Map<String, Stat> stats, String name) {
