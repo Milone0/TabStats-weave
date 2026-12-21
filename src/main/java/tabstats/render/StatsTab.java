@@ -59,6 +59,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private static final String NAME_HEADER = ChatColor.BOLD + "NAME";
     /** See-through white, the colour vanilla draws spectators' names in. */
     private static final int SPECTATOR_COLOR = 0x90FFFFFF;
+    /** How long each step of the loading dots stays on screen. */
+    private static final long LOADING_FRAME_MS = 400L;
+    /** Shown in place of the stats of a player whose lookup gave up. */
+    private static final String FAILED_MARK = ChatColor.GRAY + "?";
     private final Minecraft mc;
     private final GuiIngame guiIngame;
     private IChatComponent footer;
@@ -352,7 +356,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
             xSpacer += headSize + 2;
 
             /* Also without API stats: HP does not depend on them. A spectator has none at all. */
-            drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor);
+            drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor, row.lookup);
             boolean spectator = playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR;
             this.mc.fontRendererObj.drawStringWithShadow(row.name, xSpacer, ySpacer + textBaselineOffset, spectator ? SPECTATOR_COLOR : -1);
 
@@ -446,7 +450,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GameProfile gameProfile = playerInfo.getGameProfile();
         ChatRevealedPlayer chatRow = chatRows.get(gameProfile.getId());
         if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
-            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap(), spectatorName(playerInfo));
+            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap(), spectatorName(playerInfo), LookupState.DONE);
         }
 
         HPlayer hPlayer = null;
@@ -469,7 +473,28 @@ public class StatsTab extends GuiPlayerTabOverlay {
             stats = withLiveStats(stats, playerInfo, hPlayer, live);
         }
 
-        return new Row(playerInfo, hPlayer, chatRow, stats, displayName(playerInfo, hPlayer, chatRow));
+        return new Row(playerInfo, hPlayer, chatRow, stats, displayName(playerInfo, hPlayer, chatRow),
+                lookupState(hPlayer, statWorld, gameProfile.getId()));
+    }
+
+    /**
+     * Where a player's stats lookup stands, as far as the row has to show it.
+     *
+     * <ul>
+     *   <li>Loading only for a first load: a reload keeps the stats of the last game on screen
+     *       meanwhile. A player that was never looked up - no entity in range yet - is not
+     *       loading either, or the row could wait for good.</li>
+     *   <li>Failed when the lookup gave up: that leaves a bare entry without any game data. A
+     *       nick is bare as well, but says so in its name, and a failed reload keeps the old
+     *       stats, so neither counts.</li>
+     * </ul>
+     */
+    private static LookupState lookupState(HPlayer hPlayer, StatWorld statWorld, UUID uuid) {
+        if (hPlayer == null) {
+            return statWorld != null && uuid != null && statWorld.isLoading(uuid) ? LookupState.LOADING : LookupState.DONE;
+        }
+
+        return !hPlayer.isNicked() && !hPlayer.hasGameData() ? LookupState.FAILED : LookupState.DONE;
     }
 
     /**
@@ -662,16 +687,32 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
     }
 
-    /** Draws each stat under the column of the same name; a column the player has nothing for stays empty. */
-    private void drawPlayerStats(Map<String, Stat> stats, List<StatColumn> columns, int startX, int baselineY, int color) {
+    /**
+     * Draws each stat under the column of the same name; a column the player has nothing for stays
+     * empty. While the stats are still loading, or could not be loaded, the first empty column
+     * says so instead.
+     */
+    private void drawPlayerStats(Map<String, Stat> stats, List<StatColumn> columns, int startX, int baselineY, int color, LookupState lookup) {
+        String pending = lookup == LookupState.LOADING ? loadingDots()
+                : lookup == LookupState.FAILED ? FAILED_MARK
+                : null;
         int x = startX;
         for (StatColumn column : columns) {
             Stat stat = stats.get(column.key);
             if (stat != null) {
                 this.mc.fontRendererObj.drawStringWithShadow(StatFormatting.valueOf(stat), x, baselineY, color);
+            } else if (pending != null) {
+                this.mc.fontRendererObj.drawStringWithShadow(pending, x, baselineY, color);
+                pending = null;
             }
             x += column.width;
         }
+    }
+
+    /** ".", "..", "..." in turn, so a row that is waiting for its stats looks alive. */
+    private static String loadingDots() {
+        int dots = 1 + (int) (Minecraft.getSystemTime() / LOADING_FRAME_MS % 3L);
+        return ChatColor.DARK_GRAY + "...".substring(0, dots);
     }
 
     private int textWidth(String text) {
@@ -1022,14 +1063,24 @@ public class StatsTab extends GuiPlayerTabOverlay {
         private final Map<String, Stat> stats;
         /** What the name column shows, formatting included. */
         private final String name;
+        /** Whether the player's stats are still loading, or could not be loaded. */
+        private final LookupState lookup;
 
-        private Row(NetworkPlayerInfo info, HPlayer hPlayer, ChatRevealedPlayer chatRow, Map<String, Stat> stats, String name) {
+        private Row(NetworkPlayerInfo info, HPlayer hPlayer, ChatRevealedPlayer chatRow, Map<String, Stat> stats, String name, LookupState lookup) {
             this.info = info;
             this.hPlayer = hPlayer;
             this.chatRow = chatRow;
             this.stats = stats;
             this.name = name;
+            this.lookup = lookup;
         }
+    }
+
+    /** Where a row's stats lookup stands: only loading and failed are drawn. */
+    private enum LookupState {
+        DONE,
+        LOADING,
+        FAILED
     }
 
     static class PlayerComparator implements Comparator<NetworkPlayerInfo> {
