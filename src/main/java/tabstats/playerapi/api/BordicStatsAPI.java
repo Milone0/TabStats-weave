@@ -36,6 +36,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * Stats while Bordic is the stats source - the default, which needs no key - from the cache
@@ -64,8 +66,18 @@ public class BordicStatsAPI {
             new ThreadFactoryBuilder().setNameFormat("TabStats-Bordic").setDaemon(true).build());
     private static final BordicBatcher BATCHER =
             new BordicBatcher(BordicStatsAPI::sendBatch, FLUSHER, BATCH_WINDOW_MS, MAX_BATCH);
-    /** Set once bordic.xyz turns the batch request down; every batch is then asked for one by one. */
-    private static volatile boolean batchUnsupported;
+    /**
+     * How long batches are asked for one by one after bordic.xyz turned the batch request down.
+     * Not for good: a single refusal may have been a hiccup, and one by one is slow.
+     */
+    static final long ONE_BY_ONE_MS = 10L * 60L * 1000L;
+    /**
+     * How long one batch may take when asked for one by one - well within {@link #ANSWER_TIMEOUT_MS},
+     * so the askers get an answer rather than a timeout. Whoever is left over is asked again later.
+     */
+    static final long ONE_BY_ONE_BUDGET_MS = 20_000L;
+    /** Until when every batch is asked for one by one, since bordic.xyz turned the batch request down. */
+    private static volatile long oneByOneUntil;
 
     /**
      * Added to the answer {@link #getWholeObject} returns: when bordic.xyz last fetched the player
@@ -123,7 +135,7 @@ public class BordicStatsAPI {
             return allFailed(ids, new ApiThrottleException(false, wait));
         }
 
-        if (batchUnsupported) {
+        if (asksOneByOne(System.currentTimeMillis())) {
             return sendOneByOne(ids);
         }
 
@@ -152,8 +164,9 @@ public class BordicStatsAPI {
         }
 
         if (response.status == 400 || response.status == 404 || response.status == 405) {
-            batchUnsupported = true;
-            Log.warn("bordic.xyz turned down a batch request (HTTP " + response.status + ") - asking for players one by one");
+            turnedDownBatch(System.currentTimeMillis());
+            Log.warn("bordic.xyz turned down a batch request (HTTP " + response.status + ") - asking for players one by one for the next "
+                    + (ONE_BY_ONE_MS / 60_000L) + " minutes");
             return sendOneByOne(ids);
         }
 
@@ -164,17 +177,45 @@ public class BordicStatsAPI {
         return parseBatch(response.body, ids);
     }
 
-    /** One request per player, one after the other - stopping as soon as bordic.xyz asks for a pause. */
+    /** Whether batches go one by one at {@code now}, since bordic.xyz turned the batch request down a moment ago. */
+    static boolean asksOneByOne(long now) {
+        return now < oneByOneUntil;
+    }
+
+    /** bordic.xyz turned the batch request down at {@code now}: one by one for a while, then a batch again. */
+    static void turnedDownBatch(long now) {
+        oneByOneUntil = now + ONE_BY_ONE_MS;
+    }
+
     private static Map<String, BordicBatcher.Outcome> sendOneByOne(List<String> ids) {
+        return sendOneByOne(ids, BordicStatsAPI::fetchOne, System::currentTimeMillis);
+    }
+
+    /**
+     * One request per player, one after the other - stopping as soon as bordic.xyz asks for a
+     * pause, or once {@link #ONE_BY_ONE_BUDGET_MS} is used up. Whoever is left then fails, and is
+     * asked for again with the next batch: a slow bordic.xyz otherwise kept the whole batch past
+     * the askers' timeout, and they asked again for players that were still being fetched.
+     */
+    static Map<String, BordicBatcher.Outcome> sendOneByOne(List<String> ids, Function<String, BordicBatcher.Outcome> fetch,
+                                                           LongSupplier clock) {
         Map<String, BordicBatcher.Outcome> results = new LinkedHashMap<>();
+        long deadline = clock.getAsLong() + ONE_BY_ONE_BUDGET_MS;
         for (String id : ids) {
-            long wait = notBefore - System.currentTimeMillis();
+            long now = clock.getAsLong();
+            long wait = notBefore - now;
             if (wait > 0L) {
                 results.put(id, BordicBatcher.Outcome.failed(new ApiThrottleException(false, wait)));
                 continue;
             }
 
-            results.put(id, fetchOne(id));
+            if (now >= deadline) {
+                results.put(id, BordicBatcher.Outcome.failed(
+                        new ApiRequestException("bordic.xyz is answering slowly - left for the next batch")));
+                continue;
+            }
+
+            results.put(id, fetch.apply(id));
         }
         return results;
     }
