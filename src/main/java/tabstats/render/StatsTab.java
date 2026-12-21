@@ -59,6 +59,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private static final String NAME_HEADER = ChatColor.BOLD + "NAME";
     /** See-through white, the colour vanilla draws spectators' names in. */
     private static final int SPECTATOR_COLOR = 0x90FFFFFF;
+    /** The faint white behind each row, and behind the column headers. */
+    private static final int ROW_COLOR = 0x20FFFFFF;
+    /** Twice as strong, behind the client player's own row, so it is found at a glance. */
+    private static final int OWN_ROW_COLOR = 0x40FFFFFF;
     /** How long each step of the loading dots stays on screen. */
     private static final long LOADING_FRAME_MS = 400L;
     /** Shown in place of the stats of a player whose lookup gave up. */
@@ -311,7 +315,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
                 Integer.MIN_VALUE
         );
 
-        drawRect(startingX, startingY, contentRight, startingY + this.entryHeight, 553648127);
+        drawRect(startingX, startingY, contentRight, startingY + this.entryHeight, ROW_COLOR);
 
         int contentCenterX = startingX + Math.round(width / 2.0f);
         drawCenteredLines(headerBlock, baseY, contentCenterX, fontHeight, textColor);
@@ -339,10 +343,12 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
         GL11.glScissor(0, this.mc.displayHeight - clipBottom, this.mc.displayWidth, Math.max(0, clipBottom - clipTop));
 
+        GameProfile self = this.mc.thePlayer.getGameProfile();
+
         for (Row row : drawnRows) {
             NetworkPlayerInfo playerInfo = row.info;
             int xSpacer = startingX;
-            drawRect(xSpacer, ySpacer, contentRight, ySpacer + this.entryHeight, 553648127);
+            drawRect(xSpacer, ySpacer, contentRight, ySpacer + this.entryHeight, isSelf(playerInfo, self) ? OWN_ROW_COLOR : ROW_COLOR);
 
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.enableAlpha();
@@ -457,6 +463,23 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
 
         return name;
+    }
+
+    /**
+     * Whether a tab entry is the client player. By UUID, and by name as well: when the client
+     * player is nicked, the server may list them under an identity of its own.
+     */
+    private static boolean isSelf(NetworkPlayerInfo playerInfo, GameProfile self) {
+        GameProfile profile = playerInfo.getGameProfile();
+        if (profile == null || self == null) {
+            return false;
+        }
+
+        if (profile.getId() != null && profile.getId().equals(self.getId())) {
+            return true;
+        }
+
+        return profile.getName() != null && profile.getName().equalsIgnoreCase(self.getName());
     }
 
     /** Looks a row's player up once per frame; spectators get no stats, as before. */
