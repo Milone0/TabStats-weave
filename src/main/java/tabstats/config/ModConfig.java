@@ -10,14 +10,22 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.Writer;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static tabstats.config.ModConfigNames.APIKEY;
 import static tabstats.config.ModConfigNames.BED_ALERT;
@@ -34,6 +42,8 @@ import static tabstats.config.ModConfigNames.XADIA_VERIFIED_ONLY;
 
 public class ModConfig {
     private static final String CONFIG_FILENAME = "config.json";
+    /** Appended to the name of a config.json that could not be read, for the copy kept of it. */
+    static final String UNREADABLE_COPY_SUFFIX = ".broken";
     private String apiKey;
     private String urchinApiKey;
     private String xadiaApiKey;
@@ -49,6 +59,14 @@ public class ModConfig {
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
     private long configLastLoaded = -1L;
+
+    private ModConfig() {
+    }
+
+    /** A config kept in {@code configFile} rather than in the game folder, for the tests. */
+    ModConfig(File configFile) {
+        this.configFile = configFile;
+    }
 
     public static ModConfig getInstance() {
         if (instance == null) instance = new ModConfig();
@@ -220,7 +238,23 @@ public class ModConfig {
         long modified = file.lastModified();
         if (this.apiKey == null || this.urchinApiKey == null || this.xadiaApiKey == null
                 || modified != this.configLastLoaded) {
-            JsonObject config = readConfig();
+            JsonObject config;
+            try {
+                config = readConfig();
+            } catch (UnreadableConfigException ex) {
+                /*
+                 * A typo, or an editor half way through saving: the keys in use stay, rather than
+                 * all three turning empty and the next save writing that over the file for good.
+                 * Only before the first read is there nothing in use - then whatever can be found.
+                 */
+                keepUnreadable(ex);
+                JsonObject salvaged = salvageKeys(ex.text);
+                if (this.apiKey == null) this.apiKey = getString(salvaged, APIKEY);
+                if (this.urchinApiKey == null) this.urchinApiKey = getString(salvaged, URCHIN_API_KEY);
+                if (this.xadiaApiKey == null) this.xadiaApiKey = getString(salvaged, XADIA_API_KEY);
+                this.configLastLoaded = modified;
+                return;
+            }
             this.apiKey = keyFromDisk(this.apiKey, getString(config, APIKEY));
             this.urchinApiKey = keyFromDisk(this.urchinApiKey, getString(config, URCHIN_API_KEY));
             this.xadiaApiKey = keyFromDisk(this.xadiaApiKey, getString(config, XADIA_API_KEY));
@@ -256,26 +290,21 @@ public class ModConfig {
         }
 
         try {
-            if (file.createNewFile()) {
-                JsonObject defaults = new JsonObject();
-                defaults.addProperty(MOD_ENABLED.toString(), true);
-                defaults.addProperty(RENDER_HEADER_FOOTER.toString(), true);
-                defaults.addProperty(BED_ALERT.toString(), false);
-                defaults.addProperty(STATS_SOURCE.toString(), StatsSource.BORDIC.configValue());
-                defaults.addProperty(APIKEY.toString(), "");
-                defaults.addProperty(URCHIN_API_KEY.toString(), "");
-                defaults.addProperty(XADIA_API_KEY.toString(), "");
-                defaults.add(TAG_SOURCES.toString(), new JsonArray());
-                defaults.addProperty(XADIA_VERIFIED_ONLY.toString(), true);
-                defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
-                defaults.add(TAB_SORT.toString(), new JsonObject());
-                defaults.add(SHOUT.toString(), Handler.getGson().toJsonTree(this.shoutSettings.toSerializable()));
+            JsonObject defaults = new JsonObject();
+            defaults.addProperty(MOD_ENABLED.toString(), true);
+            defaults.addProperty(RENDER_HEADER_FOOTER.toString(), true);
+            defaults.addProperty(BED_ALERT.toString(), false);
+            defaults.addProperty(STATS_SOURCE.toString(), StatsSource.BORDIC.configValue());
+            defaults.addProperty(APIKEY.toString(), "");
+            defaults.addProperty(URCHIN_API_KEY.toString(), "");
+            defaults.addProperty(XADIA_API_KEY.toString(), "");
+            defaults.add(TAG_SOURCES.toString(), new JsonArray());
+            defaults.addProperty(XADIA_VERIFIED_ONLY.toString(), true);
+            defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
+            defaults.add(TAB_SORT.toString(), new JsonObject());
+            defaults.add(SHOUT.toString(), Handler.getGson().toJsonTree(this.shoutSettings.toSerializable()));
 
-                try (FileWriter writer = new FileWriter(file)) {
-                    Handler.getGson().toJson(defaults, writer);
-                    writer.flush();
-                }
-            }
+            writeAtomically(file, Handler.getGson().toJson(defaults));
         } catch (Exception ex) {
             Log.warn("Could not create the config file " + file, ex);
         }
@@ -287,7 +316,17 @@ public class ModConfig {
         }
 
         // One parse for every setting, instead of one per setting
-        JsonObject config = readConfig();
+        JsonObject config;
+        try {
+            config = readConfig();
+        } catch (UnreadableConfigException ex) {
+            /*
+             * Everything else starts from its default, but a typo somewhere in the file is no
+             * reason to lose the keys - those are the one thing that cannot just be set again.
+             */
+            keepUnreadable(ex);
+            config = salvageKeys(ex.text);
+        }
         apiKey = getString(config, APIKEY);
         urchinApiKey = getString(config, URCHIN_API_KEY);
         xadiaApiKey = getString(config, XADIA_API_KEY);
@@ -386,9 +425,9 @@ public class ModConfig {
         map.put(TAB_SORT.toString(), this.statColumns.sortToSerializable());
         map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
         File file = getFile();
-        try (Writer writer = new FileWriter(file)) {
-            Handler.getGson().toJson(map, writer);
-            writer.flush(); // Ensure it's written to disk
+        keepIfEditedUnreadable(file);
+        try {
+            writeAtomically(file, Handler.getGson().toJson(map));
             configLastLoaded = file.lastModified();
         } catch (Exception ex) {
             // Worth a line in the log: an API key that was not written is gone after a restart
@@ -396,19 +435,130 @@ public class ModConfig {
         }
     }
 
-    /** The whole config file, or null when it is missing or unreadable. */
-    private JsonObject readConfig() {
+    /**
+     * A save is about to write over a file edited by hand since it was last read. Should that edit
+     * have left it unreadable, a copy is kept first - whatever else was typed into it survives.
+     */
+    private void keepIfEditedUnreadable(File file) {
+        if (!file.exists() || file.lastModified() == this.configLastLoaded) {
+            return;
+        }
+
+        try {
+            readConfig();
+        } catch (UnreadableConfigException ex) {
+            keepUnreadable(ex);
+        }
+    }
+
+    /**
+     * The whole config file, or null when there is none.
+     *
+     * @throws UnreadableConfigException when there is one but it is not a JSON object - an empty
+     *         file included, which is what an editor leaves behind half way through saving
+     */
+    private JsonObject readConfig() throws UnreadableConfigException {
         File file = getFile();
         if (!file.exists()) {
             return null;
         }
 
-        try (FileReader reader = new FileReader(file)) {
-            JsonElement parsed = new JsonParser().parse(reader);
-            return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-        } catch (Exception ex) {
-            Log.warn("Could not read the config from " + file, ex);
-            return null;
+        String text;
+        try {
+            text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            throw new UnreadableConfigException("", ex);
+        }
+
+        // Notepad and some other editors put a byte order mark in front, which is no JSON
+        String json = text.startsWith("\uFEFF") ? text.substring(1) : text;
+        JsonElement parsed;
+        try {
+            parsed = new JsonParser().parse(json);
+        } catch (RuntimeException ex) {
+            throw new UnreadableConfigException(text, ex);
+        }
+
+        if (parsed == null || !parsed.isJsonObject()) {
+            throw new UnreadableConfigException(text, null);
+        }
+        return parsed.getAsJsonObject();
+    }
+
+    /** A config.json that is there but could not be read, with what it held. */
+    private static final class UnreadableConfigException extends Exception {
+        private final String text;
+
+        private UnreadableConfigException(String text, Throwable cause) {
+            super(cause);
+            this.text = text == null ? "" : text;
+        }
+    }
+
+    /**
+     * Logs an unreadable config.json and keeps a copy of it as config.json.broken, since the next
+     * save writes over it: whatever was set in it by hand can still be copied back from there. An
+     * empty file holds nothing worth keeping.
+     */
+    private void keepUnreadable(UnreadableConfigException ex) {
+        File file = getFile();
+        Log.warn("Could not read the config from " + file + " - keeping the API keys in use", ex.getCause());
+        if (ex.text.trim().isEmpty()) {
+            return;
+        }
+
+        File copy = new File(file.getPath() + UNREADABLE_COPY_SUFFIX);
+        try {
+            writeAtomically(copy, ex.text);
+            Log.warn("The unreadable config was copied to " + copy);
+        } catch (IOException io) {
+            Log.warn("Could not copy the unreadable config to " + copy, io);
+        }
+    }
+
+    /**
+     * The API keys of a config.json that is no valid JSON, picked out of its text one by one, so
+     * that a missing comma elsewhere does not cost them. A key that cannot be found is left out.
+     */
+    static JsonObject salvageKeys(String text) {
+        JsonObject keys = new JsonObject();
+        for (ModConfigNames name : new ModConfigNames[]{APIKEY, URCHIN_API_KEY, XADIA_API_KEY}) {
+            // The quote in front keeps "ApiKey" from matching the end of "UrchinApiKey"
+            Matcher matcher = Pattern.compile("\"" + Pattern.quote(name.toString()) + "\"\\s*:\\s*\"([^\"\\\\]*)\"")
+                    .matcher(text == null ? "" : text);
+            if (matcher.find()) {
+                keys.addProperty(name.toString(), matcher.group(1));
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * Writes a file in full to a temporary file beside it, then moves that over it in one step. A
+     * crash half way leaves the old file as it was - never an empty one, as writing straight into
+     * the file did.
+     */
+    static void writeAtomically(File file, String content) throws IOException {
+        Path target = file.toPath();
+        Path temp = target.resolveSibling(target.getFileName() + ".tmp");
+        try {
+            try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE,
+                    StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                ByteBuffer bytes = ByteBuffer.wrap(content.getBytes(StandardCharsets.UTF_8));
+                while (bytes.hasRemaining()) {
+                    channel.write(bytes);
+                }
+                // On the disk before the move, or a power cut could still leave an empty file behind
+                channel.force(true);
+            }
+
+            try {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 
