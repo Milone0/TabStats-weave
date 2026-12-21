@@ -54,7 +54,9 @@ import java.util.UUID;
 public class StatsTab extends GuiPlayerTabOverlay {
     private static final Ordering<NetworkPlayerInfo> field_175252_a = Ordering.from(new StatsTab.PlayerComparator());
     private static final int MAX_TAB_PLAYERS = 80;
+    /** The widest the name column gets: the longest rank in front of the longest name. */
     private static final String MAX_RANK_SAMPLE = ChatColor.BOLD + "[YOUTUBE] WWWWWWWWWWWWWWWW";
+    private static final String NAME_HEADER = ChatColor.BOLD + "NAME";
     private final Minecraft mc;
     private final GuiIngame guiIngame;
     private IChatComponent footer;
@@ -122,15 +124,15 @@ public class StatsTab extends GuiPlayerTabOverlay {
     
     /**
      * Calculates the maximum number of players that can fit on screen before overflow
-     * @param scaledRes The current scaled resolution
+     * @param screenHeight The height of the screen the list is laid out on, in its own units
      * @param startingY The Y position where player entries start
      * @param footerHeight Total pixel height reserved for the footer
      * @param footerSpacing Spacer between player entries and the footer
      * @return Maximum players that fit on screen
      */
-    private int calculateMaxVisiblePlayers(ScaledResolution scaledRes, int startingY, int footerHeight, int footerSpacing) {
+    private int calculateMaxVisiblePlayers(int screenHeight, int startingY, int footerHeight, int footerSpacing) {
         // Available height = screen height - starting position - bottom padding and footer area
-        int availableHeight = scaledRes.getScaledHeight() - startingY - this.backgroundBorderSize - this.entryHeight - footerHeight - footerSpacing;
+        int availableHeight = screenHeight - startingY - this.backgroundBorderSize - this.entryHeight - footerHeight - footerSpacing;
 
         if (availableHeight < 0) {
             availableHeight = 0;
@@ -242,14 +244,27 @@ public class StatsTab extends GuiPlayerTabOverlay {
             objectiveLabelWidth = Math.max(objectiveLabelWidth, 5 + this.mc.fontRendererObj.getStringWidth("20.0hp"));
         }
 
-        int nameColumnWidth = this.mc.fontRendererObj.getStringWidth(MAX_RANK_SAMPLE) + 10;
+        int nameColumnWidth = nameColumnWidth(rows);
         List<StatColumn> statColumns = buildStatColumns(columns, rows);
         int width = headSize + 2 + nameColumnWidth + 4;
         for (StatColumn column : statColumns) {
             width += column.width;
         }
 
-        this.maxVisiblePlayers = calculateMaxVisiblePlayers(scaledRes, startingY, footerHeight, footerSpacing);
+        width = Math.max(width, Math.max(headerBlock.getMaxWidth(), footerBlock.getMaxWidth()));
+        int totalContentWidth = width + objectiveLabelWidth;
+
+        /*
+         * Too wide for the screen - many columns at a large GUI scale - and the edges would be cut
+         * off. Then the whole list is drawn smaller, and everything below is laid out on a screen
+         * that is as much larger, so it fills the real one.
+         */
+        int fullWidth = totalContentWidth + 2 * this.backgroundBorderSize;
+        float scale = fullWidth > scaledRes.getScaledWidth() ? (float) scaledRes.getScaledWidth() / fullWidth : 1.0F;
+        int screenWidth = Math.round(scaledRes.getScaledWidth() / scale);
+        int screenHeight = Math.round(scaledRes.getScaledHeight() / scale);
+
+        this.maxVisiblePlayers = calculateMaxVisiblePlayers(screenHeight, startingY, footerHeight, footerSpacing);
 
         targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, Math.max(0, playerListSize - maxVisiblePlayers));
         if (scrollOffset < 0.0f) {
@@ -263,10 +278,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
         List<Row> visibleRows = rows.subList(startIndex, endIndex);
         int visiblePlayerCount = visibleRows.size();
 
-        width = Math.max(width, Math.max(headerBlock.getMaxWidth(), footerBlock.getMaxWidth()));
+        GlStateManager.pushMatrix();
+        GlStateManager.scale(scale, scale, 1.0F);
 
-        int totalContentWidth = width + objectiveLabelWidth;
-        int leftBound = scaledRes.getScaledWidth() / 2 - totalContentWidth / 2;
+        int leftBound = screenWidth / 2 - totalContentWidth / 2;
         int startingX = leftBound + objectiveLabelWidth;
         int contentRight = startingX + width;
 
@@ -286,7 +301,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         drawCenteredLines(headerBlock, baseY, contentCenterX, fontHeight, textColor);
 
         int nameColumnStartX = startingX + headSize + 2;
-        this.mc.fontRendererObj.drawStringWithShadow(ChatColor.BOLD + "NAME", nameColumnStartX, startingY + textBaselineOffset, textColor);
+        this.mc.fontRendererObj.drawStringWithShadow(NAME_HEADER, nameColumnStartX, startingY + textBaselineOffset, textColor);
         this.mc.fontRendererObj.drawStringWithShadow(objectiveName, startingX - objectiveLabelWidth, startingY + textBaselineOffset, textColor);
 
         int statColumnStartX = nameColumnStartX + nameColumnWidth;
@@ -296,11 +311,12 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int ySpacer = headerBottomY - (int)(MathHelper.clamp_float(scrollOffset - startIndex, 0.0f, 0.999f) * (this.entryHeight + 1));
 
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        // In real pixels, so the scale the list is drawn at applies here by hand
         GL11.glScissor(
                 0,
                 0,
-                scaledRes.getScaledWidth() * scaledRes.getScaleFactor(),
-                (scaledRes.getScaledHeight() - headerBottomY) * scaledRes.getScaleFactor()
+                this.mc.displayWidth,
+                Math.max(0, Math.round((scaledRes.getScaledHeight() - headerBottomY * scale) * scaledRes.getScaleFactor()))
         );
 
         for (Row row : visibleRows) {
@@ -313,7 +329,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
             GlStateManager.enableBlend();
             GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
 
-            String name = this.getPlayerName(playerInfo);
             GameProfile gameProfile = playerInfo.getGameProfile();
             ChatRevealedPlayer chatRow = row.chatRow;
             /* A nicked player's UUID is a local placeholder, so no skin can be loaded for it. */
@@ -334,29 +349,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
             xSpacer += headSize + 2;
 
-            if (playerInfo.getGameType() != WorldSettings.GameType.SPECTATOR) {
-                HPlayer hPlayer = row.hPlayer;
-                if (hPlayer != null) {
-                    if (hPlayer.isNicked()) {
-                        name = this.getHPlayerName(playerInfo, hPlayer);
-                    } else if (name.contains(ChatColor.OBFUSCATE.toString())) {
-                        /* Obfuscated names are unreadable, so rebuild them - but keep the team color. */
-                        ScorePlayerTeam liveTeam = playerInfo.getPlayerTeam();
-                        String teamPrefix = liveTeam != null ? liveTeam.getColorPrefix() : "";
-                        String color = teamPrefix.isEmpty() ? hPlayer.getPlayerRankColor() : teamPrefix;
-                        name = color + hPlayer.getPlayerName();
-                    }
-                    /* Otherwise keep the name exactly as the server sent it, original team colors included. */
-                }
-
+            if (row.name != null) {
                 /* Also without API stats: HP does not depend on them. */
                 drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor);
-
-                if (chatRow != null) {
-                    name = formatChatRevealedName(hPlayer, chatRow);
-                }
-
-                this.mc.fontRendererObj.drawStringWithShadow(name, xSpacer, ySpacer + textBaselineOffset, -1);
+                this.mc.fontRendererObj.drawStringWithShadow(row.name, xSpacer, ySpacer + textBaselineOffset, -1);
             }
 
             /* Chat-revealed players are not on the scoreboard, so there is nothing to draw for them. */
@@ -388,6 +384,57 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         int footerY = startingY + playerSectionHeight + footerSpacing;
         drawCenteredLines(footerBlock, footerY, contentCenterX, fontHeight, textColor);
+
+        GlStateManager.popMatrix();
+    }
+
+    /**
+     * As wide as the widest name in the list, so a lobby without long ranks or names does not
+     * pay for them - but never wider than the longest rank and name together, nor narrower than
+     * its header.
+     */
+    private int nameColumnWidth(List<Row> rows) {
+        int widest = textWidth(NAME_HEADER);
+        for (Row row : rows) {
+            if (row.name != null) {
+                widest = Math.max(widest, textWidth(row.name));
+            }
+        }
+
+        return Math.min(widest, textWidth(MAX_RANK_SAMPLE)) + 10;
+    }
+
+    /**
+     * The name a row shows, or null for a spectator, whose name is not drawn. Kept as the server
+     * sent it, team colours included, unless it cannot be read or belongs to a nick.
+     */
+    private String displayName(NetworkPlayerInfo playerInfo, HPlayer hPlayer, ChatRevealedPlayer chatRow) {
+        if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
+            return null;
+        }
+
+        if (chatRow != null) {
+            return formatChatRevealedName(hPlayer, chatRow);
+        }
+
+        String name = this.getPlayerName(playerInfo);
+        if (hPlayer == null) {
+            return name;
+        }
+
+        if (hPlayer.isNicked()) {
+            return this.getHPlayerName(playerInfo, hPlayer);
+        }
+
+        if (name.contains(ChatColor.OBFUSCATE.toString())) {
+            /* Obfuscated names are unreadable, so rebuild them - but keep the team color. */
+            ScorePlayerTeam liveTeam = playerInfo.getPlayerTeam();
+            String teamPrefix = liveTeam != null ? liveTeam.getColorPrefix() : "";
+            String color = teamPrefix.isEmpty() ? hPlayer.getPlayerRankColor() : teamPrefix;
+            return color + hPlayer.getPlayerName();
+        }
+
+        return name;
     }
 
     /** Looks a row's player up once per frame; spectators get no stats, as before. */
@@ -395,7 +442,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GameProfile gameProfile = playerInfo.getGameProfile();
         ChatRevealedPlayer chatRow = chatRows.get(gameProfile.getId());
         if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
-            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap());
+            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap(), null);
         }
 
         HPlayer hPlayer = null;
@@ -418,7 +465,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
             stats = withLiveStats(stats, playerInfo, hPlayer, live);
         }
 
-        return new Row(playerInfo, hPlayer, chatRow, stats);
+        return new Row(playerInfo, hPlayer, chatRow, stats, displayName(playerInfo, hPlayer, chatRow));
     }
 
     /**
@@ -969,12 +1016,15 @@ public class StatsTab extends GuiPlayerTabOverlay {
         private final HPlayer hPlayer;
         private final ChatRevealedPlayer chatRow;
         private final Map<String, Stat> stats;
+        /** What the name column shows; null for a spectator, whose row stays empty. */
+        private final String name;
 
-        private Row(NetworkPlayerInfo info, HPlayer hPlayer, ChatRevealedPlayer chatRow, Map<String, Stat> stats) {
+        private Row(NetworkPlayerInfo info, HPlayer hPlayer, ChatRevealedPlayer chatRow, Map<String, Stat> stats, String name) {
             this.info = info;
             this.hPlayer = hPlayer;
             this.chatRow = chatRow;
             this.stats = stats;
+            this.name = name;
         }
     }
 
