@@ -17,7 +17,6 @@ import net.weavemc.api.event.PacketEvent;
 import net.weavemc.api.event.SubscribeEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
-import tabstats.shout.ShoutText;
 import tabstats.util.ChatColor;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
@@ -39,7 +38,6 @@ import java.util.UUID;
  * of the map the server has sent it, so islands further away than that go unnoticed.
  */
 public class ObsidianAlertListener {
-    private static final String GAMEMODE = "BEDWARS";
 
     private final ObsidianWatch watch = new ObsidianWatch();
     private World lastWorld;
@@ -99,7 +97,7 @@ public class ObsidianAlertListener {
         }
 
         if (mc.theWorld == null || mc.thePlayer == null || !TabStats.isActive()
-                || !Gamemodes.inSupportedGame() || !GAMEMODE.equals(Gamemodes.resolveCurrent())) {
+                || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
             return;
         }
 
@@ -112,8 +110,8 @@ public class ObsidianAlertListener {
         for (BlockPos pos : placed) {
             String team = this.watch.placed(candidates(mc, pos), ownTeam, System.currentTimeMillis());
             if (team != null) {
-                String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : ShoutText.coloredTeam(team);
-                OwnChat.show(ChatColor.GOLD + "[TabStats] " + who + ChatColor.GRAY + " placed obbi");
+                String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : GameTeams.colored(team);
+                OwnChat.tell(who + ChatColor.GRAY + " placed obbi");
             }
         }
     }

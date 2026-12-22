@@ -27,7 +27,6 @@ import java.util.Set;
  * everyone in the tab; whoever is still loading after {@link #MAX_WAIT_MS} is left out.
  */
 public class AutoShoutListener {
-    private static final String GAMEMODE = "BEDWARS";
     /** Lets the start banner and the first chat of the game go by. */
     private static final long MIN_WAIT_MS = 3_000L;
     private static final long MAX_WAIT_MS = 12_000L;
@@ -54,12 +53,12 @@ public class AutoShoutListener {
 
         ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
         if (!settings.isAutoShout() || !TabStats.isActive()
-                || !Gamemodes.inSupportedGame() || !GAMEMODE.equals(Gamemodes.resolveCurrent())) {
+                || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
             this.teamsSeenAt = 0L;
             return;
         }
 
-        TabSnapshot snapshot = TabSnapshot.take(GAMEMODE);
+        TabSnapshot snapshot = TabSnapshot.take(Gamemodes.BEDWARS);
         if (snapshot.getTeams().size() < 2) {
             this.teamsSeenAt = 0L;
             return;
@@ -80,7 +79,7 @@ public class AutoShoutListener {
         if (!settings.isAutoShoutInSolo() && isSolo(HypixelLocation.teamSize(), teamOfEachPlayer(snapshot))) {
             return;
         }
-        Shouter.run(GAMEMODE, new String[0], false, true);
+        Shouter.run(Gamemodes.BEDWARS, new String[0], false, true);
     }
 
     private static List<String> teamOfEachPlayer(TabSnapshot snapshot) {

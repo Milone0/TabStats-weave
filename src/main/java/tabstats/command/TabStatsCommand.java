@@ -54,14 +54,14 @@ public class TabStatsCommand extends Command {
 
     /** {@code /tabstats version} - the running version, and one that waits for a restart. */
     private void printVersion() {
-        String message = ChatColor.GOLD + "[TabStats] " + ChatColor.GRAY + "version "
+        String message = ChatColor.GRAY + "version "
                 + ChatColor.WHITE + Updater.currentVersion();
         String installed = Updater.installedVersion();
         if (installed != null) {
             message += ChatColor.GRAY + " | " + ChatColor.GREEN + installed + ChatColor.GRAY
                     + " installed, loads after a restart";
         }
-        OwnChat.show(message);
+        OwnChat.tell(message);
     }
 
     /** {@code /tabstats where} - says why the mod is active here, or why it is not. */
@@ -72,19 +72,19 @@ public class TabStatsCommand extends Command {
         }
 
         if (!HypixelServer.isOnHypixel()) {
-            OwnChat.show(ChatColor.GOLD + "[TabStats] " + ChatColor.GRAY
+            OwnChat.tell(ChatColor.GRAY
                     + "not on Hypixel | stats: " + ChatColor.RED + "off");
             return;
         }
 
         String gamemode = Gamemodes.resolveCurrent();
-        String message = ChatColor.GOLD + "[TabStats] " + ChatColor.GRAY + "scoreboard: "
+        String message = ChatColor.GRAY + "scoreboard: "
                 + ChatColor.WHITE + (gamemode == null ? "no supported game" : gamemode)
                 + ChatColor.GRAY + " | locraw: " + ChatColor.WHITE + HypixelLocation.describe()
                 + ChatColor.GRAY + " | stats: "
                 + (Gamemodes.inSupportedGame() ? ChatColor.GREEN + "on" : ChatColor.RED + "off");
 
-        OwnChat.show(message);
+        OwnChat.tell(message);
 
         /*
          * Version 2 UUIDs are mostly NPCs on Hypixel, and each one costs an API call. If hardly
@@ -93,7 +93,7 @@ public class TabStatsCommand extends Command {
         TabStats tabStats = TabStats.getTabStats();
         StatWorld statWorld = tabStats == null ? null : tabStats.getStatWorld();
         if (statWorld != null) {
-            OwnChat.show(ChatColor.GOLD + "[TabStats] " + ChatColor.GRAY
+            OwnChat.tell(ChatColor.GRAY
                     + "v2 UUID lookups: " + ChatColor.WHITE + statWorld.getV2Lookups()
                     + ChatColor.GRAY + ", with stats: " + ChatColor.WHITE + statWorld.getV2Hits());
             printTabEntries(mc, statWorld);
@@ -141,7 +141,7 @@ public class TabStatsCommand extends Command {
             shown++;
         }
 
-        OwnChat.show(ChatColor.GOLD + "[TabStats] " + ChatColor.GRAY
+        OwnChat.tell(ChatColor.GRAY
                 + "tab entries listed: " + ChatColor.WHITE + shown + ChatColor.GRAY + ", other: " + ChatColor.WHITE + skipped);
     }
 }

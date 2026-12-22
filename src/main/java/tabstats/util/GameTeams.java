@@ -4,25 +4,117 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.world.WorldSettings;
-import tabstats.shout.ShoutText;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
-/** Who plays for which Bed Wars team, as the tab list has it. Client thread only, in a world. */
+/** The Bed Wars teams: what they are called, and who plays for which as the tab list has it. */
 public final class GameTeams {
+    private static final Pattern TEAM_LETTER = Pattern.compile("[A-Z]");
+
+    /** Colour code to team name, for the colours Hypixel gives its teams. */
+    private static final Map<Character, String> TEAM_NAMES = new LinkedHashMap<>();
+    /** Every word a team can be asked for by, lower-case, to its name. */
+    private static final Map<String, String> TEAM_WORDS = new LinkedHashMap<>();
+
+    static {
+        team('c', "Red");
+        team('9', "Blue");
+        team('a', "Green");
+        team('e', "Yellow");
+        team('b', "Aqua");
+        team('f', "White");
+        team('d', "Pink");
+        /* Which grey the Gray team is drawn in is not certain, so both count. */
+        team('8', "Gray");
+        team('7', "Gray");
+        team('6', "Orange");
+        team('2', "DarkGreen");
+        team('5', "Purple");
+        team('1', "DarkBlue");
+        team('3', "Cyan");
+        team('4', "DarkRed");
+        team('0', "Black");
+        TEAM_WORDS.put("grey", "Gray");
+    }
+
+    private static void team(char code, String name) {
+        TEAM_NAMES.put(code, name);
+        TEAM_WORDS.put(name.toLowerCase(Locale.ROOT), name);
+    }
+
     private GameTeams() {
     }
 
-    /** The Bed Wars team a player is listed under in the tab, or null when they have none. */
+    /** The team a player is listed under in the tab, or null when they have none. Client thread only, in a world. */
     public static String teamOf(Minecraft mc, UUID id) {
-        NetworkPlayerInfo info = mc.thePlayer.sendQueue.getPlayerInfo(id);
+        return teamOf(mc.thePlayer.sendQueue.getPlayerInfo(id));
+    }
+
+    /** The team of a tab entry, or null when it has none. */
+    public static String teamOf(NetworkPlayerInfo info) {
         ScorePlayerTeam team = info == null ? null : info.getPlayerTeam();
-        return ShoutText.teamFromPrefix(team == null ? null : team.getColorPrefix());
+        return fromPrefix(team == null ? null : team.getColorPrefix());
     }
 
     /** A player waiting to respawn is a spectator for a few seconds, and keeps their team. */
     public static boolean isRespawning(Minecraft mc, UUID id) {
         NetworkPlayerInfo info = mc.thePlayer.sendQueue.getPlayerInfo(id);
         return info != null && info.getGameType() == WorldSettings.GameType.SPECTATOR;
+    }
+
+    /** A team's name written in its own colour, for a line only the player sees. */
+    public static String colored(String team) {
+        for (Map.Entry<Character, String> entry : TEAM_NAMES.entrySet()) {
+            if (entry.getValue().equals(team)) {
+                return "" + ChatColor.COLOR_CHAR + entry.getKey() + team;
+            }
+        }
+        return team;
+    }
+
+    /**
+     * The team a tab entry belongs to, read off its team prefix - or null when it has none.
+     *
+     * <p>In a game Hypixel prefixes each player with the bold initial of their team in the team
+     * colour, {@code §c§lR §c}. Ranks are prefixes as well, {@code §b[MVP§c+§b] }, so only a prefix
+     * that is a lone capital letter counts as a team; its first colour is the team colour.
+     */
+    public static String fromPrefix(String prefix) {
+        if (prefix == null || prefix.isEmpty()) {
+            return null;
+        }
+
+        String stripped = ChatColor.stripColor(prefix);
+        if (stripped == null || !TEAM_LETTER.matcher(stripped.trim()).matches()) {
+            return null;
+        }
+
+        for (int i = 0; i + 1 < prefix.length(); i++) {
+            if (prefix.charAt(i) == ChatColor.COLOR_CHAR) {
+                String name = TEAM_NAMES.get(Character.toLowerCase(prefix.charAt(i + 1)));
+                if (name != null) {
+                    return name;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** The team a word asks for - "red", "Blue", "grey" - or null when it names no team. */
+    public static String fromWord(String word) {
+        return word == null ? null : TEAM_WORDS.get(word.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /** Every team word, for tab completion. */
+    public static List<String> words() {
+        return Collections.unmodifiableList(new ArrayList<>(TEAM_WORDS.keySet()));
     }
 }

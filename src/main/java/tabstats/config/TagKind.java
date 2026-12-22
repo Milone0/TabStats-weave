@@ -28,6 +28,10 @@ public enum TagKind {
         return this.displayName;
     }
 
+    public boolean isWorseThan(TagKind other) {
+        return compareTo(other) < 0;
+    }
+
     /** The cheater and sniper tags; the rest are no accusation. */
     static Set<TagKind> cheatersAndSnipers() {
         return EnumSet.range(CONFIRMED_CHEATER, LEGIT_SNIPER);

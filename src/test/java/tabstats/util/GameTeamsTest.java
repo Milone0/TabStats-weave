@@ -1,0 +1,37 @@
+package tabstats.util;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+class GameTeamsTest {
+
+    @Test
+    void aTeamPrefixIsABoldLetterInTheTeamColour() {
+        assertEquals("Red", GameTeams.fromPrefix("§c§lR §c"));
+        assertEquals("Blue", GameTeams.fromPrefix("§9§lB §9"));
+        assertEquals("Gray", GameTeams.fromPrefix("§8§lS §8"));
+    }
+
+    @Test
+    void aRankPrefixIsNoTeam() {
+        assertNull(GameTeams.fromPrefix("§b[MVP§c+§b] "));
+        assertNull(GameTeams.fromPrefix("§7"));
+        assertNull(GameTeams.fromPrefix(""));
+        assertNull(GameTeams.fromPrefix(null));
+    }
+
+    @Test
+    void teamWordsIgnoreCase() {
+        assertEquals("Red", GameTeams.fromWord("RED"));
+        assertEquals("Gray", GameTeams.fromWord("grey"));
+        assertNull(GameTeams.fromWord("Hans"));
+    }
+
+    @Test
+    void aTeamIsWrittenInItsOwnColour() {
+        assertEquals("§cRed", GameTeams.colored("Red"));
+        assertEquals("Nobody", GameTeams.colored("Nobody"));
+    }
+}

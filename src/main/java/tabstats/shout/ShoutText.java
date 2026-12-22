@@ -3,11 +3,7 @@ package tabstats.shout;
 import tabstats.util.ChatColor;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,52 +21,10 @@ public final class ShoutText {
 
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
-    private static final Pattern TEAM_LETTER = Pattern.compile("[A-Z]");
 
     private static final String PLAYER_SEPARATOR = " | ";
 
-    /** Colour code to team name, for the colours Hypixel gives its teams. */
-    private static final Map<Character, String> TEAM_NAMES = new LinkedHashMap<>();
-    /** Every word a team can be asked for by, lower-case, to its name. */
-    private static final Map<String, String> TEAM_WORDS = new LinkedHashMap<>();
-
-    static {
-        team('c', "Red");
-        team('9', "Blue");
-        team('a', "Green");
-        team('e', "Yellow");
-        team('b', "Aqua");
-        team('f', "White");
-        team('d', "Pink");
-        /* Which grey the Gray team is drawn in is not certain, so both count. */
-        team('8', "Gray");
-        team('7', "Gray");
-        team('6', "Orange");
-        team('2', "DarkGreen");
-        team('5', "Purple");
-        team('1', "DarkBlue");
-        team('3', "Cyan");
-        team('4', "DarkRed");
-        team('0', "Black");
-        TEAM_WORDS.put("grey", "Gray");
-    }
-
-    private static void team(char code, String name) {
-        TEAM_NAMES.put(code, name);
-        TEAM_WORDS.put(name.toLowerCase(Locale.ROOT), name);
-    }
-
     private ShoutText() {
-    }
-
-    /** A team's name written in its own colour, for a line only the player sees. */
-    public static String coloredTeam(String team) {
-        for (Map.Entry<Character, String> entry : TEAM_NAMES.entrySet()) {
-            if (entry.getValue().equals(team)) {
-                return "" + ChatColor.COLOR_CHAR + entry.getKey() + team;
-            }
-        }
-        return team;
     }
 
     /** Colours and anything that is not printable ASCII removed, whitespace collapsed. */
@@ -110,45 +64,6 @@ public final class ShoutText {
         } catch (NumberFormatException ex) {
             return null;
         }
-    }
-
-    /**
-     * The team a tab entry belongs to, read off its team prefix - or null when it has none.
-     *
-     * <p>In a game Hypixel prefixes each player with the bold initial of their team in the team
-     * colour, {@code §c§lR §c}. Ranks are prefixes as well, {@code §b[MVP§c+§b] }, so only a prefix
-     * that is a lone capital letter counts as a team; its first colour is the team colour.
-     */
-    public static String teamFromPrefix(String prefix) {
-        if (prefix == null || prefix.isEmpty()) {
-            return null;
-        }
-
-        String stripped = ChatColor.stripColor(prefix);
-        if (stripped == null || !TEAM_LETTER.matcher(stripped.trim()).matches()) {
-            return null;
-        }
-
-        for (int i = 0; i + 1 < prefix.length(); i++) {
-            if (prefix.charAt(i) == ChatColor.COLOR_CHAR) {
-                String name = TEAM_NAMES.get(Character.toLowerCase(prefix.charAt(i + 1)));
-                if (name != null) {
-                    return name;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /** The team a word asks for - "red", "Blue", "grey" - or null when it names no team. */
-    public static String teamFromWord(String word) {
-        return word == null ? null : TEAM_WORDS.get(word.trim().toLowerCase(Locale.ROOT));
-    }
-
-    /** Every team word, for tab completion. */
-    public static List<String> teamWords() {
-        return Collections.unmodifiableList(new ArrayList<>(TEAM_WORDS.keySet()));
     }
 
     /**

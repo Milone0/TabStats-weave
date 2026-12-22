@@ -20,11 +20,17 @@ import java.util.Deque;
 public final class OwnChat {
     /** More than any one command prints at once; the listener sees a line right after it is printed. */
     private static final int REMEMBERED = 64;
+    private static final String PREFIX = ChatColor.GOLD + "[TabStats] ";
     private static final Deque<IChatComponent> PRINTED = new ArrayDeque<>();
     /** Set while a line is being handed to the chat, for a listener that is called right then. */
     private static boolean printing;
 
     private OwnChat() {
+    }
+
+    /** Shows a line marked as coming from TabStats. The text brings its own colour. */
+    public static void tell(String text) {
+        show(PREFIX + text);
     }
 
     /** Shows a line in the player's chat, if there is a player. */

@@ -9,8 +9,8 @@ import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.PlayerLookup;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatString;
-import tabstats.shout.ShoutText;
 import tabstats.shout.Shouter;
+import tabstats.util.GameTeams;
 import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.Handler;
@@ -169,7 +169,7 @@ public class GameStatsCommand extends Command {
         } else if (isShoutToken(args[0])) {
             List<String> words = new ArrayList<>();
             words.add("all");
-            words.addAll(ShoutText.teamWords());
+            words.addAll(GameTeams.words());
             for (String word : words) {
                 if (word.startsWith(current)) {
                     suggestions.add(word);

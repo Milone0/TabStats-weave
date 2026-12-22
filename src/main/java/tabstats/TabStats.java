@@ -11,6 +11,7 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.listener.GuiOpenListener;
 import tabstats.listener.InputListener;
 import tabstats.playerapi.WorldLoader;
+import tabstats.util.Gamemodes;
 import tabstats.util.HypixelServer;
 import net.weavemc.api.ModInitializer;
 import net.weavemc.api.command.CommandBus;
@@ -49,7 +50,7 @@ public class TabStats implements ModInitializer {
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 
-        CommandBus.register(new TabStatsCommand(), new GameStatsCommand("bw", "BEDWARS", "BW"));
+        CommandBus.register(new TabStatsCommand(), new GameStatsCommand("bw", Gamemodes.BEDWARS, "BW"));
     }
 
     private void registerListeners(Object... listeners) {

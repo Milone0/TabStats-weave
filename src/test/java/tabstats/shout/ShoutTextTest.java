@@ -28,28 +28,6 @@ class ShoutTextTest {
     }
 
     @Test
-    void aTeamPrefixIsABoldLetterInTheTeamColour() {
-        assertEquals("Red", ShoutText.teamFromPrefix("§c§lR §c"));
-        assertEquals("Blue", ShoutText.teamFromPrefix("§9§lB §9"));
-        assertEquals("Gray", ShoutText.teamFromPrefix("§8§lS §8"));
-    }
-
-    @Test
-    void aRankPrefixIsNoTeam() {
-        assertNull(ShoutText.teamFromPrefix("§b[MVP§c+§b] "));
-        assertNull(ShoutText.teamFromPrefix("§7"));
-        assertNull(ShoutText.teamFromPrefix(""));
-        assertNull(ShoutText.teamFromPrefix(null));
-    }
-
-    @Test
-    void teamWordsIgnoreCase() {
-        assertEquals("Red", ShoutText.teamFromWord("RED"));
-        assertEquals("Gray", ShoutText.teamFromWord("grey"));
-        assertNull(ShoutText.teamFromWord("Hans"));
-    }
-
-    @Test
     void aLineIsTheTeamThenThePlayer() {
         assertEquals("Red: Hans STAR:412", ShoutText.line("Red", "Hans STAR:412", 100));
         assertEquals("Hans STAR:412", ShoutText.line(null, "Hans STAR:412", 100));

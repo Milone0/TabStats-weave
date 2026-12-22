@@ -4,7 +4,6 @@ import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.listener.GameOverlayListener;
 import tabstats.render.StatsTab;
-import tabstats.util.ChatColor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
@@ -120,10 +119,10 @@ public class TabStatsGui extends GuiScreen {
     }
 
     private String formatHeaderFooterLabel(boolean enabled) {
-        return "Header/Footer: " + (enabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled");
+        return "Header/Footer: " + Labels.enabled(enabled);
     }
 
     private String formatModToggleLabel(boolean enabled) {
-        return "Mod: " + (enabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled");
+        return "Mod: " + Labels.enabled(enabled);
     }
 }

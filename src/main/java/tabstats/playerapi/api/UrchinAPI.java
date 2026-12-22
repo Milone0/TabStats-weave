@@ -86,9 +86,6 @@ public class UrchinAPI {
         return results;
     }
 
-    /** Asked for when a key is checked. Any player does. */
-    private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
-
     /** Asks Urchin about one player to see whether it takes the key. Blocks; run it off the client thread. */
     public static KeyCheck checkKey(String apiKey) {
         String key = apiKey == null ? "" : apiKey.trim();
@@ -98,7 +95,7 @@ public class UrchinAPI {
 
         JsonObject payload = new JsonObject();
         JsonArray uuids = new JsonArray();
-        uuids.add(new JsonPrimitive(PROBE_UUID));
+        uuids.add(new JsonPrimitive(KeyCheck.PROBE_UUID));
         payload.add("uuids", uuids);
 
         try (CloseableHttpResponse response = Http.CLIENT.execute(playersRequest(key, payload.toString()))) {

@@ -6,6 +6,7 @@ import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
 import tabstats.playerapi.PlayerLookup;
 import tabstats.playerapi.api.BlacklistTags;
+import tabstats.util.GameTeams;
 import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
@@ -32,7 +33,6 @@ public final class Shouter {
     /** How many lines an auto shout sends at most: nobody asked for it, and more of them get a player muted. */
     static final int MAX_AUTO_LINES = 4;
     private static final String TEAM_SEPARATOR = " // ";
-    private static final String PREFIX = ChatColor.GOLD + "[TabStats] " + ChatColor.RESET;
 
     private Shouter() {
     }
@@ -53,7 +53,7 @@ public final class Shouter {
         ShoutRequest request = ShoutRequest.parse(words);
         if (request.getError() != null) {
             info(ChatColor.RED + request.getError() + ChatColor.GRAY + " Teams: "
-                    + String.join(", ", ShoutText.teamWords()) + ", or all");
+                    + String.join(", ", GameTeams.words()) + ", or all");
             return;
         }
 
@@ -62,7 +62,7 @@ public final class Shouter {
             return;
         }
 
-        boolean inGame = Gamemodes.inSupportedGame() && gamemode.equals(Gamemodes.resolveCurrent());
+        boolean inGame = Gamemodes.isIn(gamemode);
         boolean namesOnly = !request.getNames().isEmpty() && !request.isEveryone() && request.getTeams().isEmpty();
         if (!inGame && !namesOnly) {
             info(ChatColor.RED + "You are not in a " + pretty(gamemode) + " game.");
@@ -226,11 +226,11 @@ public final class Shouter {
     }
 
     private static void info(String message) {
-        OwnChat.show(PREFIX + message);
+        OwnChat.tell(message);
     }
 
     private static String pretty(String gamemode) {
-        if ("BEDWARS".equals(gamemode)) {
+        if (Gamemodes.BEDWARS.equals(gamemode)) {
             return "Bed Wars";
         }
         return gamemode.charAt(0) + gamemode.substring(1).toLowerCase(Locale.ROOT);

@@ -38,7 +38,6 @@ public final class Updater {
     private static final String LATEST_RELEASE = "https://api.github.com/repos/Milone0/TabStats-weave/releases/latest";
     private static final String MINECRAFT_VERSION = "1.8.9";
     private static final String USER_AGENT = "TabStats/" + BuildInfo.VERSION;
-    private static final String PREFIX = ChatColor.GOLD + "[TabStats] ";
     /** The jar is a few hundred KB; anything this big is not it. */
     private static final long MAX_JAR_BYTES = 16L * 1024L * 1024L;
 
@@ -249,7 +248,7 @@ public final class Updater {
     }
 
     private static void say(String message) {
-        Handler.onClientThread(() -> OwnChat.show(PREFIX + message));
+        Handler.onClientThread(() -> OwnChat.tell(message));
     }
 
     /** A failure the player is told about as it is, in red. */

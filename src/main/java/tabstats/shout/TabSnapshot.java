@@ -3,7 +3,6 @@ package tabstats.shout;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
-import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.WorldSettings;
 import tabstats.TabStats;
@@ -12,6 +11,7 @@ import tabstats.playerapi.ChatRevealedPlayer;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
 import tabstats.render.StatsTab;
+import tabstats.util.GameTeams;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,8 +57,7 @@ public final class TabSnapshot {
             listedIds.add(profile.getId());
             listedNames.add(profile.getName().toLowerCase(Locale.ROOT));
 
-            ScorePlayerTeam scoreTeam = info.getPlayerTeam();
-            String team = ShoutText.teamFromPrefix(scoreTeam == null ? null : scoreTeam.getColorPrefix());
+            String team = GameTeams.teamOf(info);
             boolean self = profile.getId().equals(selfId);
             if (self) {
                 ownTeam = team;

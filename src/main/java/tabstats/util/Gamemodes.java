@@ -13,6 +13,8 @@ import java.util.Locale;
  */
 public final class Gamemodes {
 
+    public static final String BEDWARS = "BEDWARS";
+
     private Gamemodes() {
     }
 
@@ -32,7 +34,7 @@ public final class Gamemodes {
         }
 
         String normalized = stripped.replace(" ", "").toUpperCase(Locale.ROOT);
-        if ("BEDWARS".equals(normalized) || "DUELS".equals(normalized) || "SKYWARS".equals(normalized)) {
+        if (BEDWARS.equals(normalized) || "DUELS".equals(normalized) || "SKYWARS".equals(normalized)) {
             return normalized;
         }
 
@@ -50,6 +52,11 @@ public final class Gamemodes {
      */
     public static boolean inSupportedGame() {
         return resolveCurrent() != null && HypixelLocation.inGame();
+    }
+
+    /** Whether the client is in a game of this gamemode, or the pre-game lobby of one. */
+    public static boolean isIn(String gamemode) {
+        return gamemode.equals(resolveCurrent()) && HypixelLocation.inGame();
     }
 
     /** Same as {@link #resolve(Scoreboard)} for the scoreboard the client is looking at right now. */

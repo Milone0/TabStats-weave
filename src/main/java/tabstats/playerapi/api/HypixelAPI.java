@@ -40,9 +40,6 @@ public class HypixelAPI {
     /** Until when Hypixel refuses a player it just handed out, or just refused. */
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
 
-    /** Asked for when a key is checked. Any player does; this one has been around forever. */
-    private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
-
     /**
      * Asks Hypixel whether it takes a key, with one player request - the same kind the mod makes
      * all the time. Blocks; run it off the client thread.
@@ -53,7 +50,7 @@ public class HypixelAPI {
             return KeyCheck.INVALID;
         }
 
-        HttpGet request = new HttpGet(String.format(PLAYER_ENDPOINT, PROBE_UUID));
+        HttpGet request = new HttpGet(String.format(PLAYER_ENDPOINT, KeyCheck.PROBE_UUID));
         request.addHeader("Accept", "application/json");
         request.addHeader("API-Key", key);
         try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {

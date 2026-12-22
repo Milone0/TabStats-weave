@@ -36,7 +36,6 @@ import java.util.UUID;
  * waiting to respawn, and anyone finally killed, are not.
  */
 public class BedAlertListener {
-    private static final String GAMEMODE = "BEDWARS";
     private static final double ALERT_DISTANCE = 30.0;
     /** How far a reported player has to go back before coming close again is worth a warning. */
     private static final double REARM_DISTANCE = 36.0;
@@ -71,7 +70,7 @@ public class BedAlertListener {
         }
 
         if (!ModConfig.getInstance().isBedAlertEnabled() || !TabStats.isActive()
-                || !Gamemodes.inSupportedGame() || !GAMEMODE.equals(Gamemodes.resolveCurrent())) {
+                || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
             return;
         }
 
@@ -148,7 +147,7 @@ public class BedAlertListener {
 
         for (UUID id : this.tracker.update(distances)) {
             EntityPlayer enemy = enemies.get(id);
-            OwnChat.show(ChatColor.GOLD + "[TabStats] " + ScorePlayerTeam.formatPlayerName(enemy.getTeam(), enemy.getName())
+            OwnChat.tell(ScorePlayerTeam.formatPlayerName(enemy.getTeam(), enemy.getName())
                     + ChatColor.GRAY + " is " + ChatColor.WHITE + Math.round(distances.get(id))
                     + ChatColor.GRAY + " blocks from your bed!");
             mc.getSoundHandler().playSound(PositionedSoundRecord.create(SOUND, 1.0F));

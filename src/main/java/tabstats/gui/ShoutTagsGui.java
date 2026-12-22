@@ -85,6 +85,6 @@ public class ShoutTagsGui extends GuiScreen {
     }
 
     private static String label(TagKind kind) {
-        return kind.getDisplayName() + ": " + (settings().isAutoTag(kind) ? ChatColor.GREEN + "On" : ChatColor.RED + "Off");
+        return kind.getDisplayName() + ": " + Labels.onOff(settings().isAutoTag(kind));
     }
 }

@@ -82,14 +82,10 @@ public class GameInfoGui extends GuiScreen {
     }
 
     private static String bedLabel(ModConfig cfg) {
-        return "Bed Alert: " + onOff(cfg.isBedAlertEnabled());
+        return "Bed Alert: " + Labels.enabled(cfg.isBedAlertEnabled());
     }
 
     private static String obsidianLabel(ModConfig cfg) {
-        return "Obsidian Alert: " + onOff(cfg.isObsidianAlertEnabled());
-    }
-
-    private static String onOff(boolean enabled) {
-        return enabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled";
+        return "Obsidian Alert: " + Labels.enabled(cfg.isObsidianAlertEnabled());
     }
 }

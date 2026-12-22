@@ -36,9 +36,6 @@ public class XadiaAPI {
     private static final String PLAYERS_ENDPOINT = "https://xadia.club/v1/players";
     private static final String USER_AGENT = "TabStats/" + BuildInfo.VERSION;
     private static final int MAX_BATCH_SIZE = 100;
-    /** Asked for when a key is checked. Any player does. */
-    private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
-
     /** One tag Xadia has on a player. {@code verified} is null for a tag type nobody verifies. */
     public static final class XadiaTag {
         private final String type;
@@ -110,7 +107,7 @@ public class XadiaAPI {
         }
 
         try {
-            int status = post(key, Collections.singletonList(PROBE_UUID), true).status;
+            int status = post(key, Collections.singletonList(KeyCheck.PROBE_UUID), true).status;
             if ((status >= 200 && status < 300) || status == 429) {
                 // A throttled key is a key Xadia knows
                 return KeyCheck.VALID;

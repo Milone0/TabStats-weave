@@ -125,7 +125,7 @@ public class ChatListener {
         String[] shoutWords = HypixelServer.isOnHypixel() ? ShoutRequest.fromShoutCommand(event.getMessage()) : null;
         if (shoutWords != null) {
             event.setCancelled(true);
-            Shouter.run("BEDWARS", shoutWords, true, false);
+            Shouter.run(Gamemodes.BEDWARS, shoutWords, true, false);
             return;
         }
 

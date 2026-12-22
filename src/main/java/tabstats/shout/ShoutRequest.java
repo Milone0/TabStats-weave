@@ -1,5 +1,6 @@
 package tabstats.shout;
 
+import tabstats.util.GameTeams;
 import tabstats.util.PlayerNames;
 
 import java.util.ArrayList;
@@ -52,7 +53,7 @@ public final class ShoutRequest {
                     continue;
                 }
 
-                String team = ShoutText.teamFromWord(word);
+                String team = GameTeams.fromWord(word);
                 if (team != null) {
                     teams.add(team);
                     continue;

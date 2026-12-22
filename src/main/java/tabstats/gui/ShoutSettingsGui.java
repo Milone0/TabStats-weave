@@ -239,11 +239,11 @@ public class ShoutSettingsGui extends GuiScreen {
     }
 
     private static String autoLabel(ShoutSettings settings) {
-        return "Auto shout: " + onOff(settings.isAutoShout());
+        return "Auto shout: " + Labels.onOff(settings.isAutoShout());
     }
 
     private static String soloLabel(ShoutSettings settings) {
-        return "In Solo: " + onOff(settings.isAutoShoutInSolo());
+        return "In Solo: " + Labels.onOff(settings.isAutoShoutInSolo());
     }
 
     private static String ownTeamLabel(ShoutSettings settings) {
@@ -257,9 +257,5 @@ public class ShoutSettingsGui extends GuiScreen {
     private static String flaggedLabel(ShoutSettings settings) {
         return "Nicks & blacklist tags: " + (settings.isAlwaysShowFlagged()
                 ? ChatColor.GREEN + "Always shown" : ChatColor.YELLOW + "Rules apply");
-    }
-
-    private static String onOff(boolean value) {
-        return value ? ChatColor.GREEN + "On" : ChatColor.RED + "Off";
     }
 }

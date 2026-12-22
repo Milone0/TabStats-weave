@@ -48,19 +48,9 @@ public final class BlacklistTags {
     private static final String NO_TAG = ChatColor.GRAY + "-";
 
     /*
-     * One scale for every source, most serious first, so tags of different sources can be compared.
-     * Urchin's report types and Xadia's tag types are placed on it side by side.
+     * TagKind is the one scale for every source, most serious first, so tags of different sources
+     * can be compared. Urchin's report types and Xadia's tag types are placed on it side by side.
      */
-    private static final int RANK_CONFIRMED_CHEATER = TagKind.CONFIRMED_CHEATER.ordinal();
-    private static final int RANK_BLATANT_CHEATER = TagKind.BLATANT_CHEATER.ordinal();
-    private static final int RANK_CLOSET_CHEATER = TagKind.CLOSET_CHEATER.ordinal();
-    private static final int RANK_SNIPER = TagKind.SNIPER.ordinal();
-    private static final int RANK_POSSIBLE_SNIPER = TagKind.POSSIBLE_SNIPER.ordinal();
-    private static final int RANK_LEGIT_SNIPER = TagKind.LEGIT_SNIPER.ordinal();
-    private static final int RANK_CAUTION = TagKind.CAUTION.ordinal();
-    private static final int RANK_ACCOUNT = TagKind.ACCOUNT.ordinal();
-    private static final int RANK_OTHER = TagKind.OTHER.ordinal();
-
     private static final Map<UrchinReportType, Hit> URCHIN_LABELS = new EnumMap<>(UrchinReportType.class);
     private static final Map<String, Hit> XADIA_LABELS = new LinkedHashMap<>();
 
@@ -78,38 +68,38 @@ public final class BlacklistTags {
         }
 
         // Urchin's own short forms: CCC is confirmed, CC closet
-        urchin(UrchinReportType.CONFIRMED_CHEATER, RANK_CONFIRMED_CHEATER, ChatColor.DARK_PURPLE, "CCC", "Confirmed Cheater");
-        urchin(UrchinReportType.BLATANT_CHEATER, RANK_BLATANT_CHEATER, ChatColor.GOLD, "BC", "Blatant Cheater");
-        urchin(UrchinReportType.CLOSET_CHEATER, RANK_CLOSET_CHEATER, ChatColor.GOLD, "CC", "Closet Cheater");
-        urchin(UrchinReportType.SNIPER, RANK_SNIPER, ChatColor.DARK_RED, "S", "Sniper");
-        urchin(UrchinReportType.POSSIBLE_SNIPER, RANK_POSSIBLE_SNIPER, ChatColor.RED, "PS", "Possible Sniper");
-        urchin(UrchinReportType.LEGIT_SNIPER, RANK_LEGIT_SNIPER, ChatColor.RED, "LS", "Legit Sniper");
-        urchin(UrchinReportType.CAUTION, RANK_CAUTION, ChatColor.YELLOW, "C", "Caution");
+        urchin(UrchinReportType.CONFIRMED_CHEATER, TagKind.CONFIRMED_CHEATER, ChatColor.DARK_PURPLE, "CCC", "Confirmed Cheater");
+        urchin(UrchinReportType.BLATANT_CHEATER, TagKind.BLATANT_CHEATER, ChatColor.GOLD, "BC", "Blatant Cheater");
+        urchin(UrchinReportType.CLOSET_CHEATER, TagKind.CLOSET_CHEATER, ChatColor.GOLD, "CC", "Closet Cheater");
+        urchin(UrchinReportType.SNIPER, TagKind.SNIPER, ChatColor.DARK_RED, "S", "Sniper");
+        urchin(UrchinReportType.POSSIBLE_SNIPER, TagKind.POSSIBLE_SNIPER, ChatColor.RED, "PS", "Possible Sniper");
+        urchin(UrchinReportType.LEGIT_SNIPER, TagKind.LEGIT_SNIPER, ChatColor.RED, "LS", "Legit Sniper");
+        urchin(UrchinReportType.CAUTION, TagKind.CAUTION, ChatColor.YELLOW, "C", "Caution");
         // Not a verdict: Urchin asks for replays so its staff can review the player
-        urchin(UrchinReportType.REPLAYS_NEEDED, RANK_CAUTION, ChatColor.GRAY, "RN", "Replays Needed");
-        urchin(UrchinReportType.ACCOUNT, RANK_ACCOUNT, ChatColor.DARK_AQUA, "A", "Account");
-        urchin(UrchinReportType.INFO, RANK_OTHER, ChatColor.DARK_GRAY, "I", "Info");
+        urchin(UrchinReportType.REPLAYS_NEEDED, TagKind.CAUTION, ChatColor.GRAY, "RN", "Replays Needed");
+        urchin(UrchinReportType.ACCOUNT, TagKind.ACCOUNT, ChatColor.DARK_AQUA, "A", "Account");
+        urchin(UrchinReportType.INFO, TagKind.OTHER, ChatColor.DARK_GRAY, "I", "Info");
 
         // The types of xadia.club/docs; Risky's key is "risky" there
-        xadia("hacker", RANK_BLATANT_CHEATER, ChatColor.RED, "H", "Hacker");
-        xadia("risky", RANK_CLOSET_CHEATER, ChatColor.GOLD, "R", "Risky");
+        xadia("hacker", TagKind.BLATANT_CHEATER, ChatColor.RED, "H", "Hacker");
+        xadia("risky", TagKind.CLOSET_CHEATER, ChatColor.GOLD, "R", "Risky");
         // Mellow's name for Risky, kept in case older answers still use it
-        xadia("possibly_cheating", RANK_CLOSET_CHEATER, ChatColor.GOLD, "R", "Risky");
-        xadia("sniper", RANK_SNIPER, ChatColor.DARK_RED, "S", "Sniper");
-        xadia("legit_sniper", RANK_LEGIT_SNIPER, ChatColor.DARK_AQUA, "LS", "Legit Sniper");
-        xadia("caution", RANK_CAUTION, ChatColor.YELLOW, "C", "Caution");
-        xadia("alt", RANK_ACCOUNT, ChatColor.LIGHT_PURPLE, "A", "Alt");
+        xadia("possibly_cheating", TagKind.CLOSET_CHEATER, ChatColor.GOLD, "R", "Risky");
+        xadia("sniper", TagKind.SNIPER, ChatColor.DARK_RED, "S", "Sniper");
+        xadia("legit_sniper", TagKind.LEGIT_SNIPER, ChatColor.DARK_AQUA, "LS", "Legit Sniper");
+        xadia("caution", TagKind.CAUTION, ChatColor.YELLOW, "C", "Caution");
+        xadia("alt", TagKind.ACCOUNT, ChatColor.LIGHT_PURPLE, "A", "Alt");
     }
 
     private BlacklistTags() {
     }
 
-    private static void urchin(UrchinReportType type, int rank, ChatColor color, String column, String chat) {
-        URCHIN_LABELS.put(type, new Hit(TagSource.URCHIN, rank, bold(color, column), bold(color, chat), "", ""));
+    private static void urchin(UrchinReportType type, TagKind kind, ChatColor color, String column, String chat) {
+        URCHIN_LABELS.put(type, new Hit(TagSource.URCHIN, kind, bold(color, column), bold(color, chat), "", ""));
     }
 
-    private static void xadia(String type, int rank, ChatColor color, String column, String chat) {
-        XADIA_LABELS.put(type, new Hit(TagSource.XADIA, rank, bold(color, column), bold(color, chat), "", ""));
+    private static void xadia(String type, TagKind kind, ChatColor color, String column, String chat) {
+        XADIA_LABELS.put(type, new Hit(TagSource.XADIA, kind, bold(color, column), bold(color, chat), "", ""));
     }
 
     private static String bold(ChatColor color, String text) {
@@ -146,7 +136,7 @@ public final class BlacklistTags {
         Set<TagKind> kinds = EnumSet.noneOf(TagKind.class);
         for (Answer answer : answers.values()) {
             if (answer.hit != null) {
-                kinds.add(TagKind.values()[answer.hit.rank]);
+                kinds.add(answer.hit.kind);
             }
         }
         return kinds;
@@ -264,7 +254,7 @@ public final class BlacklistTags {
 
         Hit best = null;
         for (Hit hit : hits) {
-            if (best == null || hit.rank < best.rank) {
+            if (best == null || hit.kind.isWorseThan(best.kind)) {
                 best = hit;
             }
         }
@@ -281,7 +271,7 @@ public final class BlacklistTags {
         UrchinReport bestReport = null;
         for (UrchinReport report : reports) {
             Hit label = report == null ? null : URCHIN_LABELS.get(report.getType());
-            if (label != null && (best == null || label.rank < best.rank)) {
+            if (label != null && (best == null || label.kind.isWorseThan(best.kind))) {
                 best = label;
                 bestReport = report;
             }
@@ -299,10 +289,10 @@ public final class BlacklistTags {
                 // A type added after this was written: shown under Xadia's own name for it
                 String name = tag.getLabel() == null || tag.getLabel().trim().isEmpty() ? tag.getType() : tag.getLabel().trim();
                 String shortName = name.length() <= 2 ? name : name.substring(0, 2);
-                label = new Hit(TagSource.XADIA, RANK_OTHER, bold(ChatColor.LIGHT_PURPLE, shortName.toUpperCase(Locale.ROOT)),
+                label = new Hit(TagSource.XADIA, TagKind.OTHER, bold(ChatColor.LIGHT_PURPLE, shortName.toUpperCase(Locale.ROOT)),
                         bold(ChatColor.LIGHT_PURPLE, name), "", "");
             }
-            if (best == null || label.rank < best.rank) {
+            if (best == null || label.kind.isWorseThan(best.kind)) {
                 best = label;
                 bestTag = tag;
             }
@@ -314,7 +304,7 @@ public final class BlacklistTags {
         String reason = bestTag.getReason() == null ? "" : bestTag.getReason().trim();
         Hit hit = best.with(reason, "");
         if (Boolean.FALSE.equals(bestTag.getVerified())) {
-            hit = new Hit(hit.source, hit.rank, hit.columnLabel,
+            hit = new Hit(hit.source, hit.kind, hit.columnLabel,
                     hit.chatLabel + ChatColor.RESET + ChatColor.YELLOW + " [Unverified]", hit.reason, hit.addedOn);
         }
         return hit;
@@ -499,15 +489,15 @@ public final class BlacklistTags {
     /** One source's tag on a player, as it is displayed. */
     static final class Hit {
         final TagSource source;
-        final int rank;
+        final TagKind kind;
         final String columnLabel;
         final String chatLabel;
         final String reason;
         final String addedOn;
 
-        Hit(TagSource source, int rank, String columnLabel, String chatLabel, String reason, String addedOn) {
+        Hit(TagSource source, TagKind kind, String columnLabel, String chatLabel, String reason, String addedOn) {
             this.source = source;
-            this.rank = rank;
+            this.kind = kind;
             this.columnLabel = columnLabel;
             this.chatLabel = chatLabel;
             this.reason = reason;
@@ -515,7 +505,7 @@ public final class BlacklistTags {
         }
 
         Hit with(String reason, String addedOn) {
-            return new Hit(this.source, this.rank, this.columnLabel, this.chatLabel, reason, addedOn);
+            return new Hit(this.source, this.kind, this.columnLabel, this.chatLabel, reason, addedOn);
         }
     }
 
