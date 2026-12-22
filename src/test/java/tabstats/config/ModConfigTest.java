@@ -53,6 +53,16 @@ class ModConfigTest {
     }
 
     @Test
+    void aTagKeyEditedByHandIsPickedUp() throws IOException {
+        write(configFile(), "{ \"UrchinApiKey\": \"old\", \"XadiaApiKey\": \"same\" }");
+        ModConfig config = loaded();
+        write(configFile(), "{ \"UrchinApiKey\": \"new\", \"XadiaApiKey\": \"same\" }");
+
+        assertEquals("new", config.getUrchinApiKey());
+        assertEquals("same", config.getXadiaApiKey());
+    }
+
+    @Test
     void aMissingFileIsCreatedWithDefaults() throws IOException {
         ModConfig config = loaded();
 

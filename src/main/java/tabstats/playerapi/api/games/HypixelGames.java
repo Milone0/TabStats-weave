@@ -2,14 +2,8 @@ package tabstats.playerapi.api.games;
 
 public enum HypixelGames {
     BEDWARS("Bedwars", "BEDWARS"),
-    UHC("UHC", "UHC"),
-    SKYBLOCK("Skyblock", "SKYBLOCK"),
     SKYWARS("SkyWars", "SKYWARS"),
-    ARENABRAWL("Arena", "ARENA"),
-    VAMPIREZ("VampireZ", "VAMPIREZ"),
-    BLITZ("HungerGames", "BLITZ"),
-    DUELS("Duels", "DUELS"),
-    PIT("Pit", "PIT");
+    DUELS("Duels", "DUELS");
 
     private String apiName, gameName;
 

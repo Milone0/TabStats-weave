@@ -7,6 +7,8 @@ import net.minecraft.init.Blocks;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.Packet;
+import net.minecraft.network.play.server.S01PacketJoinGame;
+import net.minecraft.network.play.server.S07PacketRespawn;
 import net.minecraft.network.play.server.S22PacketMultiBlockChange;
 import net.minecraft.network.play.server.S23PacketBlockChange;
 import net.minecraft.util.BlockPos;
@@ -25,6 +27,7 @@ import tabstats.util.ObsidianWatch;
 import tabstats.util.OwnChat;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -54,21 +57,34 @@ public class ObsidianAlertListener {
         }
     }
 
-    private static List<BlockPos> obsidianIn(Packet<?> packet) {
+    /** The blocks of a packet where obsidian was placed. Called for every packet, so the blocks stay up to date. */
+    private List<BlockPos> obsidianIn(Packet<?> packet) {
+        if (packet instanceof S01PacketJoinGame || packet instanceof S07PacketRespawn) {
+            this.watch.forgetBlocks();
+            return Collections.emptyList();
+        }
+
         List<BlockPos> found = new ArrayList<>();
         if (packet instanceof S23PacketBlockChange) {
             S23PacketBlockChange change = (S23PacketBlockChange) packet;
-            if (isObsidian(change.getBlockState())) {
+            if (isPlaced(change.getBlockPosition(), change.getBlockState())) {
                 found.add(change.getBlockPosition());
             }
         } else if (packet instanceof S22PacketMultiBlockChange) {
             for (S22PacketMultiBlockChange.BlockUpdateData change : ((S22PacketMultiBlockChange) packet).getChangedBlocks()) {
-                if (isObsidian(change.getBlockState())) {
+                if (isPlaced(change.getPos(), change.getBlockState())) {
                     found.add(change.getPos());
                 }
             }
         }
         return found;
+    }
+
+    private boolean isPlaced(BlockPos pos, IBlockState state) {
+        boolean obsidian = isObsidian(state);
+        // The world still has the block as it was: packets are applied later, on the client thread
+        World world = obsidian ? Minecraft.getMinecraft().theWorld : null;
+        return this.watch.changed(pos, obsidian, world != null && isObsidian(world.getBlockState(pos)));
     }
 
     private static boolean isObsidian(IBlockState state) {
@@ -94,7 +110,7 @@ public class ObsidianAlertListener {
         }
 
         for (BlockPos pos : placed) {
-            String team = this.watch.placed(pos, candidates(mc, pos), ownTeam, System.currentTimeMillis());
+            String team = this.watch.placed(candidates(mc, pos), ownTeam, System.currentTimeMillis());
             if (team != null) {
                 String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : ShoutText.coloredTeam(team);
                 OwnChat.show(ChatColor.GOLD + "[TabStats] " + who + ChatColor.GRAY + " placed obbi");

@@ -43,22 +43,40 @@ public final class ObsidianWatch {
         }
     }
 
-    /** Blocks already seen: the server repeats one when somebody fails to break it. */
-    private final Set<Object> seen = new HashSet<>();
+    /** Where obsidian was placed and still stands. Network thread only. */
+    private final Set<Object> standing = new HashSet<>();
+    /** Client thread only. */
     private final Map<String, Long> lastPlaced = new HashMap<>();
 
     /**
-     * Takes one obsidian block the server announced.
+     * Takes one block change as the server announces it. The server also repeats a block that did
+     * not change, when somebody clicks it or fails to break it, and that is no news.
      *
-     * @param position   where it is; anything with equals
+     * @param position    where it is; anything with equals
+     * @param obsidian    whether it is obsidian now
+     * @param wasObsidian whether the client already has it as obsidian, e.g. from before it came into view
+     * @return whether obsidian was placed there just now
+     */
+    public boolean changed(Object position, boolean obsidian, boolean wasObsidian) {
+        if (!obsidian) {
+            this.standing.remove(position);
+            return false;
+        }
+        return this.standing.add(position) && !wasObsidian;
+    }
+
+    /** Forgets every block, as for a new world. Network thread, like {@link #changed}. */
+    public void forgetBlocks() {
+        this.standing.clear();
+    }
+
+    /**
+     * Takes one obsidian block that was placed.
+     *
      * @param candidates everyone with a team the client can see, the player and their team included
      * @return the team to report, {@link #UNKNOWN} when it is anyone's guess, or null for no message
      */
-    public String placed(Object position, List<Candidate> candidates, String ownTeam, long now) {
-        if (!this.seen.add(position)) {
-            return null;
-        }
-
+    public String placed(List<Candidate> candidates, String ownTeam, long now) {
         Candidate placer = null;
         for (Candidate candidate : candidates) {
             if (candidate.distance <= REACH && (placer == null || candidate.isLikelierThan(placer))) {
@@ -87,9 +105,8 @@ public final class ObsidianWatch {
         return true;
     }
 
-    /** Forgets everything, as for a new game. */
+    /** Forgets who placed any, as for a new game. */
     public void reset() {
-        this.seen.clear();
         this.lastPlaced.clear();
     }
 }

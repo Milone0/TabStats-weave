@@ -8,7 +8,9 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ObsidianWatchTest {
     private static final List<Candidate> RED = Collections.singletonList(new Candidate("Red", 3, true));
@@ -16,45 +18,65 @@ class ObsidianWatchTest {
 
     private final ObsidianWatch watch = new ObsidianWatch();
 
-    private String placed(Object position, List<Candidate> candidates, long now) {
-        return this.watch.placed(position, candidates, "Blue", now);
+    private String placed(List<Candidate> candidates, long now) {
+        return this.watch.placed(candidates, "Blue", now);
     }
 
     @Test
     void whoeverHoldsObsidianPlacedIt() {
-        assertEquals("Red", placed("a", Arrays.asList(new Candidate("Green", 1, false), new Candidate("Red", 5, true)), 0));
+        assertEquals("Red", placed(Arrays.asList(new Candidate("Green", 1, false), new Candidate("Red", 5, true)), 0));
     }
 
     @Test
     void otherwiseTheNearestDid() {
-        assertEquals("Green", placed("a", Arrays.asList(new Candidate("Red", 5, false), new Candidate("Green", 2, false)), 0));
+        assertEquals("Green", placed(Arrays.asList(new Candidate("Red", 5, false), new Candidate("Green", 2, false)), 0));
     }
 
     @Test
     void someoneOutOfReachDidNot() {
-        assertEquals(ObsidianWatch.UNKNOWN, placed("a", Collections.singletonList(new Candidate("Red", 20, true)), 0));
+        assertEquals(ObsidianWatch.UNKNOWN, placed(Collections.singletonList(new Candidate("Red", 20, true)), 0));
     }
 
     @Test
     void theOwnTeamIsNoNews() {
-        assertNull(placed("a", Collections.singletonList(new Candidate("Blue", 2, true)), 0));
+        assertNull(placed(Collections.singletonList(new Candidate("Blue", 2, true)), 0));
     }
 
     @Test
     void coveringABedIsOneMessagePerTeam() {
-        assertEquals("Red", placed("a", RED, 0));
-        assertNull(placed("b", RED, 20_000));
-        assertNull(placed("c", RED, 45_000), "still at it");
-        assertNull(placed("d", NOBODY, 46_000), "most likely Red as well");
-        assertEquals("Green", placed("e", Collections.singletonList(new Candidate("Green", 2, true)), 47_000));
-        assertEquals("Red", placed("f", RED, 45_000 + ObsidianWatch.QUIET_MS));
+        assertEquals("Red", placed(RED, 0));
+        assertNull(placed(RED, 20_000));
+        assertNull(placed(RED, 45_000), "still at it");
+        assertNull(placed(NOBODY, 46_000), "most likely Red as well");
+        assertEquals("Green", placed(Collections.singletonList(new Candidate("Green", 2, true)), 47_000));
+        assertEquals("Red", placed(RED, 45_000 + ObsidianWatch.QUIET_MS));
+    }
+
+    @Test
+    void aNewGameStartsOver() {
+        assertEquals("Red", placed(RED, 0));
+        this.watch.reset();
+        assertEquals("Red", placed(RED, 1_000));
     }
 
     @Test
     void aBlockTheServerRepeatsIsNotANewOne() {
-        assertEquals("Red", placed("a", RED, 0));
-        assertNull(placed("a", RED, 100_000));
-        this.watch.reset();
-        assertEquals("Red", placed("a", RED, 100_000));
+        assertTrue(this.watch.changed("a", true, false));
+        assertFalse(this.watch.changed("a", true, false));
+        assertFalse(this.watch.changed("b", true, true), "there before it came into view");
+    }
+
+    @Test
+    void aBlockBrokenAndPlacedAgainIsNew() {
+        assertTrue(this.watch.changed("a", true, false));
+        assertFalse(this.watch.changed("a", false, true));
+        assertTrue(this.watch.changed("a", true, false));
+    }
+
+    @Test
+    void anotherWorldHasOtherBlocks() {
+        assertTrue(this.watch.changed("a", true, false));
+        this.watch.forgetBlocks();
+        assertTrue(this.watch.changed("a", true, false));
     }
 }

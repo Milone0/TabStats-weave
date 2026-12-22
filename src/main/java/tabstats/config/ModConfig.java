@@ -1,6 +1,7 @@
 package tabstats.config;
 
 import tabstats.TabStats;
+import tabstats.playerapi.api.BlacklistTags;
 import tabstats.util.Handler;
 import tabstats.util.Log;
 import net.minecraft.client.Minecraft;
@@ -111,12 +112,13 @@ public class ModConfig {
 
     /** Whether tags are asked of a source: turned on, and with a key set. */
     public boolean isTagSourceActive(TagSource source) {
+        return isTagSourceEnabled(source) && !getTagSourceKey(source).trim().isEmpty();
+    }
+
+    private boolean isTagSourceEnabled(TagSource source) {
         synchronized (this.tagSources) {
-            if (!this.tagSources.contains(source)) {
-                return false;
-            }
+            return this.tagSources.contains(source);
         }
-        return !getTagSourceKey(source).trim().isEmpty();
     }
 
     /** The sources tags are asked of right now, see {@link #isTagSourceActive}. */
@@ -266,22 +268,35 @@ public class ModConfig {
                 this.configLastLoaded = modified;
                 return;
             }
-            this.apiKey = keyFromDisk(this.apiKey, getString(config, APIKEY));
-            this.urchinApiKey = keyFromDisk(this.urchinApiKey, getString(config, URCHIN_API_KEY));
-            this.xadiaApiKey = keyFromDisk(this.xadiaApiKey, getString(config, XADIA_API_KEY));
+            String freshKey = getString(config, APIKEY);
+            String freshUrchinKey = getString(config, URCHIN_API_KEY);
+            String freshXadiaKey = getString(config, XADIA_API_KEY);
+            boolean keyEdited = isEdited(this.apiKey, freshKey);
+            boolean urchinEdited = isEdited(this.urchinApiKey, freshUrchinKey);
+            boolean xadiaEdited = isEdited(this.xadiaApiKey, freshXadiaKey);
+            this.apiKey = freshKey;
+            this.urchinApiKey = freshUrchinKey;
+            this.xadiaApiKey = freshXadiaKey;
             this.configLastLoaded = modified;
+
+            // What a source said under the old key is not what it says under this one
+            if (urchinEdited) BlacklistTags.forget(TagSource.URCHIN);
+            if (xadiaEdited) BlacklistTags.forget(TagSource.XADIA);
+            // The key of a source that is off changes nothing on screen
+            if ((keyEdited && this.statsSource == StatsSource.HYPIXEL)
+                    || (urchinEdited && isTagSourceEnabled(TagSource.URCHIN))
+                    || (xadiaEdited && isTagSourceEnabled(TagSource.XADIA))) {
+                onApiKeyChanged();
+            }
         }
     }
 
     /**
-     * A key as config.json has it now. One that differs from the key in use was edited by hand,
-     * which rechecks everyone; the first read after start has nothing to differ from.
+     * Whether a key as config.json has it now differs from the one in use, so was edited by hand.
+     * The first read after start has nothing to differ from.
      */
-    private String keyFromDisk(String current, String fresh) {
-        if (current != null && !normalizeKey(fresh).equals(normalizeKey(current))) {
-            onApiKeyChanged();
-        }
-        return fresh;
+    private boolean isEdited(String current, String fresh) {
+        return current != null && !normalizeKey(fresh).equals(normalizeKey(current));
     }
 
     private String normalizeKey(String key) {

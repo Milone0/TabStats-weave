@@ -67,7 +67,7 @@ public final class BlacklistTags {
     private static final UrchinAPI URCHIN_API = new UrchinAPI();
     private static final XadiaAPI XADIA_API = new XadiaAPI();
     /** What each source answered, by normalized identity. */
-    private static final Map<TagSource, ConcurrentMap<String, Answer>> ANSWERS = new EnumMap<>(TagSource.class);
+    private static final Map<TagSource, ConcurrentMap<String, Answer>> ANSWERS = new ConcurrentHashMap<>();
     /** Every tag already written into the chat, so none is written twice in a session. */
     private static final Set<String> ANNOUNCED = ConcurrentHashMap.newKeySet();
     private static final Dispatcher DISPATCHER = new Dispatcher();
@@ -166,7 +166,12 @@ public final class BlacklistTags {
 
     /** Drops what a source answered, e.g. because it is now asked with another key or setting. */
     public static void forget(TagSource source) {
-        ANSWERS.get(source).clear();
+        // A new map rather than an emptied one: a lookup still out keeps writing into the old one
+        ANSWERS.put(source, new ConcurrentHashMap<>());
+    }
+
+    static ConcurrentMap<String, Answer> answersOf(TagSource source) {
+        return ANSWERS.get(source);
     }
 
     /** Writes every new tag of a player into the chat, once per tag however often it is handed in. */
@@ -226,7 +231,7 @@ public final class BlacklistTags {
     private static Map<TagSource, Answer> answersFor(String normalized, List<TagSource> sources) {
         Map<TagSource, Answer> answers = new EnumMap<>(TagSource.class);
         for (TagSource source : sources) {
-            Answer answer = ANSWERS.get(source).get(normalized);
+            Answer answer = answersOf(source).get(normalized);
             if (answer != null) {
                 answers.put(source, answer);
             }
@@ -317,7 +322,8 @@ public final class BlacklistTags {
 
     /** Asks one source about the players it has not answered for, and keeps what it says. */
     private static void ask(TagSource source, List<String> identities) {
-        ConcurrentMap<String, Answer> answers = ANSWERS.get(source);
+        // Taken before the key is read, so an answer to an old key can only end up in a forgotten map
+        ConcurrentMap<String, Answer> answers = answersOf(source);
         List<String> missing = new ArrayList<>();
         for (String identity : identities) {
             if (!answers.containsKey(identity)) {

@@ -30,6 +30,9 @@ abstract class AbstractApiKeyGui extends GuiScreen {
 
     protected abstract void storeKey(ModConfig cfg, String value);
 
+    /** Whether the source the key belongs to is in use. */
+    protected abstract boolean isOn();
+
     /** The label of the save button. */
     protected String saveLabel() {
         return "Save";
@@ -47,7 +50,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
     protected void afterSave(String key) {
     }
 
-    /** Called after Clear removed a stored key. */
+    /** Called after Clear emptied the field. The stored key is still there until Save. */
     protected void afterClear() {
     }
 
@@ -129,26 +132,28 @@ abstract class AbstractApiKeyGui extends GuiScreen {
 
         boolean changed = !newKey.equals(currentKey);
         if (changed) {
+            boolean wasOn = isOn();
             storeKey(cfg, newKey);
             cfg.save();
             this.apiField.setText(newKey);
             this.apiField.setRevealing(this.showingApiKey);
-            triggerPlayerRefresh();
+            refreshIfInUse(wasOn);
         }
 
         afterSave(newKey);
     }
 
+    /** Only empties the field: leaving without Save keeps the key, and Save with an empty field removes it. */
     private void handleClear() {
-        ModConfig cfg = ModConfig.getInstance();
-        String currentKey = normalize(readStoredKey(cfg));
-        if (!currentKey.isEmpty()) {
-            storeKey(cfg, "");
-            cfg.save();
-            this.apiField.setText("");
-            this.apiField.setRevealing(this.showingApiKey);
+        this.apiField.setText("");
+        this.apiField.setFocused(true);
+        afterClear();
+    }
+
+    /** The key of a source that is off changes nothing on screen; turning it on later refreshes by itself. */
+    private void refreshIfInUse(boolean wasOn) {
+        if (wasOn || isOn()) {
             triggerPlayerRefresh();
-            afterClear();
         }
     }
 

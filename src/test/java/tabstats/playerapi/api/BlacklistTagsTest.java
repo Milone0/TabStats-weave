@@ -78,6 +78,16 @@ class BlacklistTagsTest {
     }
 
     @Test
+    void anAnswerThatArrivesAfterForgettingIsNotKept() {
+        Map<String, BlacklistTags.Answer> beforeKeyChange = BlacklistTags.answersOf(TagSource.URCHIN);
+        BlacklistTags.forget(TagSource.URCHIN);
+
+        beforeKeyChange.put("id", new BlacklistTags.Answer(null));
+
+        assertTrue(BlacklistTags.answersOf(TagSource.URCHIN).isEmpty());
+    }
+
+    @Test
     void aSourceTurnedOffIsLeftOut() {
         Map<TagSource, BlacklistTags.Answer> answers = new EnumMap<>(TagSource.class);
         answers.put(TagSource.URCHIN, new BlacklistTags.Answer(null));

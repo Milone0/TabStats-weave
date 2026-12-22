@@ -317,7 +317,7 @@ sixteen players at once, each failure retried eight times. So:
   keeps to the same pause and closes it on a 403 of its own, so neither keeps a block alive.
 - A player the cache does not have (404, or missing from a batch answer: `NotCachedException`)
   is shown without stats right away instead of being retried - asking again would get the same
-  answer. Saving a key rechecks every player, so
+  answer. Changing the key of a source in use, or switching sources, rechecks every player, so
 cached stats are replaced as soon as a key works. Abyss, the other keyless source Mellow
 uses, refuses clients that do not pose as its own overlay, so it is not used.
 
