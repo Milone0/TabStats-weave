@@ -71,7 +71,7 @@ It needs nothing installed besides Lunar: it uses only what Windows or macOS shi
 [Weave releases](https://github.com/Weave-MC/Weave-Loader/releases) and put it somewhere
 permanent. Lunar uses this exact path on every launch.
 
-**2. Install the mod.** Download `TabStats-1.3.0-weave.8.jar` from the
+**2. Install the mod.** Download `TabStats-1.3.0-weave.9.jar` from the
 [latest release](https://github.com/Milone0/TabStats-weave/releases/latest). Copy it into
 Weave's mods folder for 1.8.9 (create the folder if needed), and delete any older TabStats
 jar there:
@@ -114,7 +114,7 @@ cd TabStats-weave
 
 The first run downloads Gradle, the Weave artifacts and the Minecraft libraries, and remaps
 the vanilla jar, which takes a few minutes. The result is
-`build/libs/TabStats-1.3.0-weave.8.jar`. `build` also runs the unit tests; `./gradlew test`
+`build/libs/TabStats-1.3.0-weave.9.jar`. `build` also runs the unit tests; `./gradlew test`
 runs only the tests. If `java` is not on your `PATH`, run
 `JAVA_HOME=/path/to/jdk-17 ./gradlew build`.
 
