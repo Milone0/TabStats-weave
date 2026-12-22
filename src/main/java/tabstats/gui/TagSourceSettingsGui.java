@@ -134,6 +134,7 @@ public class TagSourceSettingsGui extends CheckedKeyGui {
      * whether a player has a TAG cell at all is settled when they are loaded.
      */
     static void setEnabled(TagSource source, boolean enabled) {
+        PendingSwitches.cancel(source.getDisplayName());
         ModConfig cfg = ModConfig.getInstance();
         boolean wasActive = cfg.isTagSourceActive(source);
         cfg.setTagSourceEnabled(source, enabled);

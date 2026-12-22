@@ -57,7 +57,9 @@ public class StatsSourceGui extends SourceListGui {
     protected void toggle(int row) {
         StatsSource source = source(row);
         if (ModConfig.getInstance().getStatsSource() == source) {
-            // One source is always in use; another is picked by clicking its own button
+            // One source is always in use; another is picked by clicking its own button. Clicking
+            // this one still says to stay with it, whatever a key check comes to
+            PendingSwitches.cancel(StatsSource.HYPIXEL.getDisplayName());
             return;
         }
 
@@ -66,7 +68,7 @@ public class StatsSourceGui extends SourceListGui {
             return;
         }
 
-        turnOnChecked(row, source.getDisplayName(), ModConfig.getInstance().getApiKey(),
+        turnOnChecked(row, source.getDisplayName(), () -> ModConfig.getInstance().getApiKey(),
                 HypixelAPI::checkKey,
                 () -> HypixelApiKeyGui.use(StatsSource.HYPIXEL),
                 () -> Minecraft.getMinecraft().displayGuiScreen(new HypixelApiKeyGui(this, true)));

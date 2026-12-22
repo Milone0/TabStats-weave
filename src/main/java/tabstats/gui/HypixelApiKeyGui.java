@@ -79,6 +79,7 @@ public class HypixelApiKeyGui extends CheckedKeyGui {
      * must not bring Hypixel back unchecked.
      */
     static void use(StatsSource source) {
+        PendingSwitches.cancel(StatsSource.HYPIXEL.getDisplayName());
         ModConfig cfg = ModConfig.getInstance();
         StatsSource before = cfg.getStatsSource();
         cfg.setStatsSource(source);

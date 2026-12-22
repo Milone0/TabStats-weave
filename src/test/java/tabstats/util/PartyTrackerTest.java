@@ -86,6 +86,46 @@ class PartyTrackerTest {
     }
 
     @Test
+    void partyChatInBetweenStaysVisible() {
+        Answer answer = new Answer();
+        PartyTracker.expect(answer);
+
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertFalse(PartyTracker.handleChatMessage("§9Party §8> §b[MVP§c+§b] Hans§f: hello"));
+        assertFalse(PartyTracker.handleChatMessage("§9Party §8> §7Hans§f: you are not in a party"));
+        assertTrue(PartyTracker.handleChatMessage("Party Leader: Klaus ●"));
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+
+        assertEquals(Collections.singletonList("Klaus"), answer.members);
+    }
+
+    @Test
+    void theDividersOfAnotherMessageDoNotEndTheRequest() {
+        Answer answer = new Answer();
+        PartyTracker.expect(answer);
+
+        PartyTracker.handleChatMessage(DIVIDER);
+        assertFalse(PartyTracker.handleChatMessage("§aFritz §ejoined the party."));
+        PartyTracker.handleChatMessage(DIVIDER);
+        assertEquals(0, answer.calls);
+
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertTrue(PartyTracker.handleChatMessage("Party Leader: Hans ●"));
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertEquals(Collections.singletonList("Hans"), answer.members);
+    }
+
+    @Test
+    void theDividerBelowNotBeingInAPartyIsSwallowedToo() {
+        PartyTracker.expect(new Answer());
+
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertTrue(PartyTracker.handleChatMessage("§cYou are not currently in a party."));
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertFalse(PartyTracker.handleChatMessage(DIVIDER), "only the one that belongs to the answer");
+    }
+
+    @Test
     void notBeingInAPartyIsAnError() {
         Answer answer = new Answer();
         PartyTracker.expect(answer);

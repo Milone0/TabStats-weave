@@ -8,6 +8,9 @@ import tabstats.config.ModConfig;
 
 
 abstract class AbstractApiKeyGui extends GuiScreen {
+    /** Well above any key in use: the field cuts off the rest without a word, and Save would store that. */
+    private static final int MAX_KEY_LENGTH = 256;
+
     private final GuiScreen parent;
     private MaskedGuiTextField apiField;
     private boolean showingApiKey;
@@ -79,7 +82,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         this.fieldY = this.titleY + 32;
 
         this.apiField = new MaskedGuiTextField(3, this.fontRendererObj, this.fieldX, this.fieldY, this.fieldWidth, 20);
-        this.apiField.setMaxStringLength(50);
+        this.apiField.setMaxStringLength(MAX_KEY_LENGTH);
         this.apiField.setText(getInitialValue());
         this.apiField.setFocused(true);
         this.showingApiKey = false;

@@ -31,11 +31,16 @@ public final class PartyTracker {
     private static final Pattern RANK_TAG = Pattern.compile("\\[[^\\]]*\\]");
     private static final Pattern MEMBER_NAME = Pattern.compile("[A-Za-z0-9_]{3,16}");
 
+    /** "Party Members (4)", the line above the list. Party chat starts with "Party" as well. */
+    private static final Pattern HEADLINE = Pattern.compile("Party Members \\(\\d+\\)");
+
     private static final List<Callback> WAITING = new ArrayList<>();
     private static final List<String> MEMBERS = new ArrayList<>();
 
     private static long requestedAt;
     private static boolean capturing;
+    /** Whether the next line may be the divider below an answer that is already dealt with. */
+    private static boolean closingDividerDue;
 
     private PartyTracker() {
     }
@@ -76,6 +81,7 @@ public final class PartyTracker {
 
         MEMBERS.clear();
         capturing = false;
+        closingDividerDue = false;
         requestedAt = System.currentTimeMillis();
         return true;
     }
@@ -87,7 +93,9 @@ public final class PartyTracker {
      *         the chat.
      */
     public static boolean handleChatMessage(String rawMessage) {
-        if (requestedAt == 0L || rawMessage == null) {
+        boolean closing = closingDividerDue;
+        closingDividerDue = false;
+        if (rawMessage == null || (requestedAt == 0L && !closing)) {
             return false;
         }
 
@@ -98,13 +106,23 @@ public final class PartyTracker {
 
         text = text.trim();
 
+        if (requestedAt == 0L) {
+            return isDivider(text);
+        }
+
         if (isNotInParty(text)) {
+            // Dividers around it: the one below is still to come
+            closingDividerDue = capturing;
             finish(null, "You are not in a party.");
             return true;
         }
 
         if (isDivider(text)) {
-            if (capturing) {
+            /*
+             * Only ends the list once there is one. Before that the dividers belong to some other
+             * message, e.g. somebody joining the party, and the answer is still to come.
+             */
+            if (!MEMBERS.isEmpty()) {
                 finish(new ArrayList<>(MEMBERS), null);
             } else {
                 capturing = true;
@@ -119,7 +137,7 @@ public final class PartyTracker {
         }
 
         /* The headline and the blank line in the middle of the block, but nothing else. */
-        return capturing && (text.isEmpty() || text.startsWith("Party "));
+        return capturing && (text.isEmpty() || HEADLINE.matcher(text).matches());
     }
 
     /** Gives up on an answer that never came. Call from the client tick. */
@@ -180,7 +198,8 @@ public final class PartyTracker {
 
     private static boolean isNotInParty(String text) {
         String lower = text.toLowerCase(Locale.ROOT);
-        return lower.contains("not currently in a party") || lower.contains("you are not in a party");
+        // From the start of the line, so nobody writing it in chat ends the request
+        return lower.startsWith("you are not currently in a party") || lower.startsWith("you are not in a party");
     }
 
     /** The line of dashes Hypixel draws around the party list. */

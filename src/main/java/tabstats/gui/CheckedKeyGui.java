@@ -69,6 +69,7 @@ abstract class CheckedKeyGui extends AbstractApiKeyGui {
     protected void afterSave(String key) {
         int generation = ++this.checkGeneration;
         if (key.isEmpty()) {
+            PendingSwitches.cancel(sourceName());
             VerifiedKeys.reject(sourceName());
             if (isOn()) {
                 turnOff();
@@ -78,15 +79,21 @@ abstract class CheckedKeyGui extends AbstractApiKeyGui {
         }
 
         this.status = ChatColor.GRAY + "Checking the key with " + sourceName() + "...";
+        Object token = this.turnOnWhenValid ? PendingSwitches.begin(sourceName()) : null;
         Handler.asExecutor(() -> {
-            KeyCheck result = check(key);
-            Handler.onClientThread(() -> applyCheck(generation, key, result));
+            KeyCheck result = KeyCheck.of(this::check, key);
+            Handler.onClientThread(() -> {
+                applyCheck(generation, key, result, PendingSwitches.settle(sourceName(), token));
+                // Back in the list already: its buttons still show the check
+                SourceListGui.refreshOpenList();
+            });
         });
     }
 
     @Override
     protected void afterClear() {
         this.checkGeneration++;
+        PendingSwitches.cancel(sourceName());
         VerifiedKeys.reject(sourceName());
         if (isOn()) {
             turnOff();
@@ -94,7 +101,8 @@ abstract class CheckedKeyGui extends AbstractApiKeyGui {
         this.status = ChatColor.GRAY + "Key removed - " + sourceName() + " is off";
     }
 
-    private void applyCheck(int generation, String key, KeyCheck result) {
+    /** @param stillWanted whether the source is to be turned on, and was not turned off since */
+    private void applyCheck(int generation, String key, KeyCheck result, boolean stillWanted) {
         // A later Save or Clear, or a key changed since, makes this answer moot
         if (generation != this.checkGeneration || !key.equals(storedKey())) {
             return;
@@ -103,7 +111,7 @@ abstract class CheckedKeyGui extends AbstractApiKeyGui {
         switch (result) {
             case VALID:
                 VerifiedKeys.accept(sourceName(), key);
-                if (this.turnOnWhenValid && !isOn()) {
+                if (stillWanted && !isOn()) {
                     turnOn();
                 }
                 this.status = isOn()

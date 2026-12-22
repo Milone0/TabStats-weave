@@ -59,7 +59,7 @@ public class BlacklistSourcesGui extends SourceListGui {
             return;
         }
 
-        turnOnChecked(row, source.getDisplayName(), cfg.getTagSourceKey(source),
+        turnOnChecked(row, source.getDisplayName(), () -> cfg.getTagSourceKey(source),
                 key -> TagSourceSettingsGui.checkKey(source, key),
                 () -> TagSourceSettingsGui.setEnabled(source, true),
                 () -> Minecraft.getMinecraft().displayGuiScreen(new TagSourceSettingsGui(this, source, true)));

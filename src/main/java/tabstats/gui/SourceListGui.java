@@ -8,6 +8,7 @@ import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * A list of sources, one row each: a wide button with the source's name that opens its settings,
@@ -75,7 +76,7 @@ abstract class SourceListGui extends GuiScreen {
             String name = on ? ChatColor.GREEN + rowName(row) : rowName(row);
             this.buttonList.add(new GuiButton(SETTINGS_ID_BASE + row, x, y, nameWidth, ROW_HEIGHT, name));
             this.buttonList.add(new GuiButton(TOGGLE_ID_BASE + row, x + nameWidth + GAP, y, TOGGLE_WIDTH, ROW_HEIGHT,
-                    toggleLabel(row, on)));
+                    PendingSwitches.isPending(rowName(row)) ? "Cancel" : toggleLabel(row, on)));
         }
 
         this.buttonList.add(new GuiButton(ID_DONE, x, this.listTop + rows * ROW_STRIDE + 8, ROW_WIDTH, ROW_HEIGHT, "Done"));
@@ -101,7 +102,12 @@ abstract class SourceListGui extends GuiScreen {
         int toggle = button.id - TOGGLE_ID_BASE;
         if (toggle >= 0 && toggle < rowCount()) {
             this.rowStatus[toggle] = null;
-            toggle(toggle);
+            if (PendingSwitches.isPending(rowName(toggle))) {
+                // Clicked again while the key is being checked: leave the source off after all
+                PendingSwitches.cancel(rowName(toggle));
+            } else {
+                toggle(toggle);
+            }
             initGui();
         }
     }
@@ -110,10 +116,11 @@ abstract class SourceListGui extends GuiScreen {
      * Turns a keyed source on, but only with a key it accepted: one checked this session goes on
      * right away, any other is checked first. Without a key the settings are opened instead -
      * {@code noKey} does that, with the settings set to turn the source on once its key works.
+     * Turning the source off, or changing its key, before the answer is in cancels it.
      */
-    protected void turnOnChecked(int row, String sourceName, String key, Function<String, KeyCheck> checker,
+    protected void turnOnChecked(int row, String sourceName, Supplier<String> storedKey, Function<String, KeyCheck> checker,
                                  Runnable turnOn, Runnable noKey) {
-        String trimmed = key == null ? "" : key.trim();
+        String trimmed = trimmed(storedKey);
         if (trimmed.isEmpty()) {
             noKey.run();
             return;
@@ -124,10 +131,19 @@ abstract class SourceListGui extends GuiScreen {
             return;
         }
 
-        this.rowStatus[row] = ChatColor.GRAY + "Checking the key...";
+        Object token = PendingSwitches.begin(sourceName);
         Handler.asExecutor(() -> {
-            KeyCheck result = checker.apply(trimmed);
+            KeyCheck result = KeyCheck.of(checker, trimmed);
             Handler.onClientThread(() -> {
+                if (!PendingSwitches.settle(sourceName, token)) {
+                    return;
+                }
+                if (!trimmed.equals(trimmed(storedKey))) {
+                    // The answer is about a key that is no longer in use
+                    refreshOpenList();
+                    return;
+                }
+
                 switch (result) {
                     case VALID:
                         VerifiedKeys.accept(sourceName, trimmed);
@@ -142,11 +158,22 @@ abstract class SourceListGui extends GuiScreen {
                         this.rowStatus[row] = ChatColor.RED + "Could not reach " + sourceName + " - try again";
                         break;
                 }
-                if (Minecraft.getMinecraft().currentScreen == this) {
-                    initGui();
-                }
+                refreshOpenList();
             });
         });
+    }
+
+    private static String trimmed(Supplier<String> key) {
+        String value = key.get();
+        return value == null ? "" : value.trim();
+    }
+
+    /** Whichever list is open now - it may have been left and opened again during a check. */
+    static void refreshOpenList() {
+        GuiScreen open = Minecraft.getMinecraft().currentScreen;
+        if (open instanceof SourceListGui) {
+            open.initGui();
+        }
     }
 
     @Override
@@ -164,8 +191,10 @@ abstract class SourceListGui extends GuiScreen {
         drawCenteredString(this.fontRendererObj, title(), this.width / 2, this.titleY, 0xFFFFFF);
 
         for (int row = 0; row < rowCount(); row++) {
-            if (this.rowStatus[row] != null) {
-                drawCenteredString(this.fontRendererObj, this.rowStatus[row], this.width / 2,
+            String status = PendingSwitches.isPending(rowName(row))
+                    ? ChatColor.GRAY + "Checking the key..." : this.rowStatus[row];
+            if (status != null) {
+                drawCenteredString(this.fontRendererObj, status, this.width / 2,
                         rowY(row) + ROW_HEIGHT + 3, 0xFFFFFF);
             }
         }
