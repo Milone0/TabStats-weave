@@ -5,6 +5,7 @@ import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
 import tabstats.playerapi.PlayerLookup;
+import tabstats.playerapi.api.BlacklistTags;
 import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
@@ -73,7 +74,11 @@ public final class Shouter {
         List<String> missing = new ArrayList<>();
 
         if (request.isGoodOnly()) {
-            pickGood(snapshot, picked);
+            if (taggedOnly(auto) && !BlacklistTags.anyActive()) {
+                info(ChatColor.GRAY + "Auto shout reports tagged players only, but no blacklist is on - see /tabstats -> Blacklists.");
+                return;
+            }
+            pickGood(snapshot, picked, taggedOnly(auto));
         } else {
             if (snapshot != null) {
                 for (ShoutPlayer player : snapshot.getPlayers()) {
@@ -100,7 +105,11 @@ public final class Shouter {
         }
     }
 
-    private static void pickGood(TabSnapshot snapshot, List<ShoutPlayer> picked) {
+    private static boolean taggedOnly(boolean auto) {
+        return auto && ModConfig.getInstance().getShoutSettings().isAutoTaggedOnly();
+    }
+
+    private static void pickGood(TabSnapshot snapshot, List<ShoutPlayer> picked, boolean taggedOnly) {
         ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
         String ownTeam = snapshot.getOwnTeam();
         for (ShoutPlayer player : snapshot.getPlayers()) {
@@ -112,7 +121,8 @@ public final class Shouter {
                 continue;
             }
 
-            if (settings.isGood(player.getNumbers(), player.isFlagged())) {
+            if (taggedOnly ? settings.hasAutoTag(player.getTagKinds())
+                    : settings.isGood(player.getNumbers(), player.isFlagged())) {
                 picked.add(player);
             }
         }
@@ -156,7 +166,8 @@ public final class Shouter {
     private static void finish(List<ShoutPlayer> picked, ShoutRequest request, boolean toEveryone, boolean auto) {
         if (picked.isEmpty()) {
             if (request.isGoodOnly()) {
-                info(ChatColor.GRAY + (auto ? "Auto shout: no" : "No") + " good players in this game."
+                info(ChatColor.GRAY + (auto ? "Auto shout: no" : "No")
+                        + (taggedOnly(auto) ? " tagged" : " good") + " players in this game."
                         + (auto ? "" : " The rules are under /tabstats -> Shout Settings."));
             } else {
                 info(ChatColor.GRAY + "Nobody in this game matches that.");
@@ -164,7 +175,7 @@ public final class Shouter {
             return;
         }
 
-        Map<String, List<String>> teams = byTeam(picked);
+        Map<String, List<String>> teams = byTeam(picked, taggedOnly(auto));
         if (!toEveryone) {
             /* One line per player, since a player cannot send a line break inside a message. */
             List<String> lines = new ArrayList<>();
@@ -201,7 +212,7 @@ public final class Shouter {
     }
 
     /** Players grouped by team, the teams in the order they first appear - the order of the tab. */
-    private static Map<String, List<String>> byTeam(List<ShoutPlayer> players) {
+    private static Map<String, List<String>> byTeam(List<ShoutPlayer> players, boolean withTag) {
         Map<String, List<String>> teams = new LinkedHashMap<>();
         for (ShoutPlayer player : players) {
             List<String> entries = teams.get(player.getTeam());
@@ -209,7 +220,7 @@ public final class Shouter {
                 entries = new ArrayList<>();
                 teams.put(player.getTeam(), entries);
             }
-            entries.add(player.describe());
+            entries.add(player.describe(withTag));
         }
         return teams;
     }

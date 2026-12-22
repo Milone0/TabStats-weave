@@ -1,11 +1,15 @@
 package tabstats.config;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * How {@code /bw shout} decides who is worth telling the team about, and whether it runs on its
@@ -22,6 +26,8 @@ public final class ShoutSettings {
 
     private static final String AUTO_SHOUT = "AutoShout";
     private static final String AUTO_SHOUT_IN_SOLO = "AutoShoutInSolo";
+    private static final String AUTO_TAGGED_ONLY = "AutoShoutTaggedOnly";
+    private static final String AUTO_TAGS = "AutoShoutTags";
     private static final String INCLUDE_OWN_TEAM = "IncludeOwnTeam";
     private static final String MATCH_ALL = "MatchAll";
     private static final String ALWAYS_SHOW_FLAGGED = "AlwaysShowFlagged";
@@ -30,6 +36,9 @@ public final class ShoutSettings {
     private boolean autoShout;
     /** Off by default: Solo has no team chat, so the whole game would read along. */
     private boolean autoShoutInSolo;
+    private boolean autoTaggedOnly;
+    /** The tags that count while auto shout is about tagged players only. */
+    private final Set<TagKind> autoTags = TagKind.cheatersAndSnipers();
     private boolean includeOwnTeam;
     private boolean matchAll;
     private boolean alwaysShowFlagged = true;
@@ -61,6 +70,37 @@ public final class ShoutSettings {
 
     public synchronized void setAutoShoutInSolo(boolean autoShoutInSolo) {
         this.autoShoutInSolo = autoShoutInSolo;
+    }
+
+    /** Whether auto shout goes by blacklist tags alone, instead of by who is good. */
+    public synchronized boolean isAutoTaggedOnly() {
+        return this.autoTaggedOnly;
+    }
+
+    public synchronized void setAutoTaggedOnly(boolean autoTaggedOnly) {
+        this.autoTaggedOnly = autoTaggedOnly;
+    }
+
+    public synchronized boolean isAutoTag(TagKind kind) {
+        return this.autoTags.contains(kind);
+    }
+
+    public synchronized void setAutoTag(TagKind kind, boolean enabled) {
+        if (enabled) {
+            this.autoTags.add(kind);
+        } else {
+            this.autoTags.remove(kind);
+        }
+    }
+
+    /** Whether one of a player's tags is among those auto shout reports. */
+    public synchronized boolean hasAutoTag(Set<TagKind> tags) {
+        for (TagKind tag : tags) {
+            if (this.autoTags.contains(tag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public synchronized boolean isIncludeOwnTeam() {
@@ -135,6 +175,12 @@ public final class ShoutSettings {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put(AUTO_SHOUT, this.autoShout);
         out.put(AUTO_SHOUT_IN_SOLO, this.autoShoutInSolo);
+        out.put(AUTO_TAGGED_ONLY, this.autoTaggedOnly);
+        List<String> tags = new ArrayList<>();
+        for (TagKind tag : this.autoTags) {
+            tags.add(tag.name());
+        }
+        out.put(AUTO_TAGS, tags);
         out.put(INCLUDE_OWN_TEAM, this.includeOwnTeam);
         out.put(MATCH_ALL, this.matchAll);
         out.put(ALWAYS_SHOW_FLAGGED, this.alwaysShowFlagged);
@@ -153,6 +199,8 @@ public final class ShoutSettings {
 
         this.autoShout = bool(object, AUTO_SHOUT, this.autoShout);
         this.autoShoutInSolo = bool(object, AUTO_SHOUT_IN_SOLO, this.autoShoutInSolo);
+        this.autoTaggedOnly = bool(object, AUTO_TAGGED_ONLY, this.autoTaggedOnly);
+        loadAutoTags(object.get(AUTO_TAGS));
         this.includeOwnTeam = bool(object, INCLUDE_OWN_TEAM, this.includeOwnTeam);
         this.matchAll = bool(object, MATCH_ALL, this.matchAll);
         this.alwaysShowFlagged = bool(object, ALWAYS_SHOW_FLAGGED, this.alwaysShowFlagged);
@@ -173,6 +221,22 @@ public final class ShoutSettings {
                 setMinimum(entry.getKey(), value.getAsDouble());
             } catch (RuntimeException ignored) {
                 // not a number - that rule is dropped
+            }
+        }
+    }
+
+    /** A stored list replaces the default one entirely, so a tag that was switched off stays off. */
+    private void loadAutoTags(JsonElement stored) {
+        if (stored == null || !stored.isJsonArray()) {
+            return;
+        }
+
+        this.autoTags.clear();
+        JsonArray tags = stored.getAsJsonArray();
+        for (JsonElement tag : tags) {
+            TagKind kind = tag.isJsonPrimitive() ? TagKind.fromConfig(tag.getAsString()) : null;
+            if (kind != null) {
+                this.autoTags.add(kind);
             }
         }
     }

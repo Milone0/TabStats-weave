@@ -23,6 +23,8 @@ public class ShoutSettingsGui extends GuiScreen {
     private static final int ID_FLAGGED = 4;
     private static final int ID_DONE = 5;
     private static final int ID_AUTO_SOLO = 6;
+    private static final int ID_AUTO_WHO = 7;
+    private static final int ID_AUTO_TAGS = 8;
 
     private static final int WIDTH = 220;
     private static final int ROW_HEIGHT = 20;
@@ -37,6 +39,8 @@ public class ShoutSettingsGui extends GuiScreen {
     private final List<GuiTextField> fields = new ArrayList<>();
     private final List<int[]> labelPositions = new ArrayList<>();
     private GuiButton soloButton;
+    private GuiButton whoButton;
+    private GuiButton tagsButton;
     private int titleY;
     private int hintY;
 
@@ -65,10 +69,15 @@ public class ShoutSettingsGui extends GuiScreen {
         int halfWidth = (WIDTH - ROW_GAP) / 2;
         this.buttonList.add(new GuiButton(ID_AUTO, left, top, halfWidth, ROW_HEIGHT, autoLabel(settings)));
         this.soloButton = new GuiButton(ID_AUTO_SOLO, left + halfWidth + ROW_GAP, top, halfWidth, ROW_HEIGHT, soloLabel(settings));
-        this.soloButton.enabled = settings.isAutoShout();
         this.buttonList.add(this.soloButton);
-        this.buttonList.add(new GuiButton(ID_OWN_TEAM, left, top + ROW_STRIDE, WIDTH, ROW_HEIGHT, ownTeamLabel(settings)));
-        this.buttonList.add(new GuiButton(ID_MATCH, left, top + ROW_STRIDE * 2, WIDTH, ROW_HEIGHT, matchLabel(settings)));
+        int right = left + halfWidth + ROW_GAP;
+        this.whoButton = new GuiButton(ID_AUTO_WHO, left, top + ROW_STRIDE, halfWidth, ROW_HEIGHT, whoLabel(settings));
+        this.buttonList.add(this.whoButton);
+        this.tagsButton = new GuiButton(ID_AUTO_TAGS, right, top + ROW_STRIDE, halfWidth, ROW_HEIGHT, "Which tags...");
+        this.buttonList.add(this.tagsButton);
+        enableAutoButtons(settings);
+        this.buttonList.add(new GuiButton(ID_OWN_TEAM, left, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, ownTeamLabel(settings)));
+        this.buttonList.add(new GuiButton(ID_MATCH, right, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, matchLabel(settings)));
         this.buttonList.add(new GuiButton(ID_FLAGGED, left, top + ROW_STRIDE * 3, WIDTH, ROW_HEIGHT, flaggedLabel(settings)));
 
         this.hintY = top + ROW_STRIDE * 4 + 2;
@@ -98,12 +107,22 @@ public class ShoutSettingsGui extends GuiScreen {
             case ID_AUTO:
                 settings.setAutoShout(!settings.isAutoShout());
                 button.displayString = autoLabel(settings);
-                this.soloButton.enabled = settings.isAutoShout();
+                enableAutoButtons(settings);
                 break;
             case ID_AUTO_SOLO:
                 settings.setAutoShoutInSolo(!settings.isAutoShoutInSolo());
                 button.displayString = soloLabel(settings);
                 break;
+            case ID_AUTO_WHO:
+                settings.setAutoTaggedOnly(!settings.isAutoTaggedOnly());
+                button.displayString = whoLabel(settings);
+                enableAutoButtons(settings);
+                break;
+            case ID_AUTO_TAGS:
+                // This screen is built anew on the way back, from what is stored
+                storeMinimums();
+                Minecraft.getMinecraft().displayGuiScreen(new ShoutTagsGui(this));
+                return;
             case ID_OWN_TEAM:
                 settings.setIncludeOwnTeam(!settings.isIncludeOwnTeam());
                 button.displayString = ownTeamLabel(settings);
@@ -124,6 +143,13 @@ public class ShoutSettingsGui extends GuiScreen {
         }
 
         ModConfig.getInstance().save();
+    }
+
+    /** What only matters to auto shout can only be changed while that is on. */
+    private void enableAutoButtons(ShoutSettings settings) {
+        this.soloButton.enabled = settings.isAutoShout();
+        this.whoButton.enabled = settings.isAutoShout();
+        this.tagsButton.enabled = settings.isAutoShout() && settings.isAutoTaggedOnly();
     }
 
     @Override
@@ -176,7 +202,7 @@ public class ShoutSettingsGui extends GuiScreen {
     }
 
     /** Takes over the minimums typed in; a field that does not read as a number keeps the old rule. */
-    private void close() {
+    private void storeMinimums() {
         ShoutSettings settings = settings();
         for (int i = 0; i < this.fields.size(); i++) {
             String text = this.fields.get(i).getText().trim();
@@ -194,7 +220,15 @@ public class ShoutSettingsGui extends GuiScreen {
         }
 
         ModConfig.getInstance().save();
+    }
+
+    private void close() {
+        storeMinimums();
         Minecraft.getMinecraft().displayGuiScreen(this.parent);
+    }
+
+    private static String whoLabel(ShoutSettings settings) {
+        return "Auto: " + ChatColor.YELLOW + (settings.isAutoTaggedOnly() ? "Tagged only" : "Good players");
     }
 
     private static String format(Double value) {
@@ -217,7 +251,7 @@ public class ShoutSettingsGui extends GuiScreen {
     }
 
     private static String matchLabel(ShoutSettings settings) {
-        return "Good means: " + ChatColor.YELLOW + (settings.isMatchAll() ? "every rule met" : "any rule met");
+        return "Good: " + ChatColor.YELLOW + (settings.isMatchAll() ? "every rule" : "any rule");
     }
 
     private static String flaggedLabel(ShoutSettings settings) {

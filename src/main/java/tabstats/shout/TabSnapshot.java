@@ -123,6 +123,16 @@ public final class TabSnapshot {
         return true;
     }
 
+    /** Whether the blacklists answered for everyone they were asked about. */
+    public boolean allTagsKnown() {
+        for (ShoutPlayer player : this.players) {
+            if (player.isTagPending()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** A shown player by name, ignoring case, or null. */
     public ShoutPlayer find(String name) {
         for (ShoutPlayer player : this.players) {

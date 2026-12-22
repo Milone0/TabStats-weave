@@ -1,6 +1,8 @@
 package tabstats.shout;
 
+import tabstats.config.TagKind;
 import tabstats.playerapi.HPlayer;
+import tabstats.playerapi.api.BlacklistTags;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.util.StatFormatting;
 
@@ -9,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** One player the way a shout reports them: team, name and the stats the tab shows, as plain text. */
 public final class ShoutPlayer {
@@ -22,17 +25,20 @@ public final class ShoutPlayer {
     private final List<String> shown;
     /** Every stat that reads as a number, shown or not, so a rule can use a hidden column too. */
     private final Map<String, Double> numbers;
-    private final boolean tagged;
+    /** What the TAG cell reads: null without one, empty while the blacklists have not answered. */
+    private final String tag;
+    private final Set<TagKind> tagKinds;
 
     private ShoutPlayer(String name, String team, boolean self, State state, List<String> shown,
-                        Map<String, Double> numbers, boolean tagged) {
+                        Map<String, Double> numbers, String tag, Set<TagKind> tagKinds) {
         this.name = name;
         this.team = team;
         this.self = self;
         this.state = state;
         this.shown = shown;
         this.numbers = numbers;
-        this.tagged = tagged;
+        this.tag = tag;
+        this.tagKinds = tagKinds;
     }
 
     /**
@@ -59,12 +65,12 @@ public final class ShoutPlayer {
         }
 
         Map<String, Double> numbers = new HashMap<>();
-        boolean tagged = false;
+        String tag = null;
         for (Stat stat : StatFormatting.rawStats(player, gamemode)) {
             String key = StatFormatting.key(stat.getStatName());
             String value = ShoutText.plain(StatFormatting.valueOf(stat));
             if ("TAG".equals(key)) {
-                tagged = !value.isEmpty() && !"-".equals(value);
+                tag = value;
                 continue;
             }
 
@@ -77,7 +83,8 @@ public final class ShoutPlayer {
         String shownName = player.getPlayerName() == null ? name : player.getPlayerName();
         State state = shown.isEmpty() ? State.NO_STATS : State.OK;
         return new ShoutPlayer(shownName, team, self, state, Collections.unmodifiableList(shown),
-                Collections.unmodifiableMap(numbers), tagged);
+                Collections.unmodifiableMap(numbers), tag,
+                hasTag(tag) ? BlacklistTags.kindsOf(player.getUuid().toString()) : Collections.<TagKind>emptySet());
     }
 
     /** A player looked up by name who could not be resolved to any stats. */
@@ -87,7 +94,11 @@ public final class ShoutPlayer {
 
     private static ShoutPlayer bare(String name, String team, boolean self, State state) {
         return new ShoutPlayer(name, team, self, state, Collections.<String>emptyList(),
-                Collections.<String, Double>emptyMap(), false);
+                Collections.<String, Double>emptyMap(), null, Collections.<TagKind>emptySet());
+    }
+
+    private static boolean hasTag(String tag) {
+        return tag != null && !tag.isEmpty() && !"-".equals(tag);
     }
 
     public String getName() {
@@ -109,15 +120,29 @@ public final class ShoutPlayer {
 
     /** Nicked or tagged by a blacklist: worth a warning whatever the stats say. */
     public boolean isFlagged() {
-        return this.state == State.NICKED || this.tagged;
+        return this.state == State.NICKED || hasTag(this.tag);
+    }
+
+    /** What the blacklists have on the player; empty for nothing. */
+    public Set<TagKind> getTagKinds() {
+        return this.tagKinds;
+    }
+
+    /** Whether the blacklists were asked about the player and none has answered yet. */
+    public boolean isTagPending() {
+        return this.tag != null && this.tag.isEmpty();
     }
 
     public Map<String, Double> getNumbers() {
         return this.numbers;
     }
 
-    /** The player as one entry of a chat message. */
-    public String describe() {
+    /**
+     * The player as one entry of a chat message.
+     *
+     * @param withTag names the blacklist tag even when the TAG column is hidden
+     */
+    public String describe(boolean withTag) {
         switch (this.state) {
             case LOADING:
                 return this.name + " (loading)";
@@ -127,6 +152,9 @@ public final class ShoutPlayer {
                 return this.name + " (no stats)";
             default:
                 StringBuilder out = new StringBuilder(this.name);
+                if (withTag && hasTag(this.tag) && !this.shown.contains("TAG:" + this.tag)) {
+                    out.append(" TAG:").append(this.tag);
+                }
                 for (String stat : this.shown) {
                     out.append(' ').append(stat);
                 }

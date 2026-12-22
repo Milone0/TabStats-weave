@@ -1,6 +1,7 @@
 package tabstats.playerapi.api;
 
 import org.junit.jupiter.api.Test;
+import tabstats.config.TagKind;
 import tabstats.config.TagSource;
 import tabstats.playerapi.api.UrchinAPI.UrchinReport;
 import tabstats.playerapi.api.UrchinAPI.UrchinReportType;
@@ -8,6 +9,7 @@ import tabstats.playerapi.api.UrchinAPI.UrchinReportType;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 
@@ -60,6 +62,19 @@ class BlacklistTagsTest {
         assertTrue(tag.isComplete());
         assertTrue(tag.getDisplayValue().endsWith("S"), tag.getDisplayValue());
         assertFalse(tag.getDisplayValue().endsWith("C"));
+    }
+
+    @Test
+    void theKindsOfEverySourceAreCollected() {
+        Map<TagSource, BlacklistTags.Answer> answers = new EnumMap<>(TagSource.class);
+        assertTrue(BlacklistTags.kinds(answers).isEmpty());
+
+        answers.put(TagSource.URCHIN, new BlacklistTags.Answer(
+                BlacklistTags.urchinHit(Collections.singletonList(urchin(UrchinReportType.CAUTION)))));
+        answers.put(TagSource.XADIA, new BlacklistTags.Answer(
+                BlacklistTags.xadiaHit(Collections.singletonList(xadia("hacker", true)))));
+
+        assertEquals(EnumSet.of(TagKind.BLATANT_CHEATER, TagKind.CAUTION), BlacklistTags.kinds(answers));
     }
 
     @Test

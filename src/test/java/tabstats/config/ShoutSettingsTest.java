@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -94,6 +95,32 @@ class ShoutSettingsTest {
 
         assertTrue(settings.isAutoShout());
         assertFalse(settings.isAutoShoutInSolo());
+    }
+
+    @Test
+    void onlyCheaterAndSniperTagsCountByDefault() {
+        ShoutSettings settings = new ShoutSettings();
+        assertFalse(settings.isAutoTaggedOnly());
+        assertTrue(settings.hasAutoTag(EnumSet.of(TagKind.CAUTION, TagKind.SNIPER)));
+        assertFalse(settings.hasAutoTag(EnumSet.of(TagKind.CAUTION, TagKind.ACCOUNT, TagKind.OTHER)));
+        assertFalse(settings.hasAutoTag(EnumSet.noneOf(TagKind.class)));
+    }
+
+    @Test
+    void theChosenTagsAreStored() {
+        ShoutSettings original = new ShoutSettings();
+        original.setAutoTaggedOnly(true);
+        for (TagKind kind : TagKind.values()) {
+            original.setAutoTag(kind, kind == TagKind.CAUTION);
+        }
+
+        ShoutSettings loaded = new ShoutSettings();
+        loaded.loadFrom(new Gson().toJsonTree(original.toSerializable()).getAsJsonObject());
+
+        assertTrue(loaded.isAutoTaggedOnly());
+        for (TagKind kind : TagKind.values()) {
+            assertEquals(kind == TagKind.CAUTION, loaded.isAutoTag(kind), kind.name());
+        }
     }
 
     @Test

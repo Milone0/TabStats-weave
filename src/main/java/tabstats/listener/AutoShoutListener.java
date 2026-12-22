@@ -71,7 +71,8 @@ public class AutoShoutListener {
         }
 
         long waited = now - this.teamsSeenAt;
-        if (waited < MIN_WAIT_MS || (waited < MAX_WAIT_MS && !snapshot.allLoaded())) {
+        boolean ready = snapshot.allLoaded() && (!settings.isAutoTaggedOnly() || snapshot.allTagsKnown());
+        if (waited < MIN_WAIT_MS || (waited < MAX_WAIT_MS && !ready)) {
             return;
         }
 

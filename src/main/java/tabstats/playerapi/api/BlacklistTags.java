@@ -3,6 +3,7 @@ package tabstats.playerapi.api;
 import net.minecraft.client.Minecraft;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
+import tabstats.config.TagKind;
 import tabstats.config.TagSource;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
@@ -19,6 +20,7 @@ import tabstats.util.OwnChat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,15 +51,15 @@ public final class BlacklistTags {
      * One scale for every source, most serious first, so tags of different sources can be compared.
      * Urchin's report types and Xadia's tag types are placed on it side by side.
      */
-    private static final int RANK_CONFIRMED_CHEATER = 0;
-    private static final int RANK_BLATANT_CHEATER = 1;
-    private static final int RANK_CLOSET_CHEATER = 2;
-    private static final int RANK_SNIPER = 3;
-    private static final int RANK_POSSIBLE_SNIPER = 4;
-    private static final int RANK_LEGIT_SNIPER = 5;
-    private static final int RANK_CAUTION = 6;
-    private static final int RANK_ACCOUNT = 7;
-    private static final int RANK_OTHER = 8;
+    private static final int RANK_CONFIRMED_CHEATER = TagKind.CONFIRMED_CHEATER.ordinal();
+    private static final int RANK_BLATANT_CHEATER = TagKind.BLATANT_CHEATER.ordinal();
+    private static final int RANK_CLOSET_CHEATER = TagKind.CLOSET_CHEATER.ordinal();
+    private static final int RANK_SNIPER = TagKind.SNIPER.ordinal();
+    private static final int RANK_POSSIBLE_SNIPER = TagKind.POSSIBLE_SNIPER.ordinal();
+    private static final int RANK_LEGIT_SNIPER = TagKind.LEGIT_SNIPER.ordinal();
+    private static final int RANK_CAUTION = TagKind.CAUTION.ordinal();
+    private static final int RANK_ACCOUNT = TagKind.ACCOUNT.ordinal();
+    private static final int RANK_OTHER = TagKind.OTHER.ordinal();
 
     private static final Map<UrchinReportType, Hit> URCHIN_LABELS = new EnumMap<>(UrchinReportType.class);
     private static final Map<String, Hit> XADIA_LABELS = new LinkedHashMap<>();
@@ -129,6 +131,25 @@ public final class BlacklistTags {
 
         Tag tag = combine(normalized, active, answersFor(normalized, active));
         return tag.isComplete() ? tag : null;
+    }
+
+    /** What the active sources have on a player so far: the most serious tag of each. */
+    public static Set<TagKind> kindsOf(String identity) {
+        String normalized = normalize(identity);
+        if (normalized == null) {
+            return EnumSet.noneOf(TagKind.class);
+        }
+        return kinds(answersFor(normalized, ModConfig.getInstance().getActiveTagSources()));
+    }
+
+    static Set<TagKind> kinds(Map<TagSource, Answer> answers) {
+        Set<TagKind> kinds = EnumSet.noneOf(TagKind.class);
+        for (Answer answer : answers.values()) {
+            if (answer.hit != null) {
+                kinds.add(TagKind.values()[answer.hit.rank]);
+            }
+        }
+        return kinds;
     }
 
     /**

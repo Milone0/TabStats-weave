@@ -164,6 +164,8 @@ wheel while Tab is held.
 - **Shout Settings...**: what counts as a good player for `/bw shout`. It can also shout at
   the start of every game by itself, 4 players at most. In Solo it only does so with
   **In Solo** switched on (off by default), since everyone in the game would read it.
+  **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones;
+  *Which tags...* picks the tags that count.
 - **Bed Alert** (off by default): in Bed Wars, a sound and a chat line only you see when a
   player of another team comes within 30 blocks of your bed.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
