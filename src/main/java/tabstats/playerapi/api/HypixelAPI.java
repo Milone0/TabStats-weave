@@ -19,7 +19,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class HypixelAPI {
     private static final String PLAYER_ENDPOINT = "https://api.hypixel.net/v2/player?uuid=%s";
@@ -35,6 +37,8 @@ public class HypixelAPI {
      */
     private static volatile long notBefore;
     private static volatile String lastRejectedKey;
+    /** Until when Hypixel refuses a player it just handed out, or just refused. */
+    private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
 
     /** Asked for when a key is checked. Any player does; this one has been around forever. */
     private static final String PROBE_UUID = "069a79f444e94726a5befca90e38aaf5";
@@ -77,6 +81,25 @@ public class HypixelAPI {
     }
 
     /**
+     * How long Hypixel would still refuse a player because they were asked for a moment ago; 0 when
+     * they can be asked for, which with Bordic as the source is always.
+     */
+    public static long playerCooldownLeft(UUID uuid) {
+        return ModConfig.getInstance().getStatsSource() == StatsSource.HYPIXEL
+                ? cooldownLeft(uuid, System.currentTimeMillis()) : 0L;
+    }
+
+    static long cooldownLeft(UUID uuid, long now) {
+        Long until = COOLDOWNS.get(uuid);
+        return until == null ? 0L : Math.max(0L, until - now);
+    }
+
+    static void startCooldown(UUID uuid, long now) {
+        COOLDOWNS.values().removeIf(until -> until <= now);
+        COOLDOWNS.put(uuid, now + PLAYER_COOLDOWN_MS);
+    }
+
+    /**
      * Unless Hypixel is the chosen stats source, the answer comes from the bordic.xyz cache instead
      * ({@link BordicStatsAPI}): older, and without winstreaks, but stats all the same. Such an
      * answer carries {@link BordicStatsAPI#AS_OF}. A key Hypixel rejects switches the source back
@@ -86,7 +109,7 @@ public class HypixelAPI {
      * @return JsonObject of the player's whole api result, with a non-null "player" object
      * @throws PlayerNullException If Target Player UUID is returned Null from the Hypixel API
      * @throws ApiThrottleException If requests are paused, or Hypixel throttled this one
-     * @throws PlayerCooldownException If Hypixel refused this player because they were asked for a moment ago
+     * @throws PlayerCooldownException If this player was asked for a moment ago, so Hypixel refused them or would
      * @throws ApiRequestException If the request failed in any other way, network errors included
      * @throws BadJsonException If the answer was not a JSON object
      */
@@ -95,6 +118,12 @@ public class HypixelAPI {
         String apiKey = config.getApiKey().trim();
         if (config.getStatsSource() != StatsSource.HYPIXEL || apiKey.isEmpty()) {
             return new BordicStatsAPI().getWholeObject(uuid);
+        }
+
+        // Asking anyway would only use up a request
+        long cooldown = cooldownLeft(uuid, System.currentTimeMillis());
+        if (cooldown > 0L) {
+            throw new PlayerCooldownException(cooldown);
         }
 
         long wait = millisUntilAllowed();
@@ -135,8 +164,15 @@ public class HypixelAPI {
             throw new ApiRequestException("Could not reach the Hypixel API: " + ex);
         }
 
-        JsonObject whole = interpret(status, remaining, resetMs, retryAfterMs, obj);
+        JsonObject whole;
+        try {
+            whole = interpret(status, remaining, resetMs, retryAfterMs, obj);
+        } catch (PlayerCooldownException ex) {
+            startCooldown(uuid, System.currentTimeMillis());
+            throw ex;
+        }
         if (whole != null) {
+            startCooldown(uuid, System.currentTimeMillis());
             return whole;
         }
 

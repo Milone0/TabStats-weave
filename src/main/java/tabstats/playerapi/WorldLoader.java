@@ -58,7 +58,7 @@ public class WorldLoader extends StatWorld {
         HPlayer hPlayer = new HPlayer(uuid, entityPlayer.getName());
         hPlayer.setNicked(true);
         this.addPlayer(uuid, hPlayer);
-        this.removeFromStatAssembly(uuid);
+        this.loads.release(uuid);
     }
 
     /* populates and checks the stat world player cache every client tick */
@@ -127,11 +127,11 @@ public class WorldLoader extends StatWorld {
                 continue;
             }
 
-            if (this.statAssembly.contains(uuid)) {
+            if (this.loads.isClaimed(uuid)) {
                 continue;
             }
 
-            if (!loadOrRender(entityPlayer) || !this.statAssembly.add(uuid)) {
+            if (!loadOrRender(entityPlayer) || !this.loads.claim(uuid)) {
                 continue;
             }
 

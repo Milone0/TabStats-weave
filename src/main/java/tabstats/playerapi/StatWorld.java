@@ -1,6 +1,9 @@
 package tabstats.playerapi;
 
 import tabstats.TabStats;
+import tabstats.config.ModConfig;
+import tabstats.config.StatsSource;
+import tabstats.playerapi.PlayerLoads.Load;
 import tabstats.playerapi.api.HypixelAPI;
 import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
@@ -34,7 +37,7 @@ public class StatWorld {
 
     private final ConcurrentHashMap<UUID, HPlayer> worldPlayers = new ConcurrentHashMap<>();
     private final Map<String, HPlayer> nameAliases = new ConcurrentHashMap<>();
-    protected final Set<UUID> statAssembly = ConcurrentHashMap.newKeySet();
+    final PlayerLoads loads = new PlayerLoads();
     /** Players known only from chat, keyed by lower-case name, in the order they were revealed. */
     private final Map<String, ChatRevealedPlayer> chatRevealed =
             Collections.synchronizedMap(new LinkedHashMap<String, ChatRevealedPlayer>());
@@ -44,6 +47,8 @@ public class StatWorld {
      * miss whatever has been played since - the winstreak above all.
      */
     private volatile long worldJoinedAt = System.currentTimeMillis();
+    /** When everyone was last rechecked; stats loaded before that are outdated as well. */
+    private volatile long recheckedAt;
     /** Players already loaded again in this world, so a reload that fails is not retried every tick. */
     private final Set<UUID> refreshed = ConcurrentHashMap.newKeySet();
     /**
@@ -56,22 +61,13 @@ public class StatWorld {
     private final AtomicInteger v2Hits = new AtomicInteger();
 
     public void removePlayer(UUID playerUUID) {
-        HPlayer removed = worldPlayers.remove(playerUUID);
-        statAssembly.remove(playerUUID);
-        removeAliases(removed);
+        removeAliases(worldPlayers.remove(playerUUID));
+        loads.release(playerUUID);
     }
 
     public void addPlayer(UUID playerUUID, HPlayer player) {
         worldPlayers.put(playerUUID, player);
         registerAlias(player, player.getPlayerName());
-    }
-
-    public void clearPlayers() {
-        worldPlayers.clear();
-        clearChatRevealed();
-        statAssembly.clear();
-        nameAliases.clear();
-        refreshed.clear();
     }
 
     /**
@@ -85,9 +81,9 @@ public class StatWorld {
         clearChatRevealed();
     }
 
-    /** Whether a player's stats were loaded before the current world, so before the game being played. */
+    /** Whether a player's stats were loaded before the current world or the last recheck. */
     public boolean isOutdated(HPlayer player) {
-        return !player.isNicked() && player.getLoadedAt() < this.worldJoinedAt;
+        return !player.isNicked() && player.getLoadedAt() < Math.max(this.worldJoinedAt, this.recheckedAt);
     }
 
     /**
@@ -95,8 +91,8 @@ public class StatWorld {
      * until the new ones are in. False when there is nothing to reload or a load is under way.
      */
     protected boolean claimRefresh(UUID uuid, HPlayer player) {
-        return isOutdated(player) && !this.statAssembly.contains(uuid)
-                && this.refreshed.add(uuid) && this.statAssembly.add(uuid);
+        return isOutdated(player) && !this.loads.isClaimed(uuid)
+                && this.refreshed.add(uuid) && this.loads.claim(uuid);
     }
 
     /**
@@ -106,27 +102,38 @@ public class StatWorld {
     public void rerenderTabList() {
         // Clear tracking to allow fresh processing but preserve cached players. The actual
         // re-rendering happens in WorldLoader.onClientTick: cached players display immediately,
-        // everyone else is fetched.
-        statAssembly.clear();
+        // everyone else is fetched. Requests that are out already are left to finish;
+        // a reload still waiting for its turn is dropped, so its player has to be allowed another.
+        refreshed.clear();
+        loads.releaseIdle();
     }
 
     /**
-     * Recheck all players: Force all players through fetchStatsWithRetry regardless of cache status
+     * Recheck all players: loads everyone again regardless of cache status, e.g. because a key or
+     * a source changed. A request that is out already is not sent a second time, and a player
+     * Hypixel would refuse right now keeps the old stats on screen until it hands them out again.
      */
     public void recheckAllPlayers() {
-        // Clear all cached data to force re-fetching for everyone
-        clearPlayers();
+        this.recheckedAt = System.currentTimeMillis();
+        clearChatRevealed();
+        for (Map.Entry<UUID, HPlayer> entry : this.worldPlayers.entrySet()) {
+            if (!entry.getValue().hasGameData() || HypixelAPI.playerCooldownLeft(entry.getKey()) == 0L) {
+                this.worldPlayers.remove(entry.getKey(), entry.getValue());
+            }
+        }
+        this.nameAliases.values().retainAll(new HashSet<>(this.worldPlayers.values()));
+        this.refreshed.clear();
         PlayerLookup.clearCache();
+        // Last, so nobody released here is still taken for up to date
+        this.loads.releaseIdle();
     }
 
     public ConcurrentHashMap<UUID, HPlayer> getWorldPlayers() {
         return this.worldPlayers;
     }
 
-    public void removeFromStatAssembly(UUID uuid) { this.statAssembly.remove(uuid); }
-
     /** Whether a load for this player has been started and not finished, for {@code /tabstats where}. */
-    public boolean isLoading(UUID uuid) { return this.statAssembly.contains(uuid); }
+    public boolean isLoading(UUID uuid) { return this.loads.isClaimed(uuid); }
 
     public HPlayer getPlayerByUUID(UUID uuid) {
         return this.worldPlayers.get(uuid);
@@ -175,36 +182,49 @@ public class StatWorld {
      */
     public void fetchStats(EntityPlayer entityPlayer) {
         if (!TabStats.isActive()) {
-            this.statAssembly.remove(entityPlayer.getUniqueID());
+            this.loads.release(entityPlayer.getUniqueID());
             return;
         }
 
         IChatComponent displayName = entityPlayer.getDisplayName();
-        fetchStatsWithRetry(
+        startLoad(
                 entityPlayer.getUniqueID(),
                 entityPlayer.getName(),
-                displayName != null ? displayName.getFormattedText() : null,
-                0,
-                0L);
+                displayName != null ? displayName.getFormattedText() : null);
+    }
+
+    /** Starts loading a player on the pool, unless that is under way already. */
+    private void startLoad(UUID uuid, String playerName, String displayComponent) {
+        Load load = this.loads.open(uuid, playerName, displayComponent);
+        if (load != null) {
+            schedule(load, 0L);
+        }
     }
 
     /**
-     * Loads one player on the pool after {@code delayMs}. The wait happens on the scheduler, so a
+     * Runs a load on the pool after {@code delayMs}. The wait happens on the scheduler, so a
      * retry that is waiting out a throttle never ties up a pool thread.
      */
-    private void fetchStatsWithRetry(UUID uuid, String playerName, String displayComponent, int attempt, long delayMs) {
-        Handler.schedule(() -> loadStats(uuid, playerName, displayComponent, attempt), delayMs);
+    private void schedule(Load load, long delayMs) {
+        Handler.schedule(() -> {
+            if (this.loads.begin(load)) {
+                loadStats(load);
+            }
+        }, delayMs);
     }
 
-    private void loadStats(UUID uuid, String playerName, String displayComponent, int attempt) {
+    private void loadStats(Load load) {
+        UUID uuid = load.uuid;
+        String playerName = load.playerName;
+        String displayComponent = load.displayComponent;
         if (!TabStats.isActive()) {
-            this.statAssembly.remove(uuid);
+            this.loads.finish(load);
             return;
         }
 
         HPlayer existing = getPlayerByIdentity(uuid, displayComponent, playerName);
         if (existing != null && !isOutdated(existing)) {
-            cachePlayer(uuid, existing, displayComponent);
+            cachePlayer(load, existing, displayComponent);
             return;
         }
 
@@ -212,7 +232,7 @@ public class StatWorld {
         HPlayer lookedUp = PlayerLookup.getRecentByUuid(uuid);
         if (lookedUp != null) {
             if (!isOutdated(lookedUp)) {
-                cachePlayer(uuid, lookedUp, playerName, displayComponent);
+                cachePlayer(load, lookedUp, playerName, displayComponent);
                 return;
             }
 
@@ -223,7 +243,7 @@ public class StatWorld {
         }
 
         boolean versionTwo = uuid.version() == 2;
-        if (versionTwo && attempt == 0) {
+        if (versionTwo && load.attempt == 0) {
             this.v2Lookups.incrementAndGet();
         }
 
@@ -231,61 +251,80 @@ public class StatWorld {
             JsonObject wholeObject = new HypixelAPI().getWholeObject(uuid);
             // Only real players have API data, so whoever comes back here is not nicked
             HPlayer hPlayer = HPlayer.fromApi(uuid, playerName, wholeObject);
+            if (load.isInterrupted() && hPlayer.isFromCache()
+                    && ModConfig.getInstance().getStatsSource() == StatsSource.HYPIXEL) {
+                // Hypixel was chosen while Bordic was still answering
+                retryLater(load, 0L);
+                return;
+            }
             if (versionTwo) {
                 this.v2Hits.incrementAndGet();
             }
-            cachePlayer(uuid, hPlayer, playerName, displayComponent);
+            cachePlayer(load, hPlayer, playerName, displayComponent);
         } catch (ApiThrottleException ex) {
             // Requests are paused for everyone; come back once the pause is over
             long jitter = ThreadLocalRandom.current().nextLong(THROTTLE_JITTER_MS);
-            retryLater(uuid, playerName, displayComponent, attempt, ex.getRetryAfterMs() + jitter);
+            retryLater(load, ex.getRetryAfterMs() + jitter);
         } catch (PlayerCooldownException ex) {
             // Only this player has to wait; everyone else is still asked for right away
-            Log.info("Hypixel refused " + playerName + " as asked for too recently - retrying in "
+            Log.info(playerName + " was asked for too recently for Hypixel - retrying in "
                     + (ex.getRetryAfterMs() / 1000L) + "s");
-            retryLater(uuid, playerName, displayComponent, attempt, ex.getRetryAfterMs());
+            retryLater(load, ex.getRetryAfterMs());
         } catch (NotCachedException ex) {
-            if (versionTwo) {
-                return;
+            if (load.isInterrupted()) {
+                // Perhaps no longer the source that is asked
+                retryLater(load, 0L);
+            } else if (versionTwo) {
+                this.loads.settle(load);
+            } else {
+                // The cache's answer would not change a moment later; retrying only adds load
+                giveUp(load);
             }
-            // The cache's answer would not change a moment later; retrying only adds load
-            giveUp(uuid, playerName, displayComponent);
         } catch (PlayerNullException ex) {
-            if (versionTwo) {
-                // Version 2 UUIDs with no API data are NPCs and lobby bots - leave in statAssembly so we don't re-fetch
+            if (versionTwo && !load.isInterrupted()) {
+                // Version 2 UUIDs with no API data are NPCs and lobby bots - the claim stays so we don't re-fetch
+                this.loads.settle(load);
                 return;
             }
-            retryLater(uuid, playerName, displayComponent, attempt, backoff(attempt));
+            retryLater(load, backoff(load.attempt));
         } catch (ApiRequestException | BadJsonException ex) {
-            retryLater(uuid, playerName, displayComponent, attempt, backoff(attempt));
+            retryLater(load, backoff(load.attempt));
         } catch (RuntimeException ex) {
             // A player object shaped differently than expected - treat it like a failed call
             Log.warn("Unexpected API answer for " + playerName, ex);
-            retryLater(uuid, playerName, displayComponent, attempt, backoff(attempt));
+            retryLater(load, backoff(load.attempt));
         }
     }
 
-    private void retryLater(UUID uuid, String playerName, String displayComponent, int attempt, long delayMs) {
-        if (attempt >= MAX_API_RETRIES) {
-            Log.warn("Giving up on the stats of " + playerName + " after " + (attempt + 1) + " attempts");
-            giveUp(uuid, playerName, displayComponent);
+    private void retryLater(Load load, long delayMs) {
+        if (load.attempt >= MAX_API_RETRIES && !load.isInterrupted()) {
+            Log.warn("Giving up on the stats of " + load.playerName + " after " + (load.attempt + 1) + " attempts");
+            giveUp(load);
             return;
         }
 
-        fetchStatsWithRetry(uuid, playerName, displayComponent, attempt + 1, delayMs);
+        if (this.loads.pause(load)) {
+            // The source or a key changed meanwhile, so whatever there was to wait for may be gone
+            load.attempt = 0;
+            schedule(load, 0L);
+            return;
+        }
+
+        load.attempt++;
+        schedule(load, delayMs);
     }
 
     /** Shows the player without stats rather than not at all, and stops asking for them in this world. */
-    private void giveUp(UUID uuid, String playerName, String displayComponent) {
-        if (getPlayerByUUID(uuid) != null) {
+    private void giveUp(Load load) {
+        if (getPlayerByUUID(load.uuid) != null) {
             // A failed reload: the stats from an earlier game stay, and are not asked for again in this world
-            this.refreshed.add(uuid);
-            this.removeFromStatAssembly(uuid);
+            this.refreshed.add(load.uuid);
+            this.loads.finish(load);
             return;
         }
 
-        HPlayer bare = new HPlayer(uuid, playerName);
-        cachePlayer(uuid, bare, playerName, displayComponent);
+        HPlayer bare = new HPlayer(load.uuid, load.playerName);
+        cachePlayer(load, bare, load.playerName, load.displayComponent);
     }
 
     /** Exponential backoff for failed calls: 0, 250, 500, 1000 ... 16000 ms. */
@@ -323,7 +362,7 @@ public class StatWorld {
             this.chatRevealed.put(key, new ChatRevealedPlayer(knownUuid, known.getPlayerName(), !known.isNicked()));
             // Without an entity the tick never sees them, so stats from an earlier game are reloaded here
             if (claimRefresh(knownUuid, known)) {
-                fetchStatsWithRetry(knownUuid, known.getPlayerName(), null, 0, 0L);
+                startLoad(knownUuid, known.getPlayerName(), null);
             }
             return;
         }
@@ -356,8 +395,8 @@ public class StatWorld {
                     return;
                 }
 
-                if (getPlayerByUUID(uuid) == null && this.statAssembly.add(uuid)) {
-                    fetchStatsWithRetry(uuid, profile.getName(), null, 0, 0L);
+                if (getPlayerByUUID(uuid) == null && this.loads.claim(uuid)) {
+                    startLoad(uuid, profile.getName(), null);
                 }
             } finally {
                 this.chatLookupsInFlight.remove(key);
@@ -454,11 +493,11 @@ public class StatWorld {
      * Caches a finished player and lets the tick pick up the next one. The aliases are only
      * registered here, so a name never points at a player that is still being fetched.
      */
-    private void cachePlayer(UUID uuid, HPlayer player, String... aliases) {
-        this.addPlayer(uuid, player);
+    private void cachePlayer(Load load, HPlayer player, String... aliases) {
+        this.addPlayer(load.uuid, player);
         for (String alias : aliases) {
             registerAlias(player, alias);
         }
-        this.removeFromStatAssembly(uuid);
+        this.loads.finish(load);
     }
 }

@@ -105,4 +105,18 @@ class HypixelAPITest {
         assertEquals("Malformed UUID", ex.getMessage());
         assertEquals(0L, HypixelAPI.millisUntilAllowed());
     }
+
+    @Test
+    void aPlayerJustHandedOutIsNotAskedForAgainForAMinute() {
+        java.util.UUID player = java.util.UUID.randomUUID();
+        long then = 1_000_000L;
+        assertEquals(0L, HypixelAPI.cooldownLeft(player, then));
+
+        HypixelAPI.startCooldown(player, then);
+
+        assertEquals(HypixelAPI.PLAYER_COOLDOWN_MS, HypixelAPI.cooldownLeft(player, then));
+        assertEquals(1L, HypixelAPI.cooldownLeft(player, then + HypixelAPI.PLAYER_COOLDOWN_MS - 1L));
+        assertEquals(0L, HypixelAPI.cooldownLeft(player, then + HypixelAPI.PLAYER_COOLDOWN_MS));
+        assertEquals(0L, HypixelAPI.cooldownLeft(java.util.UUID.randomUUID(), then), "nobody else has to wait");
+    }
 }
