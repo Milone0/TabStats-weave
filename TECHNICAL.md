@@ -287,7 +287,10 @@ checks the stored key first, or by `HypixelApiKeyGui` when the list sent the pla
 lack of a key. Both list screens share `SourceListGui` (name button opens the settings, a
 narrow button switches the source); keyed settings screens share `CheckedKeyGui`, and keys a
 source accepted this session are remembered in `VerifiedKeys`, so turning it on right after
-saving does not ask again. `getStatsSource()` reports Bordic whenever no key is
+saving does not ask again. On a key screen only *Save* changes anything: *Clear* just empties the
+field, and saving it empty removes the key and turns the source off. A source waiting for its key
+to be checked is held in `PendingSwitches`, so whatever the player decides in the meantime wins
+over an answer that comes late. `getStatsSource()` reports Bordic whenever no key is
 stored, and a 403 during play switches the stored source back to Bordic - developer keys expire
 after a few days. A config from before the choice existed has no `StatsSource`; if it holds a
 key, it is read as `HYPIXEL`, so an update does not quietly swap live stats for cached ones.
@@ -311,15 +314,18 @@ sixteen players at once, each failure retried eight times. So:
   answered as an object keyed by UUID with each value shaped like a single answer. A full lobby
   is one request instead of sixteen. Batches are sent one after another on their own thread
   (`TabStats-Bordic`); the lookup threads wait for their player's part. Should bordic.xyz turn
-  the batch down (400/404/405), the batches go out one player at a time from then on.
+  the batch down (400/404/405), the batches go out one player at a time for the next ten minutes.
 - A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
   through the `ApiThrottleException` the tab already waits on. The ping lookup (`PingAPI`)
   keeps to the same pause and closes it on a 403 of its own, so neither keeps a block alive.
 - A player the cache does not have (404, or missing from a batch answer: `NotCachedException`)
   is shown without stats right away instead of being retried - asking again would get the same
-  answer. Changing the key of a source in use, or switching sources, rechecks every player, so
-cached stats are replaced as soon as a key works. Abyss, the other keyless source Mellow
-uses, refuses clients that do not pose as its own overlay, so it is not used.
+  answer.
+
+Changing the key of a source in use, or switching sources, rechecks every player, so cached stats
+are replaced as soon as a key works; the key of a source that is off reloads nobody. Abyss, the
+other keyless source Mellow uses, refuses clients that do not pose as its own overlay, so it is
+not used.
 
 ### Blacklist tags
 
@@ -342,13 +348,31 @@ is in the config's `TagSources` list **and** has a key; it gets onto the list on
 Lookups made within 125 ms share one request per source. Each source's answers are cached apart
 for the session, by compact UUID, as its most serious tag or none. A tag is *pending* while no
 active source answered and *complete* once all did; Bedwars shows what is there and asks again
-(three times, 15 s apart and growing) for the sources still missing. All tags sit on one scale
-(confirmed > blatant/hacker > closet/risky > sniper > possible > legit sniper > caution >
-replays needed > account/alt > anything else; Urchin's short forms as on urchin.gg: S, BC,
+(three times, 15 s apart and growing) for the sources still missing. All tags sit on one scale,
+the order of `TagKind`
+(confirmed > blatant/hacker > closet/risky > sniper > possible > legit sniper > caution/replays
+needed > account/alt > anything else; Urchin's short forms as on urchin.gg: S, BC,
 CC closet, CCC confirmed, RN); the column shows the top one, the chat announces each source's
-tag once per session. Changing a key or Xadia's verified-only setting drops that source's
-answers; turning a source on or off reloads the players, since whether a player has a TAG cell
+tag once per session. Changing a key (in the menu or in `config.json`) or Xadia's verified-only
+setting drops that source's answers. `forget` swaps in a new map instead of emptying the old one,
+so a lookup still out with the old key writes its answer where nobody reads it. Turning a source on or off reloads the players, since whether a player has a TAG cell
 is settled when they are loaded.
+
+### Loading a player
+
+`PlayerLoads` makes sure no player is loaded twice at the same time, which Hypixel would answer
+with a refusal. A player is *claimed* before anything starts, and each has at most one `Load`,
+which carries its attempt count through all retries (up to eight, after a growing pause). NPCs
+and lobby bots, version 2 UUIDs without any data, stay claimed so they are not asked for again.
+
+When a key or source changes, `StatWorld.recheckAllPlayers` releases everyone. Loads still waiting
+are dropped; one whose request is out at that moment is only marked as interrupted, and starts
+over if what it brings back is of no use any more. A player Hypixel would refuse right now
+keeps the old stats on screen until the new ones can be had.
+
+That refusal is known in advance: `HypixelAPI` remembers every player it asked for, or was
+refused, for 60 s (`COOLDOWNS`), and in that time throws `PlayerCooldownException` without
+sending anything. See also *Two kinds of HTTP 429* in §10.
 
 ### When stats are loaded again
 
@@ -458,6 +482,60 @@ so they cannot be counted. Counts are dropped on the game's start summary, and w
 changes - noticed by the counter itself, since the player's own join line arrives in the same
 breath as the new world, before the tick that would otherwise notice it.
 
+### Shouting stats
+
+`/bw shout` writes what the tab shows into the chat the player is in, one message per player and
+one a second (`ChatQueue`); a world change drops whatever has not been sent. `ShoutRequest` reads
+the words behind it: teams, names, `all`, or nothing for the players the rules in `ShoutSettings`
+call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
+puts it together.
+
+`AutoShoutListener` runs the same thing once per Bed Wars game. The game has started when the tab
+shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
+everyone's stats. What it adds to a shout by hand:
+
+- At most four lines go out (`MAX_AUTO_LINES`); the rest is shown to the player only.
+- In Solo it stays quiet unless *In Solo* is on, since there is no team chat there. The team size
+  comes from `/locraw`; without one, a game in which nobody shares a team counts as Solo.
+- With *tagged players only* the rules do not matter, just the blacklist tags picked in
+  `ShoutTagsGui` - by default every cheater and sniper tag. It then waits for the tags as well
+  as the stats, and each line names the tag even if the `TAG` column is off.
+
+All of it is stored under `Shout` in `config.json`: `AutoShout`, `AutoShoutInSolo`,
+`AutoShoutTaggedOnly`, `AutoShoutTags`, `IncludeOwnTeam`, `MatchAll`, `AlwaysShowFlagged`,
+`Minimums`.
+
+### Game Info: bed and obsidian alerts
+
+Both are switched in `GameInfoGui` (`/tabstats` -> *Game Info...*, `BedAlert` and `ObsidianAlert`
+in `config.json`), work in Bed Wars only, and print a line only the player sees. They send
+nothing. Teams come from `GameTeams`, which reads them off the tab list's prefixes.
+
+**Bed Alert** (`BedAlertListener`) warns, with a sound, when an enemy comes within 30 blocks of
+the player's bed, and again only after they were 36 blocks away (`ApproachTracker`). The bed is
+the one nearest to the spawn, looked for during the first 10 s of the game. Once it is broken
+the alert is done for that game.
+
+**Obsidian Alert** (`ObsidianAlertListener`, no sound) says `Red placed obbi`. The client is not
+told what other teams buy, so the alert is about placing, and only within the part of the map the
+server has sent. It reads block changes (`S22`, `S23`) on the network thread; everything that
+needs the game is handed to the client thread. `ObsidianWatch` decides what is news:
+
+- The server also re-sends a block that did not change, when somebody clicks it. So a block counts
+  only if it was not known as obsidian yet, neither from an earlier packet nor in the client's
+  world, which still has the old block at that point. Broken and placed again counts as new.
+- The packet does not say who placed it. The guess is whoever is within 7 blocks, players with
+  obsidian in hand first, then the nearest. With nobody near it says `Someone`.
+- The player's own team is never reported. Any other is reported once, then not again until it has
+  placed none for 30 s, as covering a bed takes several blocks.
+
+### Chat lines of the mod
+
+The chat listener sees the mod's own lines like any other, and one shaped like
+`[TabStats] scoreboard: BEDWARS` was once looked up as a player. So every line goes through
+`OwnChat`, which the listener checks: `tell` puts `[TabStats]` in front, `show` does not. Lines are
+recognised by identity; hashing a chat component of 1.8.9 can throw.
+
 ## 6. Lifecycle: the one real trap
 
 Weave calls `ModInitializer.init()` from the **head of `Minecraft.main`**. At that moment
@@ -487,10 +565,11 @@ public void onStartGame(StartGameEvent.Post event) {
     ModConfig.getInstance().init();
     this.statWorld = new WorldLoader();
     this.gameOverlayListener = new GameOverlayListener();
-    this.registerListeners(statWorld, gameOverlayListener,
-                           new GuiOpenListener(), new InputListener());
+    this.registerListeners(statWorld, gameOverlayListener, new GuiOpenListener(), new InputListener(),
+            new ChatListener(), new AutoShoutListener(), new BedAlertListener(),
+            new ObsidianAlertListener());
     this.applyModEnabled(ModConfig.getInstance().isModEnabled());
-    CommandBus.register(new TabStatsCommand());
+    CommandBus.register(new TabStatsCommand(), new GameStatsCommand("bw", Gamemodes.BEDWARS, "BW"));
 }
 ```
 
@@ -644,7 +723,7 @@ before decompiling anything.
   (`You have already looked up this player too recently`). Only the first may close the gate
   for every request; `HypixelAPI` recognises the second by its cause, or by
   `RateLimit-Remaining` still being above 0, and throws `PlayerCooldownException`, which
-  retries just that player after 60 s. Treating both alike paused everything for the rest of
+  retries just that player once its 60 s are over. Treating both alike paused everything for the rest of
   the window whenever `/bw` had just fetched the party, so the pre-game lobby went by without
   stats. The stat world also takes over a fresh `/bw` result by UUID
   (`PlayerLookup.getRecentByUuid`), so that path no longer asks twice at all.
