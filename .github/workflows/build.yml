@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  # Adds a "Run workflow" button on the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Before the build, so a wrong tag fails within seconds
+      - name: Check that the tag matches projectVersion
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^projectVersion=//p' gradle.properties | tr -d '\r')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match projectVersion $version in gradle.properties"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # Compiles, runs the unit tests and builds the jar
+      - run: ./gradlew build --console=plain
+
+      # Without the sources jar: Weave would load it as a mod without classes
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TabStats
+          path: |
+            build/libs/TabStats-*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+
+      - name: Keep the test report when something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-report
+          path: build/reports/tests/
+          if-no-files-found: ignore
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: TabStats
+          path: dist
+
+      # A draft, so the release notes can be written before /ts update and the installers see it
+      - name: Attach the jar to the release
+        run: |
+          jar="dist/TabStats-${GITHUB_REF_NAME#v}.jar"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$jar"
+          else
+            gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --draft --title "$GITHUB_REF_NAME"
+          fi
