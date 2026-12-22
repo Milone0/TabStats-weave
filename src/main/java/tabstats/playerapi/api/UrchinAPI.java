@@ -3,21 +3,15 @@ package tabstats.playerapi.api;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
-import org.apache.http.util.EntityUtils;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.util.BuildInfo;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -98,13 +92,12 @@ public class UrchinAPI {
         uuids.add(new JsonPrimitive(KeyCheck.PROBE_UUID));
         payload.add("uuids", uuids);
 
-        try (CloseableHttpResponse response = Http.CLIENT.execute(playersRequest(key, payload.toString()))) {
-            EntityUtils.consumeQuietly(response.getEntity());
-            int status = response.getStatusLine().getStatusCode();
-            if ((status >= 200 && status < 300) || status == 429) {
+        try {
+            Http.Response response = Http.execute(playersRequest(key, payload.toString()));
+            if (response.isSuccess() || response.status == 429) {
                 return KeyCheck.VALID;
             }
-            return status == 401 || status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
+            return response.status == 401 || response.status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
         } catch (IOException ex) {
             return KeyCheck.UNREACHABLE;
         }
@@ -122,15 +115,12 @@ public class UrchinAPI {
     }
 
     private JsonObject execute(String apiKey, String body) throws ApiRequestException, BadJsonException {
-        HttpPost request = playersRequest(apiKey, body);
+        try {
+            Http.Response response = Http.execute(playersRequest(apiKey, body));
+            int statusCode = response.status;
+            JsonObject payload = response.json();
 
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            int statusCode = response.getStatusLine().getStatusCode();
-            HttpEntity entity = response.getEntity();
-            String responseBody = entity == null ? "" : EntityUtils.toString(entity, StandardCharsets.UTF_8);
-            JsonObject payload = parseObject(responseBody);
-
-            if (statusCode >= 200 && statusCode < 300) {
+            if (response.isSuccess()) {
                 if (payload == null) {
                     throw new BadJsonException("Urchin answered with no JSON object (HTTP " + statusCode + ")");
                 }
@@ -160,20 +150,6 @@ public class UrchinAPI {
             throw new ApiRequestException(errorMessage);
         } catch (IOException ex) {
             throw new ApiRequestException("Unable to reach the Urchin API (" + ex + ")");
-        }
-    }
-
-    /** A body as a JSON object, or null when it is empty or anything else - an HTML error page, say. */
-    static JsonObject parseObject(String body) {
-        if (body == null || body.trim().isEmpty()) {
-            return null;
-        }
-
-        try {
-            JsonElement parsed = new JsonParser().parse(body);
-            return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-        } catch (JsonParseException ex) {
-            return null;
         }
     }
 

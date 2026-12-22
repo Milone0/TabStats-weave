@@ -3,16 +3,11 @@ package tabstats.playerapi.api;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import org.apache.http.Header;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
-import org.apache.http.util.EntityUtils;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.playerapi.exception.BadJsonException;
@@ -24,7 +19,6 @@ import tabstats.util.Log;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -151,9 +145,9 @@ public class BordicStatsAPI {
         request.setHeader("User-Agent", USER_AGENT);
         request.setEntity(new StringEntity(payload.toString(), ContentType.APPLICATION_JSON));
 
-        Response response;
+        Http.Response response;
         try {
-            response = execute(request);
+            response = Http.execute(request);
         } catch (IOException ex) {
             return allFailed(ids, new ApiRequestException("Could not reach bordic.xyz: " + ex));
         }
@@ -170,7 +164,7 @@ public class BordicStatsAPI {
             return sendOneByOne(ids);
         }
 
-        if (response.status < 200 || response.status >= 300) {
+        if (!response.isSuccess()) {
             return allFailed(ids, new ApiRequestException("bordic.xyz returned HTTP " + response.status));
         }
 
@@ -225,9 +219,9 @@ public class BordicStatsAPI {
         request.setHeader("Accept", "application/json");
         request.setHeader("User-Agent", USER_AGENT);
 
-        Response response;
+        Http.Response response;
         try {
-            response = execute(request);
+            response = Http.execute(request);
         } catch (IOException ex) {
             return BordicBatcher.Outcome.failed(new ApiRequestException("Could not reach bordic.xyz: " + ex));
         }
@@ -239,7 +233,7 @@ public class BordicStatsAPI {
         if (response.status == 404) {
             return BordicBatcher.Outcome.failed(new NotCachedException());
         }
-        if (response.status < 200 || response.status >= 300) {
+        if (!response.isSuccess()) {
             return BordicBatcher.Outcome.failed(new ApiRequestException("bordic.xyz returned HTTP " + response.status));
         }
 
@@ -250,30 +244,11 @@ public class BordicStatsAPI {
         }
     }
 
-    private static final class Response {
-        private final int status;
-        private final long retryAfterMs;
-        private final String body;
-
-        private Response(int status, long retryAfterMs, String body) {
-            this.status = status;
-            this.retryAfterMs = retryAfterMs;
-            this.body = body;
-        }
-    }
-
-    private static Response execute(org.apache.http.client.methods.HttpUriRequest request) throws IOException {
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            HttpEntity entity = response.getEntity();
-            String body = entity == null ? "" : EntityUtils.toString(entity, StandardCharsets.UTF_8);
-            return new Response(response.getStatusLine().getStatusCode(), retryAfterMs(response), body);
-        }
-    }
-
     /** The pause a 429 or 403 calls for, with the gate closed for everyone; null for any other answer. */
-    private static ApiThrottleException pauseFor(Response response) {
+    private static ApiThrottleException pauseFor(Http.Response response) {
         if (response.status == 429) {
-            return pause(response.retryAfterMs > 0L ? response.retryAfterMs : DEFAULT_THROTTLE_MS, "throttled");
+            long retryAfterMs = response.headerSecondsAsMs("Retry-After");
+            return pause(retryAfterMs > 0L ? retryAfterMs : DEFAULT_THROTTLE_MS, "throttled");
         }
         if (response.status == 403) {
             return refused();
@@ -317,14 +292,8 @@ public class BordicStatsAPI {
      * the answer leaves out is not cached.
      */
     static Map<String, BordicBatcher.Outcome> parseBatch(String body, List<String> ids) {
-        JsonObject root;
-        try {
-            JsonElement parsed = new JsonParser().parse(body);
-            if (parsed == null || !parsed.isJsonObject()) {
-                return allFailed(ids, new BadJsonException());
-            }
-            root = parsed.getAsJsonObject();
-        } catch (RuntimeException ex) {
+        JsonObject root = Json.parseObject(body);
+        if (root == null) {
             return allFailed(ids, new BadJsonException());
         }
 
@@ -361,14 +330,8 @@ public class BordicStatsAPI {
      * about the game at hand.
      */
     static JsonObject toWholeObject(String body) throws PlayerNullException, BadJsonException {
-        JsonObject json;
-        try {
-            JsonElement parsed = new JsonParser().parse(body);
-            if (parsed == null || !parsed.isJsonObject()) {
-                throw new BadJsonException();
-            }
-            json = parsed.getAsJsonObject();
-        } catch (RuntimeException ex) {
+        JsonObject json = Json.parseObject(body);
+        if (json == null) {
             throw new BadJsonException();
         }
 
@@ -459,19 +422,6 @@ public class BordicStatsAPI {
             for (JsonElement value : array) {
                 dropNulls(value);
             }
-        }
-    }
-
-    private static long retryAfterMs(CloseableHttpResponse response) {
-        Header header = response.getFirstHeader("Retry-After");
-        if (header == null) {
-            return -1L;
-        }
-
-        try {
-            return Long.parseLong(header.getValue().trim()) * 1000L;
-        } catch (NumberFormatException ex) {
-            return -1L;
         }
     }
 }

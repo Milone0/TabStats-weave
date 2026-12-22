@@ -1,20 +1,12 @@
 package tabstats.playerapi.api;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
-import org.apache.http.util.EntityUtils;
 import tabstats.util.BuildInfo;
 import tabstats.util.Log;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -121,21 +113,17 @@ public class MojangAPI {
             request.addHeader("Accept", "application/json");
             request.addHeader("User-Agent", USER_AGENT);
 
-            try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-                int status = response.getStatusLine().getStatusCode();
-                HttpEntity entity = response.getEntity();
-                try {
-                    return this.playerDb ? readPlayerDb(status, entity, name) : readMojang(status, entity, name);
-                } finally {
-                    EntityUtils.consumeQuietly(entity);
-                }
+            try {
+                Http.Response response = Http.execute(request);
+                return this.playerDb ? readPlayerDb(response, name) : readMojang(response, name);
             } catch (IOException | RuntimeException ex) {
                 Log.info("Name lookup via " + this.label + " failed: " + ex);
                 return Answer.FAILED;
             }
         }
 
-        private Answer readMojang(int status, HttpEntity entity, String name) throws IOException {
+        private Answer readMojang(Http.Response response, String name) {
+            int status = response.status;
             /* 204 (old behaviour) and 404 both mean "no such account". */
             if (status == 204 || status == 404) {
                 return Answer.of(Profile.NOT_FOUND);
@@ -145,7 +133,7 @@ public class MojangAPI {
                 return refused(status);
             }
 
-            JsonObject object = parse(entity);
+            JsonObject object = response.json();
             if (object == null) {
                 return Answer.FAILED;
             }
@@ -161,12 +149,13 @@ public class MojangAPI {
          * {@code {"code":"player.found","data":{"player":{"username":..,"raw_id":..}}}} when found,
          * HTTP 400 with {@code "code":"minecraft.invalid_username"} when there is no such account.
          */
-        private Answer readPlayerDb(int status, HttpEntity entity, String name) throws IOException {
+        private Answer readPlayerDb(Http.Response response, String name) {
+            int status = response.status;
             if (status == 429 || status >= 500) {
                 return refused(status);
             }
 
-            JsonObject object = parse(entity);
+            JsonObject object = response.json();
             if (object == null) {
                 return Answer.FAILED;
             }
@@ -193,20 +182,6 @@ public class MojangAPI {
         private Answer refused(int status) {
             Log.info("Name lookup via " + this.label + " refused (HTTP " + status + ")");
             return status == 429 ? Answer.RATE_LIMITED : Answer.FAILED;
-        }
-    }
-
-    private static JsonObject parse(HttpEntity entity) throws IOException {
-        if (entity == null) {
-            return null;
-        }
-
-        try (InputStreamReader reader = new InputStreamReader(entity.getContent(), StandardCharsets.UTF_8)) {
-            JsonElement parsed = new JsonParser().parse(reader);
-            return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-        } catch (JsonParseException | IllegalStateException ex) {
-            /* An HTML error page, which is what Mojang sends along with most of its 429s. */
-            return null;
         }
     }
 

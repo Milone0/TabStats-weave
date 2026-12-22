@@ -2,17 +2,12 @@ package tabstats.playerapi.api;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
-import org.apache.http.util.EntityUtils;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.util.BuildInfo;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 
 /**
  * A player's usual ping, from bordic.xyz. Hypixel tells every client in a game that everyone has a
@@ -40,25 +35,23 @@ public class PingAPI {
         request.setHeader("Accept", "application/json");
         request.setHeader("User-Agent", USER_AGENT);
 
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            int status = response.getStatusLine().getStatusCode();
-            HttpEntity entity = response.getEntity();
-            String body = entity == null ? "" : EntityUtils.toString(entity, StandardCharsets.UTF_8);
+        try {
+            Http.Response response = Http.execute(request);
 
             // A player bordic.xyz has never seen is a 404, not an error
-            if (status == 404) {
+            if (response.status == 404) {
                 return NO_DATA;
             }
 
-            if (status == 403) {
+            if (response.status == 403) {
                 throw BordicStatsAPI.refused();
             }
 
-            if (status < 200 || status >= 300) {
-                throw new ApiRequestException("bordic.xyz ping API returned status code " + status);
+            if (!response.isSuccess()) {
+                throw new ApiRequestException("bordic.xyz ping API returned status code " + response.status);
             }
 
-            return parseAveragePing(body);
+            return parseAveragePing(response.body);
         } catch (IOException ex) {
             throw new ApiRequestException("Unable to reach the bordic.xyz ping API (" + ex + ")");
         }
@@ -69,10 +62,8 @@ public class PingAPI {
      * of the entry with the latest timestamp, whatever order the days come in.
      */
     static int parseAveragePing(String body) {
-        JsonObject json;
-        try {
-            json = new JsonParser().parse(body).getAsJsonObject();
-        } catch (RuntimeException ex) {
+        JsonObject json = Json.parseObject(body);
+        if (json == null) {
             return NO_DATA;
         }
 

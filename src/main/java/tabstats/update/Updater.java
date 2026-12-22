@@ -1,8 +1,6 @@
 package tabstats.update;
 
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
+import com.google.gson.JsonObject;
 import org.apache.http.HttpEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
@@ -18,9 +16,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
@@ -142,35 +138,29 @@ public final class Updater {
         request.addHeader("Accept", "application/vnd.github+json");
         request.addHeader("User-Agent", USER_AGENT);
 
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            int status = response.getStatusLine().getStatusCode();
-            HttpEntity entity = response.getEntity();
-            try {
-                if (status == 403 || status == 429) {
-                    throw new UpdateFailed("GitHub is limiting requests right now. Try again in a while.");
-                }
-
-                if (status != 200 || entity == null) {
-                    throw new UpdateFailed("GitHub answered " + status + ". Try again later.");
-                }
-
-                JsonElement json;
-                try (InputStreamReader reader = new InputStreamReader(entity.getContent(), StandardCharsets.UTF_8)) {
-                    json = new JsonParser().parse(reader);
-                }
-
-                Release release = json != null && json.isJsonObject() ? Release.parse(json.getAsJsonObject()) : null;
-                if (release == null) {
-                    throw new UpdateFailed("The latest release on GitHub has no TabStats jar.");
-                }
-                return release;
-            } finally {
-                EntityUtils.consumeQuietly(entity);
-            }
-        } catch (IOException | JsonParseException ex) {
+        Http.Response response;
+        try {
+            response = Http.execute(request);
+        } catch (IOException ex) {
             Log.info("Update check failed: " + ex);
             throw new UpdateFailed("Could not reach GitHub. Try again later.");
         }
+
+        if (response.status == 403 || response.status == 429) {
+            throw new UpdateFailed("GitHub is limiting requests right now. Try again in a while.");
+        }
+
+        JsonObject json = response.json();
+        if (response.status != 200 || json == null) {
+            throw new UpdateFailed("GitHub answered " + response.status + (json == null ? " without a release" : "")
+                    + ". Try again later.");
+        }
+
+        Release release = Release.parse(json);
+        if (release == null) {
+            throw new UpdateFailed("The latest release on GitHub has no TabStats jar.");
+        }
+        return release;
     }
 
     /**

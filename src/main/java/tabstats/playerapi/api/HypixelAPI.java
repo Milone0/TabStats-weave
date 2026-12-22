@@ -7,17 +7,9 @@ import tabstats.playerapi.exception.*;
 import tabstats.util.Log;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
-import org.apache.http.Header;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
-import org.apache.http.util.EntityUtils;
 
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -53,9 +45,8 @@ public class HypixelAPI {
         HttpGet request = new HttpGet(String.format(PLAYER_ENDPOINT, KeyCheck.PROBE_UUID));
         request.addHeader("Accept", "application/json");
         request.addHeader("API-Key", key);
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            EntityUtils.consumeQuietly(response.getEntity());
-            int status = response.getStatusLine().getStatusCode();
+        try {
+            int status = Http.execute(request).status;
             if (status == 200 || status == 429) {
                 // A throttled key is a key Hypixel knows
                 lastRejectedKey = null;
@@ -133,37 +124,17 @@ public class HypixelAPI {
         // A header rather than a query parameter, so the key never ends up in a logged URL
         request.addHeader("API-Key", apiKey);
 
-        int status;
-        long remaining;
-        long resetMs;
-        long retryAfterMs;
-        JsonObject obj = null;
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            status = response.getStatusLine().getStatusCode();
-            remaining = headerSeconds(response, "RateLimit-Remaining");
-            resetMs = Math.max(-1L, headerSeconds(response, "RateLimit-Reset") * 1000L);
-            retryAfterMs = Math.max(-1L, headerSeconds(response, "Retry-After") * 1000L);
-
-            HttpEntity entity = response.getEntity();
-            if (entity != null) {
-                try (InputStreamReader reader = new InputStreamReader(entity.getContent(), StandardCharsets.UTF_8)) {
-                    JsonElement parsed = new JsonParser().parse(reader);
-                    if (parsed != null && parsed.isJsonObject()) {
-                        obj = parsed.getAsJsonObject();
-                    }
-                } catch (JsonParseException ex) {
-                    // Not JSON - what that means depends on the status, see interpret
-                } finally {
-                    EntityUtils.consumeQuietly(entity);
-                }
-            }
+        Http.Response response;
+        try {
+            response = Http.execute(request);
         } catch (IOException ex) {
             throw new ApiRequestException("Could not reach the Hypixel API: " + ex);
         }
 
         JsonObject whole;
         try {
-            whole = interpret(status, remaining, resetMs, retryAfterMs, obj);
+            whole = interpret(response.status, response.headerNumber("RateLimit-Remaining"),
+                    response.headerSecondsAsMs("RateLimit-Reset"), response.headerSecondsAsMs("Retry-After"), response.json());
         } catch (PlayerCooldownException ex) {
             startCooldown(uuid, System.currentTimeMillis());
             throw ex;
@@ -276,20 +247,6 @@ public class HypixelAPI {
      */
     private static boolean isPlayerCooldown(String cause, long remaining) {
         return cause.toLowerCase(Locale.ROOT).contains("too recently") || remaining > 0L;
-    }
-
-    /** A numeric response header, or -1 when it is missing or not a number. */
-    private static long headerSeconds(CloseableHttpResponse response, String name) {
-        Header header = response.getFirstHeader(name);
-        if (header == null) {
-            return -1L;
-        }
-
-        try {
-            return Long.parseLong(header.getValue().trim());
-        } catch (NumberFormatException ex) {
-            return -1L;
-        }
     }
 
     private static boolean isTrue(JsonObject obj, String key) {

@@ -3,20 +3,15 @@ package tabstats.playerapi.api;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
-import org.apache.http.util.EntityUtils;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.util.BuildInfo;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -90,8 +85,8 @@ public class XadiaAPI {
         Map<String, List<XadiaTag>> results = new LinkedHashMap<>();
         for (int start = 0; start < all.size(); start += MAX_BATCH_SIZE) {
             List<String> chunk = all.subList(start, Math.min(start + MAX_BATCH_SIZE, all.size()));
-            Answer answer = post(key, chunk, verifiedOnly);
-            if (answer.status < 200 || answer.status >= 300) {
+            Http.Response answer = post(key, chunk, verifiedOnly);
+            if (!answer.isSuccess()) {
                 throw new ApiRequestException(describe(answer.status));
             }
             results.putAll(parse(answer.body));
@@ -107,28 +102,18 @@ public class XadiaAPI {
         }
 
         try {
-            int status = post(key, Collections.singletonList(KeyCheck.PROBE_UUID), true).status;
-            if ((status >= 200 && status < 300) || status == 429) {
+            Http.Response answer = post(key, Collections.singletonList(KeyCheck.PROBE_UUID), true);
+            if (answer.isSuccess() || answer.status == 429) {
                 // A throttled key is a key Xadia knows
                 return KeyCheck.VALID;
             }
-            return status == 401 || status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
+            return answer.status == 401 || answer.status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
         } catch (ApiRequestException ex) {
             return KeyCheck.UNREACHABLE;
         }
     }
 
-    private static final class Answer {
-        private final int status;
-        private final String body;
-
-        private Answer(int status, String body) {
-            this.status = status;
-            this.body = body;
-        }
-    }
-
-    private static Answer post(String key, List<String> ids, boolean verifiedOnly) throws ApiRequestException {
+    private static Http.Response post(String key, List<String> ids, boolean verifiedOnly) throws ApiRequestException {
         JsonArray players = new JsonArray();
         for (String id : ids) {
             players.add(new JsonPrimitive(id));
@@ -144,10 +129,8 @@ public class XadiaAPI {
         request.setHeader("X-API-Key", key);
         request.setEntity(new StringEntity(payload.toString(), ContentType.APPLICATION_JSON));
 
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            HttpEntity entity = response.getEntity();
-            String body = entity == null ? "" : EntityUtils.toString(entity, StandardCharsets.UTF_8);
-            return new Answer(response.getStatusLine().getStatusCode(), body);
+        try {
+            return Http.execute(request);
         } catch (IOException ex) {
             throw new ApiRequestException("Unable to reach the Xadia API (" + ex + ")");
         }
@@ -168,20 +151,14 @@ public class XadiaAPI {
 
     /** The answer for every player in it, keyed by compact UUID. */
     static Map<String, List<XadiaTag>> parse(String body) throws BadJsonException {
-        JsonArray results;
-        try {
-            JsonElement root = new JsonParser().parse(body);
-            JsonElement array = root != null && root.isJsonObject() ? root.getAsJsonObject().get("results") : null;
-            if (array == null || !array.isJsonArray()) {
-                throw new BadJsonException();
-            }
-            results = array.getAsJsonArray();
-        } catch (RuntimeException ex) {
+        JsonObject root = Json.parseObject(body);
+        JsonElement results = root == null ? null : root.get("results");
+        if (results == null || !results.isJsonArray()) {
             throw new BadJsonException();
         }
 
         Map<String, List<XadiaTag>> parsed = new LinkedHashMap<>();
-        for (JsonElement element : results) {
+        for (JsonElement element : results.getAsJsonArray()) {
             if (!element.isJsonObject()) {
                 continue;
             }
