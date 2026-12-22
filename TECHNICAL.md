@@ -578,6 +578,24 @@ This is the most likely source of future NPEs in this codebase.
 
 ## 7. Build environment
 
+### Build from source
+
+Building needs **JDK 17** or newer:
+
+```bash
+git clone https://github.com/Milone0/TabStats-weave.git
+cd TabStats-weave
+./gradlew build          # Windows: gradlew.bat build
+```
+
+The first run downloads Gradle, the Weave artifacts and the Minecraft libraries, and remaps
+the vanilla jar, which takes a few minutes. The result is
+`build/libs/TabStats-<version>.jar`. `build` also runs the unit tests; `./gradlew test`
+runs only the tests. If `java` is not on your `PATH`, run
+`JAVA_HOME=/path/to/jdk-17 ./gradlew build`.
+
+### Notes on the setup
+
 - **Gradle 9.4.0**, run on **JDK 17**
 - No Java 8 toolchain is provisioned. `options.release = 8` emits Java 8 bytecode against
   the Java 8 API using the JDK 17 compiler. The reason is a hard incompatibility: the
