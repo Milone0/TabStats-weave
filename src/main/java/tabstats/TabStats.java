@@ -69,10 +69,6 @@ public class TabStats implements ModInitializer {
         return gameOverlayListener;
     }
 
-    public boolean isModEnabled() {
-        return ModConfig.getInstance().isModEnabled();
-    }
-
     /**
      * Whether the mod does anything right now: switched on in the menu, and connected to Hypixel.
      * Off Hypixel it disables itself without touching the setting, so it is back on the next join.

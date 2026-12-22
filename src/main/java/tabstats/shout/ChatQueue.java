@@ -43,7 +43,7 @@ final class ChatQueue {
 
         int next = index + 1;
         if (next < messages.size()) {
-            Handler.schedule(() -> Handler.onClientThread(() -> sendFrom(messages, next, batch, world)), DELAY_MS);
+            Handler.scheduleOnClientThread(() -> sendFrom(messages, next, batch, world), DELAY_MS);
         }
     }
 }

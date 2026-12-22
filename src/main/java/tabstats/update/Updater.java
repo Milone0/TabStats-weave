@@ -220,7 +220,9 @@ public final class Updater {
             throw new IOException("download is incomplete (" + written + " of " + release.jarSize + " bytes)");
         }
 
-        if (release.jarSha256 != null && !release.jarSha256.equals(hex(sha256.digest()))) {
+        if (release.jarSha256 == null) {
+            Log.warn("GitHub gave no SHA-256 for " + release.jarName + " - installing it without that check");
+        } else if (!release.jarSha256.equals(hex(sha256.digest()))) {
             throw new IOException("download does not match the checksum on GitHub");
         }
 

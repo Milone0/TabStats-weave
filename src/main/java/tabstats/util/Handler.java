@@ -57,6 +57,14 @@ public class Handler {
         }
     }
 
+    /**
+     * Runs the task on the client thread after {@code delayMs}. It skips the pool, whose threads
+     * may all be waiting for an answer from an API, so the task is not held up by them.
+     */
+    public static void scheduleOnClientThread(Runnable task, long delayMs) {
+        scheduler.schedule(() -> onClientThread(task), delayMs, TimeUnit.MILLISECONDS);
+    }
+
     public static Gson getGson() {
         return GSON;
     }

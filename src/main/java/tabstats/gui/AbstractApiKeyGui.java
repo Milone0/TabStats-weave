@@ -166,7 +166,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
     /** Loads every player's stats again, e.g. because they now come from somewhere else. */
     protected static void triggerPlayerRefresh() {
         TabStats instance = TabStats.getTabStats();
-        if (instance == null || !instance.isModEnabled() || instance.getStatWorld() == null) {
+        if (instance == null || !ModConfig.getInstance().isModEnabled() || instance.getStatWorld() == null) {
             return;
         }
 

@@ -52,7 +52,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public class StatsTab extends GuiPlayerTabOverlay {
-    private static final Ordering<NetworkPlayerInfo> field_175252_a = Ordering.from(new StatsTab.PlayerComparator());
+    private static final Ordering<NetworkPlayerInfo> PLAYER_ORDERING = Ordering.from(new StatsTab.PlayerComparator());
     private static final int MAX_TAB_PLAYERS = 80;
     /** The widest the name column gets: the longest rank in front of the longest name. */
     private static final String MAX_RANK_SAMPLE = ChatColor.BOLD + "[YOUTUBE] WWWWWWWWWWWWWWWW";
@@ -934,7 +934,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     private List<NetworkPlayerInfo> collectEligiblePlayers(NetHandlerPlayClient netHandler, StatWorld statWorld) {
-        List<NetworkPlayerInfo> sortedPlayers = field_175252_a.sortedCopy(netHandler.getPlayerInfoMap());
+        List<NetworkPlayerInfo> sortedPlayers = PLAYER_ORDERING.sortedCopy(netHandler.getPlayerInfoMap());
         List<NetworkPlayerInfo> filtered = new ArrayList<>(sortedPlayers.size());
         for (NetworkPlayerInfo info : sortedPlayers) {
             if (isEligiblePlayer(info, statWorld)) {
