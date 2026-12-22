@@ -18,6 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Fails when gradle-wrapper.jar is not one Gradle released; must run before ./gradlew
+      - uses: gradle/actions/wrapper-validation@v6
+
       # Before the build, so a wrong tag fails within seconds
       - name: Check that the tag matches projectVersion
         if: github.ref_type == 'tag'
