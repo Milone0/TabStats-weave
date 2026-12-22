@@ -41,6 +41,13 @@ public class ShoutSettingsGui extends GuiScreen {
     private GuiButton soloButton;
     private GuiButton whoButton;
     private GuiButton tagsButton;
+    private GuiButton ownTeamButton;
+    private GuiButton matchButton;
+    private GuiButton flaggedButton;
+    private GuiButton doneButton;
+    /** Where Done goes below the rules, and where without them. */
+    private int doneY;
+    private int doneYWithoutRules;
     private int titleY;
     private int hintY;
 
@@ -75,10 +82,12 @@ public class ShoutSettingsGui extends GuiScreen {
         this.buttonList.add(this.whoButton);
         this.tagsButton = new GuiButton(ID_AUTO_TAGS, right, top + ROW_STRIDE, halfWidth, ROW_HEIGHT, "Which tags...");
         this.buttonList.add(this.tagsButton);
-        enableAutoButtons(settings);
-        this.buttonList.add(new GuiButton(ID_OWN_TEAM, left, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, ownTeamLabel(settings)));
-        this.buttonList.add(new GuiButton(ID_MATCH, right, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, matchLabel(settings)));
-        this.buttonList.add(new GuiButton(ID_FLAGGED, left, top + ROW_STRIDE * 3, WIDTH, ROW_HEIGHT, flaggedLabel(settings)));
+        this.ownTeamButton = new GuiButton(ID_OWN_TEAM, left, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, ownTeamLabel(settings));
+        this.buttonList.add(this.ownTeamButton);
+        this.matchButton = new GuiButton(ID_MATCH, right, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, matchLabel(settings));
+        this.buttonList.add(this.matchButton);
+        this.flaggedButton = new GuiButton(ID_FLAGGED, left, top + ROW_STRIDE * 3, WIDTH, ROW_HEIGHT, flaggedLabel(settings));
+        this.buttonList.add(this.flaggedButton);
 
         this.hintY = top + ROW_STRIDE * 4 + 2;
         int rulesTop = this.hintY + 12;
@@ -96,8 +105,11 @@ public class ShoutSettingsGui extends GuiScreen {
             this.labelPositions.add(new int[]{x, y + 5});
         }
 
-        int doneY = rulesTop + ruleRows * RULE_STRIDE + 8;
-        this.buttonList.add(new GuiButton(ID_DONE, left, doneY, WIDTH, ROW_HEIGHT, "Done"));
+        this.doneY = rulesTop + ruleRows * RULE_STRIDE + 8;
+        this.doneYWithoutRules = top + ROW_STRIDE * 3 + 8;
+        this.doneButton = new GuiButton(ID_DONE, left, this.doneY, WIDTH, ROW_HEIGHT, "Done");
+        this.buttonList.add(this.doneButton);
+        showWhatMatters(settings);
     }
 
     @Override
@@ -107,7 +119,7 @@ public class ShoutSettingsGui extends GuiScreen {
             case ID_AUTO:
                 settings.setAutoShout(!settings.isAutoShout());
                 button.displayString = autoLabel(settings);
-                enableAutoButtons(settings);
+                showWhatMatters(settings);
                 break;
             case ID_AUTO_SOLO:
                 settings.setAutoShoutInSolo(!settings.isAutoShoutInSolo());
@@ -116,7 +128,7 @@ public class ShoutSettingsGui extends GuiScreen {
             case ID_AUTO_WHO:
                 settings.setAutoTaggedOnly(!settings.isAutoTaggedOnly());
                 button.displayString = whoLabel(settings);
-                enableAutoButtons(settings);
+                showWhatMatters(settings);
                 break;
             case ID_AUTO_TAGS:
                 // This screen is built anew on the way back, from what is stored
@@ -145,11 +157,32 @@ public class ShoutSettingsGui extends GuiScreen {
         ModConfig.getInstance().save();
     }
 
-    /** What only matters to auto shout can only be changed while that is on. */
-    private void enableAutoButtons(ShoutSettings settings) {
+    /** Whether the settings for good players are hidden: an auto shout about tagged players has no use for them. */
+    private static boolean rulesHidden() {
+        return settings().isAutoShout() && settings().isAutoTaggedOnly();
+    }
+
+    /**
+     * What only matters to auto shout can only be changed while that is on, and what makes a good
+     * player is not shown while only tagged ones are reported. The top rows stay where they are,
+     * so the button just clicked does not move away from the mouse.
+     */
+    private void showWhatMatters(ShoutSettings settings) {
         this.soloButton.enabled = settings.isAutoShout();
         this.whoButton.enabled = settings.isAutoShout();
         this.tagsButton.enabled = settings.isAutoShout() && settings.isAutoTaggedOnly();
+
+        boolean hidden = rulesHidden();
+        this.matchButton.visible = !hidden;
+        this.flaggedButton.visible = !hidden;
+        this.ownTeamButton.setWidth(hidden ? WIDTH : (WIDTH - ROW_GAP) / 2);
+        this.doneButton.yPosition = hidden ? this.doneYWithoutRules : this.doneY;
+        if (hidden) {
+            // Keeps what was typed, but takes no more keys
+            for (GuiTextField field : this.fields) {
+                field.setFocused(false);
+            }
+        }
     }
 
     @Override
@@ -173,6 +206,10 @@ public class ShoutSettingsGui extends GuiScreen {
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) {
         super.mouseClicked(mouseX, mouseY, mouseButton);
+        if (rulesHidden()) {
+            return;
+        }
+
         for (GuiTextField field : this.fields) {
             field.mouseClicked(mouseX, mouseY, mouseButton);
         }
@@ -189,6 +226,14 @@ public class ShoutSettingsGui extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
         drawCenteredString(this.fontRendererObj, "Shout Settings", this.width / 2, this.titleY, 0xFFFFFF);
+        if (!rulesHidden()) {
+            drawRules();
+        }
+
+        super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    private void drawRules() {
         drawCenteredString(this.fontRendererObj, ChatColor.GRAY + "A good player reaches at least (empty = no rule):",
                 this.width / 2, this.hintY, 0xFFFFFF);
 
@@ -197,8 +242,6 @@ public class ShoutSettingsGui extends GuiScreen {
             drawString(this.fontRendererObj, ShoutSettings.RULE_STATS[i], position[0], position[1], 0xAAAAAA);
             this.fields.get(i).drawTextBox();
         }
-
-        super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
     /** Takes over the minimums typed in; a field that does not read as a number keeps the old rule. */
