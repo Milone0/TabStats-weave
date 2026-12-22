@@ -11,7 +11,7 @@ public abstract class BedwarsUtil extends HGameBase {
         super(playerName, playerUUID);
     }
 
-    public ChatColor getFkdrColor(double fkdr) {
+    public static ChatColor getFkdrColor(double fkdr) {
         if (fkdr < 1.5) return ChatColor.GRAY;
         if (fkdr < 3.5) return ChatColor.WHITE;
         if (fkdr < 5) return ChatColor.GOLD;
@@ -22,7 +22,7 @@ public abstract class BedwarsUtil extends HGameBase {
         return ChatColor.DARK_PURPLE;
     }
 
-    public ChatColor getWlrColor(double wlr) {
+    public static ChatColor getWlrColor(double wlr) {
         if (wlr < 1) return ChatColor.GRAY;
         if (wlr < 2) return ChatColor.WHITE;
         if (wlr < 3) return ChatColor.GOLD;
@@ -33,7 +33,7 @@ public abstract class BedwarsUtil extends HGameBase {
         return ChatColor.DARK_PURPLE;
     }
 
-    public ChatColor getBblrColor(double bblr) {
+    public static ChatColor getBblrColor(double bblr) {
         if (bblr < 1.5) return ChatColor.GRAY;
         if (bblr < 2.5) return ChatColor.WHITE;
         if (bblr < 3.5) return ChatColor.GOLD;

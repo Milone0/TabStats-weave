@@ -126,6 +126,8 @@ wheel while Tab is held.
 | `/bw <player> [player ...]` | Bedwars stats of those players in your chat |
 | `/bw <player> ... <stat> ...` | only those stats, in the order you typed them, e.g. `/bw Hans Klaus fkdr wlr` |
 | `/bw p [stat ...]` | everyone in your party |
+| `/bw session` | your own wins, kills, finals and beds since you started Minecraft |
+| `/bw session reset` | starts that count from zero again |
 | `/bw shout` | *sends* the good players of the other teams into the chat you are in (team chat in a game, party chat after `/chat p`). What counts as good is set under *Shout Settings...* |
 | `/bw shout all` (or `.`) | the same, for everyone in the game |
 | `/bw shout red blue` | the same, for those teams |
@@ -169,6 +171,9 @@ button beside it turns it on or off, and whatever is on is written green.
   and the mod does not ask again until the next game.
 - In a pre-game lobby, players who write in chat are added to the tab with their stats. In
   Bed Wars, a line above the tab counts the full parties that joined after you.
+- `/bw session` counts what the game writes in chat, so it is live and needs no key. It starts at
+  zero with every start of Minecraft. If you were already nicked before that, nick yourself again,
+  or your kills, finals and wins are missed.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
 - Bordic and the PING column send the UUIDs of the players in your games to
   [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.

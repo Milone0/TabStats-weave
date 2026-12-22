@@ -17,6 +17,7 @@ import tabstats.util.Log;
 import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.PartyTracker;
+import tabstats.util.SessionStats;
 import tabstats.util.SummaryBanner;
 import tabstats.util.TabList;
 
@@ -27,6 +28,8 @@ import tabstats.util.TabList;
 public class ChatListener {
     /** Spots the game summary that ends the waiting phase, telling it apart from other banners. */
     private final SummaryBanner banner = new SummaryBanner();
+    /** Held from the start, so that the session begins with the game and not with the first chat line. */
+    private final SessionStats session = SessionStats.get();
 
     /**
      * An exception thrown from here makes the client drop the chat line, so a bug in TabStats
@@ -67,6 +70,8 @@ public class ChatListener {
         if (OwnChat.isOwn(message)) {
             return;
         }
+
+        countForSession(message.getFormattedText());
 
         TabStats tabStats = TabStats.getTabStats();
         WorldLoader statWorld = tabStats == null ? null : tabStats.getStatWorld();
@@ -113,6 +118,21 @@ public class ChatListener {
         }
 
         statWorld.revealFromChat(name);
+    }
+
+    private void countForSession(String line) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.thePlayer == null) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        this.session.enterWorld(mc.theWorld, now);
+        this.session.offerNick(line);
+        /* Mega Walls has final kills too. */
+        if (Gamemodes.BEDWARS.equals(Gamemodes.resolveCurrent())) {
+            this.session.offer(line, mc.thePlayer.getName(), now);
+        }
     }
 
     /** A /locraw the player typed in gets its answer shown, unlike the ones the mod sends. */

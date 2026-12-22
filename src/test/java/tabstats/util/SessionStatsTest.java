@@ -1,0 +1,180 @@
+package tabstats.util;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class SessionStatsTest {
+    private static final String BAR = "§a§l▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
+    private static final long LATER = 600_000L;
+
+    private final SessionStats stats = new SessionStats(0L);
+
+    private void feed(String... lines) {
+        for (String line : lines) {
+            this.stats.offer(line, "Me", 0L);
+        }
+    }
+
+    private void start() {
+        feed(BAR, "§f§l              Bed Wars", "", "  §e§lProtect your bed and destroy the enemy beds.", "", BAR);
+    }
+
+    private void end(String winners) {
+        feed(BAR, "§f§l              Bed Wars", "", winners, "",
+                "     §e§l1st Killer §7- §b[MVP§c+§b] Me§7 - 7", "     §6§l2nd Killer §7- §7Hans§7 - 3", "", BAR);
+    }
+
+    private void assertGames(int wins, int losses) {
+        assertEquals(wins, this.stats.getWins(), "wins");
+        assertEquals(losses, this.stats.getLosses(), "losses");
+    }
+
+    @Test
+    void countsOwnFinalsOnly() {
+        feed("§cHans §7was killed by §aMe§7. §b§lFINAL KILL!",
+                "Hans was Me's final #1,234. FINAL KILL!",
+                "Hans was killed by Klaus. FINAL KILL!",
+                "Hans was killed by Me2. FINAL KILL!",
+                "§cHans §7was killed by §aMe§7.");
+        assertEquals(2, this.stats.getFinalKills());
+        assertEquals(0, this.stats.getFinalDeaths());
+
+        feed("Me was killed by Hans. FINAL KILL!");
+        assertEquals(2, this.stats.getFinalKills());
+        assertEquals(1, this.stats.getFinalDeaths());
+    }
+
+    @Test
+    void ignoresLinesWrittenByPlayers() {
+        feed("§c[RED] §7Hans§7: Klaus was killed by Me. FINAL KILL!",
+                "Me: BED DESTRUCTION > Your Bed was destroyed by Hans!");
+        assertEquals(0, this.stats.getFinalKills());
+        assertEquals(0, this.stats.getBedsLost());
+    }
+
+    @Test
+    void countsKillsThatAreNotFinalWhateverTheMessageSays() {
+        feed("§r§cHans §r§7was killed by §r§aMe§r§7.§r",
+                "§cHans §7was filled full of lead by §aMe§7.",
+                "§cHans §7was §aMe§7's kill #1,234.",
+                "§cHans§7 lost a drinking contest with §aMe§7.");
+        assertEquals(4, this.stats.getKills());
+
+        feed("§cHans §7was killed by §9Klaus§7.",
+                "§aMe §7was killed by §cHans§7.",
+                "§aMe §7fell into the void.",
+                "§cHans §7was killed by §aMe§7. §b§lFINAL KILL!",
+                "§eThe party was transferred to §b[MVP§c+§b] Me §eby §7Hans",
+                "§c[RED] §7Hans§7: §7killed by §aMe");
+        assertEquals(4, this.stats.getKills());
+        assertEquals(1, this.stats.getFinalKills());
+    }
+
+    @Test
+    void countsEveryRespawnCountdownOnce() {
+        feed("§aMe §7fell into the void.",
+                "§eYou will respawn in §c5 §eseconds!", "§eYou will respawn in §c4 §eseconds!",
+                "§eYou will respawn in §c1 §esecond!", "§eYou have respawned!");
+        assertEquals(1, this.stats.getDeaths());
+
+        feed("You will respawn in 4 seconds!", "You will respawn in 3 seconds!");
+        assertEquals(2, this.stats.getDeaths());
+
+        // The line that ends a countdown went missing
+        feed("You will respawn in 5 seconds!");
+        assertEquals(3, this.stats.getDeaths());
+
+        feed("Me was killed by Hans. FINAL KILL!");
+        assertEquals(3, this.stats.getDeaths());
+        assertEquals(1, this.stats.getFinalDeaths());
+    }
+
+    @Test
+    void resetKeepsTheGameBeingPlayed() {
+        start();
+        feed("§cHans §7was killed by §aMe§7.", "You will respawn in 5 seconds!",
+                "Hans was killed by Me. FINAL KILL!", "BED DESTRUCTION > Your Bed was destroyed by Hans!");
+        this.stats.reset(60_000L);
+        assertEquals(0, this.stats.getKills() + this.stats.getDeaths() + this.stats.getFinalKills() + this.stats.getBedsLost());
+        assertEquals("1m", this.stats.duration(120_000L));
+
+        end("          Red - Klaus");
+        assertGames(0, 1);
+    }
+
+    @Test
+    void countsBeds() {
+        feed("§f§lBED DESTRUCTION > §9Blue Bed §7was destroyed by §cMe§7!",
+                "BED DESTRUCTION > Red Bed was destroyed by Hans!",
+                "BED DESTRUCTION > Your Bed was destroyed by Hans!");
+        assertEquals(1, this.stats.getBedsBroken());
+        assertEquals(1, this.stats.getBedsLost());
+    }
+
+    @Test
+    void readsTheResultFromTheEndSummary() {
+        start();
+        assertGames(0, 0);
+        end("          §dPink §7- §b[MVP§c+§b] Me§7, §7Hans");
+        assertGames(1, 0);
+
+        start();
+        end("          §cRed §7- §7Klaus");
+        assertGames(1, 1);
+    }
+
+    @Test
+    void aTeamCanWinAfterTheOwnFinalDeath() {
+        start();
+        feed("Me was killed by Klaus. FINAL KILL!");
+        end("          Pink - Me, Hans");
+        this.stats.enterWorld(new Object(), LATER);
+        assertGames(1, 0);
+    }
+
+    @Test
+    void leavingAfterTheFinalDeathIsOneLoss() {
+        start();
+        feed("Me was killed by Klaus. FINAL KILL!");
+        Object lobby = new Object();
+        this.stats.enterWorld(lobby, LATER);
+        this.stats.enterWorld(lobby, LATER);
+        assertGames(0, 1);
+    }
+
+    @Test
+    void spectatingIsNoLoss() {
+        end("          Red - Klaus");
+        assertGames(0, 0);
+
+        start();
+        this.stats.enterWorld(new Object(), LATER);
+        end("          Red - Klaus");
+        assertGames(0, 0);
+    }
+
+    @Test
+    void theWorldChangeAtTheStartKeepsTheGame() {
+        start();
+        this.stats.enterWorld(new Object(), 1_000L);
+        end("          Red - Klaus");
+        assertGames(0, 1);
+    }
+
+    @Test
+    void followsTheNick() {
+        this.stats.offerNick("§aYou are now nicked as Sneaky!");
+        feed("Hans was killed by Sneaky. FINAL KILL!");
+        this.stats.offerNick("§aYour nick has been reset!");
+        feed("Hans was killed by Sneaky. FINAL KILL!");
+        assertEquals(1, this.stats.getFinalKills());
+    }
+
+    @Test
+    void writesTheDuration() {
+        assertEquals("0m", this.stats.duration(0L));
+        assertEquals("45m", this.stats.duration(45 * 60_000L));
+        assertEquals("2h 5m", this.stats.duration(125 * 60_000L));
+    }
+}

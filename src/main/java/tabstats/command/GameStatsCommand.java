@@ -7,15 +7,19 @@ import tabstats.config.ModConfig;
 import tabstats.config.StatColumnLayout;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.PlayerLookup;
+import tabstats.playerapi.api.games.HGameBase;
+import tabstats.playerapi.api.games.bedwars.BedwarsUtil;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatString;
 import tabstats.shout.Shouter;
 import tabstats.util.GameTeams;
 import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
+import tabstats.util.Gamemodes;
 import tabstats.util.Handler;
 import tabstats.util.HypixelServer;
 import tabstats.util.PartyTracker;
+import tabstats.util.SessionStats;
 import tabstats.util.StatFormatting;
 
 import java.util.ArrayList;
@@ -41,6 +45,8 @@ import java.util.function.Supplier;
  *   /bw Hans Klaus        the same for two players
  *   /bw Hans Klaus fkdr   only the FKDR of both
  *   /bw p fkdr            only the FKDR, for everyone in the party
+ *   /bw session           what you did yourself since the game was started
+ *   /bw session reset     starts that count from zero again
  *   /bw shout [...]       the tab list into the chat, for the team - see {@link Shouter}
  * </pre>
  */
@@ -78,6 +84,16 @@ public class GameStatsCommand extends Command {
     public void execute(String[] args) {
         if (args.length > 1 && isShoutToken(args[1])) {
             Shouter.run(this.gamemode, Arrays.copyOfRange(args, 2, args.length), false, false);
+            return;
+        }
+
+        if (args.length == 2 && hasSession() && "session".equalsIgnoreCase(args[1])) {
+            printSession();
+            return;
+        }
+        if (args.length == 3 && hasSession() && "session".equalsIgnoreCase(args[1]) && "reset".equalsIgnoreCase(args[2])) {
+            Handler.onClientThread(() -> SessionStats.get().reset(System.currentTimeMillis()));
+            sendLines(singleLine(ChatColor.GREEN + "Your session starts over."));
             return;
         }
 
@@ -163,8 +179,15 @@ public class GameStatsCommand extends Command {
             if ("p".startsWith(current)) {
                 suggestions.add("p");
             }
+            if (hasSession() && "session".startsWith(current)) {
+                suggestions.add("session");
+            }
             if ("shout".startsWith(current)) {
                 suggestions.add("shout");
+            }
+        } else if (args.length == 2 && hasSession() && "session".equalsIgnoreCase(args[0])) {
+            if ("reset".startsWith(current)) {
+                suggestions.add("reset");
             }
         } else if (isShoutToken(args[0])) {
             List<String> words = new ArrayList<>();
@@ -185,6 +208,45 @@ public class GameStatsCommand extends Command {
         }
 
         return suggestions.isEmpty() ? null : suggestions.toArray(new String[0]);
+    }
+
+    /** Only Bed Wars games are counted. */
+    private boolean hasSession() {
+        return Gamemodes.BEDWARS.equals(this.gamemode);
+    }
+
+    private void printSession() {
+        sendOnClientThread(() -> {
+            long now = System.currentTimeMillis();
+            SessionStats session = SessionStats.get();
+            /* The game just left may not have been followed by a chat line yet. */
+            session.enterWorld(Minecraft.getMinecraft().theWorld, now);
+
+            double fkdr = HGameBase.ratio(session.getFinalKills(), session.getFinalDeaths());
+            double wlr = HGameBase.ratio(session.getWins(), session.getLosses());
+            double kdr = HGameBase.ratio(session.getKills(), session.getDeaths());
+            double bblr = HGameBase.ratio(session.getBedsBroken(), session.getBedsLost());
+
+            List<String> lines = singleLine(ChatColor.WHITE + "Your session" + ChatColor.DARK_GRAY
+                    + " (" + session.duration(now) + ")");
+            lines.add(sessionLine("Wins", session.getWins(), "Losses", session.getLosses(),
+                    "WLR", BedwarsUtil.getWlrColor(wlr), wlr));
+            lines.add(sessionLine("Kills", session.getKills(), "Deaths", session.getDeaths(),
+                    "KDR", BedwarsUtil.getWlrColor(kdr), kdr));
+            lines.add(sessionLine("Finals", session.getFinalKills(), "Final deaths", session.getFinalDeaths(),
+                    "FKDR", BedwarsUtil.getFkdrColor(fkdr), fkdr));
+            lines.add(sessionLine("Beds broken", session.getBedsBroken(), "Beds lost", session.getBedsLost(),
+                    "BBLR", BedwarsUtil.getBblrColor(bblr), bblr));
+            return lines;
+        });
+    }
+
+    private static String sessionLine(String good, int goodCount, String bad, int badCount,
+                                      String ratioName, ChatColor ratioColor, double ratio) {
+        String separator = ChatColor.DARK_GRAY + " | ";
+        return "  " + ChatColor.GRAY + good + " " + ChatColor.GREEN + goodCount
+                + separator + ChatColor.GRAY + bad + " " + ChatColor.RED + badCount
+                + separator + ChatColor.GRAY + ratioName + " " + ratioColor + ratio;
     }
 
     /**
@@ -363,6 +425,9 @@ public class GameStatsCommand extends Command {
         lines.add(ChatColor.GOLD + "[" + this.tag + "] " + ChatColor.GRAY + "Usage:");
         lines.add(ChatColor.GRAY + "  " + name + " <player> [player ...] [stat ...]");
         lines.add(ChatColor.GRAY + "  " + name + " p" + ChatColor.DARK_GRAY + " - everyone in your party");
+        if (hasSession()) {
+            lines.add(ChatColor.GRAY + "  " + name + " session [reset]" + ChatColor.DARK_GRAY + " - your own stats since you started Minecraft");
+        }
         lines.add(ChatColor.GRAY + "  " + name + " shout [all | <team> ... | <player> ...]"
                 + ChatColor.DARK_GRAY + " - the tab list into your chat");
         lines.add(ChatColor.GRAY + "  /shout " + name + " shout ..." + ChatColor.DARK_GRAY + " - the same, to everyone");

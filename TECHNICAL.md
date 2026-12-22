@@ -505,6 +505,28 @@ All of it is stored under `Shout` in `config.json`: `AutoShout`, `AutoShoutInSol
 `AutoShoutTaggedOnly`, `AutoShoutTags`, `IncludeOwnTeam`, `MatchAll`, `AlwaysShowFlagged`,
 `Minimums`.
 
+### Session stats
+
+`/bw session` prints what `SessionStats` counted from the chat since Minecraft was started. The
+stats API is no help here: Bordic is up to a day old. `ChatListener` feeds it every line while the
+sidebar says Bed Wars:
+
+- `Hans was killed by Klaus. FINAL KILL!` - the first word is the victim; the player's name anywhere
+  else in the line makes it their final kill, whatever the kill message cosmetic says.
+- `You will respawn in 5 seconds!` - a death that was not final. Death messages differ by cosmetic,
+  but this countdown follows every one of them and never a final death. It counts once, when it
+  starts.
+- A kill that was not final is told by its colours: victim in their team's colour, gray text,
+  killer in theirs. Final kills and deaths are not part of the KDR, as on Hypixel.
+- `BED DESTRUCTION > Blue Bed was ... by Klaus!`, or `Your Bed` for the player's own.
+- The end banner, headed `Bed Wars`, names the winners above `1st Killer`. Leaving after the
+  final death counts as a loss; leaving before it counts as nothing.
+
+A line with `: ` in it was written by a player and is skipped. `You are now nicked as ...` is
+followed, since the lines then name the nick. A nick from before the start is not known.
+The line formats were taken from the parsers and tests of Prism and BedWar, not from a game of our
+own.
+
 ### Game Info: bed and obsidian alerts
 
 Both are switched in `GameInfoGui` (`/tabstats` -> *Game Info...*, `BedAlert` and `ObsidianAlert`

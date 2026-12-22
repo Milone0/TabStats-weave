@@ -82,7 +82,7 @@ public abstract class HGameBase {
      * {@code a / b} rounded to two decimals, or {@code a} itself when {@code b} is 0 - the usual
      * convention for K/D style ratios.
      */
-    protected static double ratio(int a, int b) {
+    public static double ratio(int a, int b) {
         if (b == 0) {
             return a;
         }
