@@ -21,12 +21,15 @@ public final class ShoutSettings {
     public static final String[] RULE_STATS = {"STAR", "FKDR", "WLR", "WS", "FINALS", "WINS", "BBLR"};
 
     private static final String AUTO_SHOUT = "AutoShout";
+    private static final String AUTO_SHOUT_IN_SOLO = "AutoShoutInSolo";
     private static final String INCLUDE_OWN_TEAM = "IncludeOwnTeam";
     private static final String MATCH_ALL = "MatchAll";
     private static final String ALWAYS_SHOW_FLAGGED = "AlwaysShowFlagged";
     private static final String MINIMUMS = "Minimums";
 
     private boolean autoShout;
+    /** Off by default: Solo has no team chat, so the whole game would read along. */
+    private boolean autoShoutInSolo;
     private boolean includeOwnTeam;
     private boolean matchAll;
     private boolean alwaysShowFlagged = true;
@@ -49,6 +52,15 @@ public final class ShoutSettings {
 
     public synchronized void setAutoShout(boolean autoShout) {
         this.autoShout = autoShout;
+    }
+
+    /** Whether auto shout, when it is on, runs in Solo as well. */
+    public synchronized boolean isAutoShoutInSolo() {
+        return this.autoShoutInSolo;
+    }
+
+    public synchronized void setAutoShoutInSolo(boolean autoShoutInSolo) {
+        this.autoShoutInSolo = autoShoutInSolo;
     }
 
     public synchronized boolean isIncludeOwnTeam() {
@@ -122,6 +134,7 @@ public final class ShoutSettings {
     public synchronized Map<String, Object> toSerializable() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put(AUTO_SHOUT, this.autoShout);
+        out.put(AUTO_SHOUT_IN_SOLO, this.autoShoutInSolo);
         out.put(INCLUDE_OWN_TEAM, this.includeOwnTeam);
         out.put(MATCH_ALL, this.matchAll);
         out.put(ALWAYS_SHOW_FLAGGED, this.alwaysShowFlagged);
@@ -139,6 +152,7 @@ public final class ShoutSettings {
         }
 
         this.autoShout = bool(object, AUTO_SHOUT, this.autoShout);
+        this.autoShoutInSolo = bool(object, AUTO_SHOUT_IN_SOLO, this.autoShoutInSolo);
         this.includeOwnTeam = bool(object, INCLUDE_OWN_TEAM, this.includeOwnTeam);
         this.matchAll = bool(object, MATCH_ALL, this.matchAll);
         this.alwaysShowFlagged = bool(object, ALWAYS_SHOW_FLAGGED, this.alwaysShowFlagged);

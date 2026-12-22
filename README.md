@@ -162,7 +162,8 @@ wheel while Tab is held.
   off by default; Hypixel shows everyone with a ping of 1). **Sort teams** sorts each team
   by one of the columns, highest first, instead of by name.
 - **Shout Settings...**: what counts as a good player for `/bw shout`. It can also shout at
-  the start of every game by itself.
+  the start of every game by itself, 4 players at most. In Solo it only does so with
+  **In Solo** switched on (off by default), since everyone in the game would read it.
 - **Bed Alert** (off by default): in Bed Wars, a sound and a chat line only you see when a
   player of another team comes within 30 blocks of your bed.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.

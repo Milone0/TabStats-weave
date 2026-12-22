@@ -6,13 +6,21 @@ import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
+import tabstats.config.ShoutSettings;
+import tabstats.shout.ShoutPlayer;
 import tabstats.shout.Shouter;
 import tabstats.shout.TabSnapshot;
 import tabstats.util.Gamemodes;
+import tabstats.util.HypixelLocation;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Runs {@code /bw shout} by itself once per Bed Wars game, when that is switched on in the
- * settings.
+ * settings - in Solo only when that is switched on as well, since there is no team chat there.
  *
  * <p>The start of a game is when the tab list shows teams - a pre-game lobby has none. The shout
  * then waits a moment, so it does not land in the middle of the start banner, and for the stats of
@@ -44,7 +52,8 @@ public class AutoShoutListener {
             return;
         }
 
-        if (!ModConfig.getInstance().getShoutSettings().isAutoShout() || !TabStats.isActive()
+        ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
+        if (!settings.isAutoShout() || !TabStats.isActive()
                 || !Gamemodes.inSupportedGame() || !GAMEMODE.equals(Gamemodes.resolveCurrent())) {
             this.teamsSeenAt = 0L;
             return;
@@ -67,6 +76,35 @@ public class AutoShoutListener {
         }
 
         this.doneThisWorld = true;
+        if (!settings.isAutoShoutInSolo() && isSolo(HypixelLocation.teamSize(), teamOfEachPlayer(snapshot))) {
+            return;
+        }
         Shouter.run(GAMEMODE, new String[0], false, true);
+    }
+
+    private static List<String> teamOfEachPlayer(TabSnapshot snapshot) {
+        List<String> teams = new ArrayList<>();
+        for (ShoutPlayer player : snapshot.getPlayers()) {
+            teams.add(player.getTeam());
+        }
+        return teams;
+    }
+
+    /**
+     * @param teamSize         the mode's team size, 0 when Hypixel did not say
+     * @param teamOfEachPlayer decides it then: nobody shares a team in Solo
+     */
+    static boolean isSolo(int teamSize, List<String> teamOfEachPlayer) {
+        if (teamSize > 0) {
+            return teamSize == 1;
+        }
+
+        Set<String> seen = new HashSet<>();
+        for (String team : teamOfEachPlayer) {
+            if (team != null && !seen.add(team)) {
+                return false;
+            }
+        }
+        return true;
     }
 }

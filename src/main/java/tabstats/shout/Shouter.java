@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class Shouter {
     private static final String SHOUT_COMMAND = "/shout ";
+    /** How many lines an auto shout sends at most: nobody asked for it, and more of them get a player muted. */
+    static final int MAX_AUTO_LINES = 4;
     private static final String TEAM_SEPARATOR = " // ";
     private static final String PREFIX = ChatColor.GOLD + "[TabStats] " + ChatColor.RESET;
 
@@ -171,7 +173,14 @@ public final class Shouter {
                     lines.add(ShoutText.line(team.getKey(), player, ShoutText.MAX_MESSAGE_LENGTH));
                 }
             }
-            ChatQueue.send(lines);
+            int sent = auto ? Math.min(lines.size(), MAX_AUTO_LINES) : lines.size();
+            ChatQueue.send(lines.subList(0, sent));
+            if (sent < lines.size()) {
+                info(ChatColor.GRAY + "Auto shout sends " + MAX_AUTO_LINES + " players at most. Not sent:");
+                for (String line : lines.subList(sent, lines.size())) {
+                    info(ChatColor.WHITE + line);
+                }
+            }
             return;
         }
 

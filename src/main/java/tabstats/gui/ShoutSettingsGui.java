@@ -22,10 +22,12 @@ public class ShoutSettingsGui extends GuiScreen {
     private static final int ID_MATCH = 3;
     private static final int ID_FLAGGED = 4;
     private static final int ID_DONE = 5;
+    private static final int ID_AUTO_SOLO = 6;
 
     private static final int WIDTH = 220;
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_STRIDE = 24;
+    private static final int ROW_GAP = 4;
     private static final int LABEL_WIDTH = 46;
     private static final int RULE_GAP = 10;
     private static final int RULE_STRIDE = 22;
@@ -34,6 +36,7 @@ public class ShoutSettingsGui extends GuiScreen {
     private final GuiScreen parent;
     private final List<GuiTextField> fields = new ArrayList<>();
     private final List<int[]> labelPositions = new ArrayList<>();
+    private GuiButton soloButton;
     private int titleY;
     private int hintY;
 
@@ -59,7 +62,11 @@ public class ShoutSettingsGui extends GuiScreen {
 
         this.titleY = top - 18;
         ShoutSettings settings = settings();
-        this.buttonList.add(new GuiButton(ID_AUTO, left, top, WIDTH, ROW_HEIGHT, autoLabel(settings)));
+        int halfWidth = (WIDTH - ROW_GAP) / 2;
+        this.buttonList.add(new GuiButton(ID_AUTO, left, top, halfWidth, ROW_HEIGHT, autoLabel(settings)));
+        this.soloButton = new GuiButton(ID_AUTO_SOLO, left + halfWidth + ROW_GAP, top, halfWidth, ROW_HEIGHT, soloLabel(settings));
+        this.soloButton.enabled = settings.isAutoShout();
+        this.buttonList.add(this.soloButton);
         this.buttonList.add(new GuiButton(ID_OWN_TEAM, left, top + ROW_STRIDE, WIDTH, ROW_HEIGHT, ownTeamLabel(settings)));
         this.buttonList.add(new GuiButton(ID_MATCH, left, top + ROW_STRIDE * 2, WIDTH, ROW_HEIGHT, matchLabel(settings)));
         this.buttonList.add(new GuiButton(ID_FLAGGED, left, top + ROW_STRIDE * 3, WIDTH, ROW_HEIGHT, flaggedLabel(settings)));
@@ -91,6 +98,11 @@ public class ShoutSettingsGui extends GuiScreen {
             case ID_AUTO:
                 settings.setAutoShout(!settings.isAutoShout());
                 button.displayString = autoLabel(settings);
+                this.soloButton.enabled = settings.isAutoShout();
+                break;
+            case ID_AUTO_SOLO:
+                settings.setAutoShoutInSolo(!settings.isAutoShoutInSolo());
+                button.displayString = soloLabel(settings);
                 break;
             case ID_OWN_TEAM:
                 settings.setIncludeOwnTeam(!settings.isIncludeOwnTeam());
@@ -193,7 +205,11 @@ public class ShoutSettingsGui extends GuiScreen {
     }
 
     private static String autoLabel(ShoutSettings settings) {
-        return "Auto shout at game start: " + onOff(settings.isAutoShout());
+        return "Auto shout: " + onOff(settings.isAutoShout());
+    }
+
+    private static String soloLabel(ShoutSettings settings) {
+        return "In Solo: " + onOff(settings.isAutoShoutInSolo());
     }
 
     private static String ownTeamLabel(ShoutSettings settings) {

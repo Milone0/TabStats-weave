@@ -67,6 +67,7 @@ class ShoutSettingsTest {
     void roundTripsThroughJson() {
         ShoutSettings original = new ShoutSettings();
         original.setAutoShout(true);
+        original.setAutoShoutInSolo(true);
         original.setMatchAll(true);
         original.setMinimum("STAR", null);
         original.setMinimum("WLR", 2.5);
@@ -77,10 +78,22 @@ class ShoutSettingsTest {
         loaded.loadFrom(json);
 
         assertTrue(loaded.isAutoShout());
+        assertTrue(loaded.isAutoShoutInSolo());
         assertTrue(loaded.isMatchAll());
         assertNull(loaded.getMinimum("STAR"), "a removed rule stays removed");
         assertEquals(2.5, loaded.getMinimum("wlr"));
         assertEquals(3.0, loaded.getMinimum("FKDR"));
+    }
+
+    @Test
+    void autoShoutStaysOutOfSoloInAnOlderConfig() {
+        JsonObject json = new JsonObject();
+        json.addProperty("AutoShout", true);
+        ShoutSettings settings = new ShoutSettings();
+        settings.loadFrom(json);
+
+        assertTrue(settings.isAutoShout());
+        assertFalse(settings.isAutoShoutInSolo());
     }
 
     @Test
