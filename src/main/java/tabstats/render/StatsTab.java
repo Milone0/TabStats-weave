@@ -84,12 +84,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private final int backgroundBorderSize = 12;
     public static final int headSize = 12;
     
-    // Scrolling variables for smooth tab list navigation
-    private float scrollOffset = 0.0f;
-    private float targetScrollOffset = 0.0f;
-    private int maxVisiblePlayers = 0;
-    private final float scrollSpeed = 0.2f; // Animation smoothness factor
-    private int lastPlayerListSize = 0;
+    private final TabScroll scroll = new TabScroll();
     /** When this list was last drawn, so the scroll wheel only acts while it is on screen. */
     private long lastRenderedAt;
     /** Tab entries the mod makes up for players that only chat revealed, keyed by their UUID. */
@@ -159,37 +154,13 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
     
     /**
-     * Updates the scroll animation by interpolating towards the target offset
-     */
-    private void updateScrollAnimation() {
-        // Smooth interpolation towards target
-        float delta = targetScrollOffset - scrollOffset;
-        scrollOffset += delta * scrollSpeed;
-        
-        // Snap to target when very close to avoid floating point precision issues
-        if (Math.abs(delta) < 0.01f) {
-            scrollOffset = targetScrollOffset;
-        }
-    }
-    
-    /**
      * Handles mouse wheel input for scrolling
      * @param wheelDelta The scroll wheel delta (positive = scroll up, negative = scroll down)
      * @return true when the list is on screen and long enough to scroll, so the wheel belongs to
      *         it - and must not also switch the hotbar slot
      */
     public boolean handleMouseWheel(int wheelDelta) {
-        if (!isShowing() || maxVisiblePlayers <= 0 || maxVisiblePlayers >= this.lastPlayerListSize) {
-            // Not drawn right now, or all players fit on screen
-            return false;
-        }
-
-        // Scroll by 1 player per wheel notch
-        targetScrollOffset += wheelDelta > 0 ? -1 : 1;
-
-        // Clamp to valid bounds derived from the last rendered list size
-        targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0, Math.max(0, this.lastPlayerListSize - maxVisiblePlayers));
-        return true;
+        return isShowing() && this.scroll.wheel(wheelDelta);
     }
 
     /** Whether this list was drawn a moment ago, i.e. the tab key is held in a supported game. */
@@ -201,8 +172,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
      * Resets scroll position to top
      */
     public void resetScroll() {
-        scrollOffset = 0.0f;
-        targetScrollOffset = 0.0f;
+        this.scroll.reset();
     }
     
     /**
@@ -226,7 +196,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         playerList = playerList.subList(0, Math.min(playerList.size(), MAX_TAB_PLAYERS));
         int playerListSize = playerList.size();
-        this.lastPlayerListSize = playerListSize;
 
         LiveColumns live = LiveColumns.of(columns, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
 
@@ -285,29 +254,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int screenWidth = Math.round(scaledRes.getScaledWidth() / scale);
         int screenHeight = Math.round(scaledRes.getScaledHeight() / scale);
 
-        this.maxVisiblePlayers = calculateMaxVisiblePlayers(screenHeight, startingY, footerHeight, footerSpacing);
-
-        float maxScroll = Math.max(0, playerListSize - maxVisiblePlayers);
-        targetScrollOffset = MathHelper.clamp_float(targetScrollOffset, 0.0f, maxScroll);
-        /*
-         * Also from above: when players leave, or fewer fit, a list scrolled to the bottom would
-         * otherwise slide past its last row and leave a gap until the animation caught up.
-         */
-        scrollOffset = MathHelper.clamp_float(scrollOffset, 0.0f, maxScroll);
-
-        updateScrollAnimation();
-
-        int startIndex = Math.max(0, Math.min((int)Math.floor(scrollOffset), playerListSize - maxVisiblePlayers));
-        int endIndex = Math.min(playerListSize, startIndex + maxVisiblePlayers);
+        this.scroll.nextFrame(playerListSize, calculateMaxVisiblePlayers(screenHeight, startingY, footerHeight, footerSpacing));
         // How many rows the list has room for; the background and the arrows go by this
-        int visiblePlayerCount = endIndex - startIndex;
-        float scrollFraction = MathHelper.clamp_float(scrollOffset - startIndex, 0.0f, 0.999f);
-        /*
-         * Part way between two rows the list is shifted up by that part, and the top row slides
-         * under the header. The row below the last one fills the room that opens at the bottom.
-         */
-        int drawnEnd = scrollFraction > 0.0f ? Math.min(playerListSize, endIndex + 1) : endIndex;
-        List<Row> drawnRows = rows.subList(startIndex, drawnEnd);
+        int visiblePlayerCount = this.scroll.end() - this.scroll.first();
+        List<Row> drawnRows = rows.subList(this.scroll.first(), this.scroll.drawnEnd());
 
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1.0F);
@@ -340,7 +290,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         int headerBottomY = startingY + this.entryHeight + 1;
         int listBottomY = headerBottomY + visiblePlayerCount * (this.entryHeight + 1) - 1;
-        int ySpacer = headerBottomY - (int)(scrollFraction * (this.entryHeight + 1));
+        int ySpacer = headerBottomY - (int)(this.scroll.fraction() * (this.entryHeight + 1));
 
         /*
          * Rows are drawn only between the header and the end of the list: the top one slides under
@@ -354,74 +304,79 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
         GL11.glScissor(0, this.mc.displayHeight - clipBottom, this.mc.displayWidth, Math.max(0, clipBottom - clipTop));
 
-        GameProfile self = this.mc.thePlayer.getGameProfile();
-
+        RowLayout layout = new RowLayout(leftBound, startingX, contentRight, statColumnStartX, textBaselineOffset, statColumns);
         for (Row row : drawnRows) {
-            NetworkPlayerInfo playerInfo = row.info;
-            int xSpacer = startingX;
-            drawRect(xSpacer, ySpacer, contentRight, ySpacer + this.entryHeight, isSelf(playerInfo, self) ? OWN_ROW_COLOR : ROW_COLOR);
-
-            GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-            GlStateManager.enableAlpha();
-            GlStateManager.enableBlend();
-            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-
-            GameProfile gameProfile = playerInfo.getGameProfile();
-            ChatRevealedPlayer chatRow = row.chatRow;
-            /* A nicked player's UUID is a local placeholder, so no skin can be loaded for it. */
-            boolean hasSkin = chatRow == null || chatRow.hasRealProfile();
-
-            if (hasSkin && (this.mc.isIntegratedServerRunning() || this.mc.getNetHandler().getNetworkManager().getIsencrypted()) && playerInfo.getLocationSkin() != null) {
-                EntityPlayer entityPlayer = this.mc.theWorld.getPlayerEntityByUUID(gameProfile.getId());
-                boolean upsideDown = entityPlayer != null && entityPlayer.isWearing(EnumPlayerModelParts.CAPE) && ("Dinnerbone".equals(gameProfile.getName()) || "Grumm".equals(gameProfile.getName()));
-                this.mc.getTextureManager().bindTexture(playerInfo.getLocationSkin());
-                int u = 8 + (upsideDown ? 8 : 0);
-                int v = 8 * (upsideDown ? -1 : 1);
-                Gui.drawScaledCustomSizeModalRect(xSpacer, ySpacer, 8.0F, u, 8, v, headSize, headSize, 64.0F, 64.0F);
-
-                if (entityPlayer != null && entityPlayer.isWearing(EnumPlayerModelParts.HAT)) {
-                    Gui.drawScaledCustomSizeModalRect(xSpacer, ySpacer, 40.0F, u, 8, v, headSize, headSize, 64.0F, 64.0F);
-                }
-            }
-
-            xSpacer += headSize + 2;
-
-            /* Also without API stats: HP does not depend on them. A spectator has none at all. */
-            drawPlayerStats(row.stats, statColumns, statColumnStartX, ySpacer + textBaselineOffset, textColor, row.lookup);
-            boolean spectator = playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR;
-            this.mc.fontRendererObj.drawStringWithShadow(row.name, xSpacer, ySpacer + textBaselineOffset, spectator ? SPECTATOR_COLOR : -1);
-
-            /* Chat-revealed players are not on the scoreboard, so there is nothing to draw for them. */
-            if (scoreObjectiveIn != null && chatRow == null && !spectator) {
-                this.drawScoreboardValues(scoreObjectiveIn, ySpacer, gameProfile.getName(), startingX - objectiveLabelWidth, startingX - 5, playerInfo);
-            }
-
+            drawRow(row, layout, ySpacer, scoreObjectiveIn, textColor);
             ySpacer += this.entryHeight + 1;
         }
 
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
 
-        if (playerListSize > maxVisiblePlayers) {
-            int indicatorX = contentRight - 10;
-
-            if (startIndex > 0) {
-                this.mc.fontRendererObj.drawStringWithShadow(ChatColor.WHITE + "▲", indicatorX, startingY + this.entryHeight + 2, textColor);
-            }
-
-            if (endIndex < playerListSize) {
-                this.mc.fontRendererObj.drawStringWithShadow(
-                        ChatColor.WHITE + "▼",
-                        indicatorX,
-                        startingY + this.entryHeight + 1 + (visiblePlayerCount * (this.entryHeight + 1)) - 10,
-                        textColor
-                );
-            }
-        }
+        drawScrollArrows(contentRight - 10, headerBottomY, listBottomY, textColor);
 
         int footerY = startingY + playerSectionHeight + footerSpacing;
         drawCenteredLines(footerBlock, footerY, contentCenterX, fontHeight, textColor);
 
         GlStateManager.popMatrix();
+    }
+
+    /** One player: the skin, the name, the stats, and the objective in front of it all. */
+    private void drawRow(Row row, RowLayout layout, int y, ScoreObjective objective, int textColor) {
+        NetworkPlayerInfo playerInfo = row.info;
+        boolean own = isSelf(playerInfo, this.mc.thePlayer.getGameProfile());
+        drawRect(layout.left, y, layout.right, y + this.entryHeight, own ? OWN_ROW_COLOR : ROW_COLOR);
+
+        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+        GlStateManager.enableAlpha();
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+
+        drawHead(row, layout.left, y);
+
+        int textY = y + layout.textOffset;
+        /* Also without API stats: HP does not depend on them. A spectator has none at all. */
+        drawPlayerStats(row.stats, layout.statColumns, layout.statsLeft, textY, textColor, row.lookup);
+        boolean spectator = playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR;
+        this.mc.fontRendererObj.drawStringWithShadow(row.name, layout.left + headSize + 2, textY, spectator ? SPECTATOR_COLOR : -1);
+
+        /* Chat-revealed players are not on the scoreboard, so there is nothing to draw for them. */
+        if (objective != null && row.chatRow == null && !spectator) {
+            this.drawScoreboardValues(objective, y, playerInfo.getGameProfile().getName(), layout.objectiveLeft, layout.left - 5, playerInfo);
+        }
+    }
+
+    /** The face of the player's skin, or nothing when there is no skin to show. */
+    private void drawHead(Row row, int x, int y) {
+        NetworkPlayerInfo playerInfo = row.info;
+        /* A nicked player's UUID is a local placeholder, so no skin can be loaded for it. */
+        boolean hasSkin = row.chatRow == null || row.chatRow.hasRealProfile();
+        if (!hasSkin || !(this.mc.isIntegratedServerRunning() || this.mc.getNetHandler().getNetworkManager().getIsencrypted())
+                || playerInfo.getLocationSkin() == null) {
+            return;
+        }
+
+        GameProfile gameProfile = playerInfo.getGameProfile();
+        EntityPlayer entityPlayer = this.mc.theWorld.getPlayerEntityByUUID(gameProfile.getId());
+        boolean upsideDown = entityPlayer != null && entityPlayer.isWearing(EnumPlayerModelParts.CAPE) && ("Dinnerbone".equals(gameProfile.getName()) || "Grumm".equals(gameProfile.getName()));
+        this.mc.getTextureManager().bindTexture(playerInfo.getLocationSkin());
+        int u = 8 + (upsideDown ? 8 : 0);
+        int v = 8 * (upsideDown ? -1 : 1);
+        Gui.drawScaledCustomSizeModalRect(x, y, 8.0F, u, 8, v, headSize, headSize, 64.0F, 64.0F);
+
+        if (entityPlayer != null && entityPlayer.isWearing(EnumPlayerModelParts.HAT)) {
+            Gui.drawScaledCustomSizeModalRect(x, y, 40.0F, u, 8, v, headSize, headSize, 64.0F, 64.0F);
+        }
+    }
+
+    /** An arrow at each end of the list that has more rows beyond it. */
+    private void drawScrollArrows(int x, int listTop, int listBottom, int textColor) {
+        if (this.scroll.first() > 0) {
+            this.mc.fontRendererObj.drawStringWithShadow(ChatColor.WHITE + "▲", x, listTop + 1, textColor);
+        }
+
+        if (this.scroll.end() < this.scroll.rowCount()) {
+            this.mc.fontRendererObj.drawStringWithShadow(ChatColor.WHITE + "▼", x, listBottom - 9, textColor);
+        }
     }
 
     /**
@@ -1184,6 +1139,27 @@ public class StatsTab extends GuiPlayerTabOverlay {
             this.stats = stats;
             this.name = name;
             this.lookup = lookup;
+        }
+    }
+
+    /** Where the parts of a row go, the same for every row of a frame. */
+    private static final class RowLayout {
+        /** The objective column comes first, left of the row's background. */
+        private final int objectiveLeft;
+        private final int left;
+        private final int right;
+        private final int statsLeft;
+        /** From the top of a row down to its text. */
+        private final int textOffset;
+        private final List<StatColumn> statColumns;
+
+        private RowLayout(int objectiveLeft, int left, int right, int statsLeft, int textOffset, List<StatColumn> statColumns) {
+            this.objectiveLeft = objectiveLeft;
+            this.left = left;
+            this.right = right;
+            this.statsLeft = statsLeft;
+            this.textOffset = textOffset;
+            this.statColumns = statColumns;
         }
     }
 
