@@ -166,8 +166,10 @@ wheel while Tab is held.
   **In Solo** switched on (off by default), since everyone in the game would read it.
   **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones;
   *Which tags...* picks the tags that count.
-- **Bed Alert** (off by default): in Bed Wars, a sound and a chat line only you see when a
-  player of another team comes within 30 blocks of your bed.
+- **Game Info...**: messages during a Bed Wars game that only you see, both off by default.
+  **Bed Alert** plays a sound and writes a chat line when a player of another team comes
+  within 30 blocks of your bed. **Obsidian Alert** writes a chat line, without a sound, when
+  another team places obsidian - as far as the server shows you the map.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 
 In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small

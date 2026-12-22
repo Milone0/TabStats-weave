@@ -169,12 +169,13 @@ class ModConfigTest {
 
     @Test
     void aByteOrderMarkInFrontIsNoReasonToCallTheFileUnreadable() throws IOException {
-        write(configFile(), "\uFEFF{ \"ApiKey\": \"hypixel-key\", \"BedAlert\": true }");
+        write(configFile(), "\uFEFF{ \"ApiKey\": \"hypixel-key\", \"BedAlert\": true, \"ObsidianAlert\": true }");
 
         ModConfig config = loaded();
 
         assertEquals("hypixel-key", config.getApiKey());
         assertTrue(config.isBedAlertEnabled());
+        assertTrue(config.isObsidianAlertEnabled());
         assertFalse(brokenCopy().exists());
     }
 

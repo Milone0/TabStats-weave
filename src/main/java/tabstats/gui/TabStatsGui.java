@@ -12,7 +12,6 @@ import net.minecraft.client.gui.GuiScreen;
 public class TabStatsGui extends GuiScreen {
     private GuiButton headerFooterButton;
     private GuiButton modToggleButton;
-    private GuiButton bedAlertButton;
     private int titleY;
 
     @Override
@@ -28,8 +27,8 @@ public class TabStatsGui extends GuiScreen {
         int modToggleY = this.titleY + rowSpacing;
         int statColumnsY = modToggleY + rowSpacing;
         int shoutY = statColumnsY + rowSpacing;
-        int bedAlertY = shoutY + rowSpacing;
-        int headerToggleY = bedAlertY + rowSpacing;
+        int gameInfoY = shoutY + rowSpacing;
+        int headerToggleY = gameInfoY + rowSpacing;
 
         ModConfig cfg = ModConfig.getInstance();
 
@@ -40,8 +39,7 @@ public class TabStatsGui extends GuiScreen {
 
         this.buttonList.add(new GuiButton(10, toggleX, shoutY, singleButtonWidth, buttonHeight, "Shout Settings..."));
 
-        this.bedAlertButton = new GuiButton(11, toggleX, bedAlertY, singleButtonWidth, buttonHeight, formatBedAlertLabel(cfg.isBedAlertEnabled()));
-        this.buttonList.add(this.bedAlertButton);
+        this.buttonList.add(new GuiButton(11, toggleX, gameInfoY, singleButtonWidth, buttonHeight, "Game Info..."));
 
         this.headerFooterButton = new GuiButton(5, toggleX, headerToggleY, singleButtonWidth, buttonHeight, formatHeaderFooterLabel(cfg.isRenderHeaderFooterEnabled()));
         this.buttonList.add(this.headerFooterButton);
@@ -93,10 +91,7 @@ public class TabStatsGui extends GuiScreen {
             }
 
         } else if (button.id == 11) {
-            boolean newValue = !cfg.isBedAlertEnabled();
-            cfg.setBedAlertEnabled(newValue);
-            cfg.save();
-            this.bedAlertButton.displayString = formatBedAlertLabel(newValue);
+            Minecraft.getMinecraft().displayGuiScreen(new GameInfoGui(this));
         } else if (button.id == 9) {
             Minecraft.getMinecraft().displayGuiScreen(new StatColumnsGui(this));
         } else if (button.id == 10) {
@@ -126,10 +121,6 @@ public class TabStatsGui extends GuiScreen {
 
     private String formatHeaderFooterLabel(boolean enabled) {
         return "Header/Footer: " + (enabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled");
-    }
-
-    private String formatBedAlertLabel(boolean enabled) {
-        return "Bed Alert: " + (enabled ? ChatColor.GREEN + "Enabled" : ChatColor.RED + "Disabled");
     }
 
     private String formatModToggleLabel(boolean enabled) {

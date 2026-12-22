@@ -2,21 +2,19 @@ package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
-import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
-import net.minecraft.world.WorldSettings;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
-import tabstats.shout.ShoutText;
 import tabstats.util.ApproachTracker;
 import tabstats.util.ChatColor;
+import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.OwnChat;
 
@@ -78,7 +76,7 @@ public class BedAlertListener {
         }
 
         /* The pre-game lobby gives nobody a team; the game gives everyone one. */
-        String ownTeam = teamOf(mc, mc.thePlayer.getUniqueID());
+        String ownTeam = GameTeams.teamOf(mc, mc.thePlayer.getUniqueID());
         if (ownTeam == null) {
             return;
         }
@@ -139,8 +137,8 @@ public class BedAlertListener {
         Map<UUID, EntityPlayer> enemies = new LinkedHashMap<>();
         for (EntityPlayer player : mc.theWorld.playerEntities) {
             UUID id = player.getUniqueID();
-            String team = teamOf(mc, id);
-            if (team == null || team.equals(ownTeam) || isRespawning(mc, id)) {
+            String team = GameTeams.teamOf(mc, id);
+            if (team == null || team.equals(ownTeam) || GameTeams.isRespawning(mc, id)) {
                 continue;
             }
 
@@ -155,19 +153,6 @@ public class BedAlertListener {
                     + ChatColor.GRAY + " blocks from your bed!");
             mc.getSoundHandler().playSound(PositionedSoundRecord.create(SOUND, 1.0F));
         }
-    }
-
-    /** The Bed Wars team a player is listed under in the tab, or null when they have none. */
-    private static String teamOf(Minecraft mc, UUID id) {
-        NetworkPlayerInfo info = mc.thePlayer.sendQueue.getPlayerInfo(id);
-        ScorePlayerTeam team = info == null ? null : info.getPlayerTeam();
-        return ShoutText.teamFromPrefix(team == null ? null : team.getColorPrefix());
-    }
-
-    /** A player waiting to respawn is a spectator for a few seconds, and keeps their team. */
-    private static boolean isRespawning(Minecraft mc, UUID id) {
-        NetworkPlayerInfo info = mc.thePlayer.sendQueue.getPlayerInfo(id);
-        return info != null && info.getGameType() == WorldSettings.GameType.SPECTATOR;
     }
 
     private void reset() {

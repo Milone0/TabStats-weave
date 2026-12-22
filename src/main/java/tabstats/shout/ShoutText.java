@@ -63,6 +63,16 @@ public final class ShoutText {
     private ShoutText() {
     }
 
+    /** A team's name written in its own colour, for a line only the player sees. */
+    public static String coloredTeam(String team) {
+        for (Map.Entry<Character, String> entry : TEAM_NAMES.entrySet()) {
+            if (entry.getValue().equals(team)) {
+                return "" + ChatColor.COLOR_CHAR + entry.getKey() + team;
+            }
+        }
+        return team;
+    }
+
     /** Colours and anything that is not printable ASCII removed, whitespace collapsed. */
     public static String plain(String formatted) {
         String stripped = ChatColor.stripColor(formatted);

@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 
 import static tabstats.config.ModConfigNames.APIKEY;
 import static tabstats.config.ModConfigNames.BED_ALERT;
+import static tabstats.config.ModConfigNames.OBSIDIAN_ALERT;
 import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.SHOUT;
 import static tabstats.config.ModConfigNames.STAT_COLUMNS;
@@ -55,6 +56,7 @@ public class ModConfig {
     private volatile boolean renderHeaderFooter = true;
     private volatile boolean modEnabled = true;
     private volatile boolean bedAlert;
+    private volatile boolean obsidianAlert;
     private volatile StatsSource statsSource = StatsSource.BORDIC;
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
@@ -203,6 +205,15 @@ public class ModConfig {
         this.bedAlert = value;
     }
 
+    /** Whether another team placing obsidian in Bed Wars is told about in the chat. */
+    public boolean isObsidianAlertEnabled() {
+        return this.obsidianAlert;
+    }
+
+    public void setObsidianAlertEnabled(boolean value) {
+        this.obsidianAlert = value;
+    }
+
     /**
      * Where stats come from. Hypixel only while a key is set - picking it requires one Hypixel
      * accepted, and a key that is cleared or rejected later hands back to Bordic.
@@ -294,6 +305,7 @@ public class ModConfig {
             defaults.addProperty(MOD_ENABLED.toString(), true);
             defaults.addProperty(RENDER_HEADER_FOOTER.toString(), true);
             defaults.addProperty(BED_ALERT.toString(), false);
+            defaults.addProperty(OBSIDIAN_ALERT.toString(), false);
             defaults.addProperty(STATS_SOURCE.toString(), StatsSource.BORDIC.configValue());
             defaults.addProperty(APIKEY.toString(), "");
             defaults.addProperty(URCHIN_API_KEY.toString(), "");
@@ -335,6 +347,7 @@ public class ModConfig {
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
         modEnabled = getBoolean(config, MOD_ENABLED, true);
         bedAlert = getBoolean(config, BED_ALERT, false);
+        obsidianAlert = getBoolean(config, OBSIDIAN_ALERT, false);
         StatsSource storedSource = StatsSource.fromConfig(getString(config, STATS_SOURCE));
         /*
          * A config from before there was a choice: whoever already had a key kept using Hypixel,
@@ -415,6 +428,7 @@ public class ModConfig {
         map.put(MOD_ENABLED.toString(), this.modEnabled);
         map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
         map.put(BED_ALERT.toString(), this.bedAlert);
+        map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
         map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
         map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);

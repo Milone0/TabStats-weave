@@ -8,6 +8,7 @@ public enum ModConfigNames {
     STAT_COLUMNS("StatColumns"),
     SHOUT("Shout"),
     BED_ALERT("BedAlert"),
+    OBSIDIAN_ALERT("ObsidianAlert"),
     STATS_SOURCE("StatsSource"),
     XADIA_API_KEY("XadiaApiKey"),
     TAG_SOURCES("TagSources"),
