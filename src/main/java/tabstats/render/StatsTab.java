@@ -509,7 +509,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         // A chat-revealed player has no tab entry and no scoreboard line to read these from
         String health = live.hp && chatRow == null ? healthOf(playerInfo, live) : null;
         String ping = live.ping && chatRow == null ? pingOf(playerInfo, hPlayer) : null;
-        String seen = live.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null) : null;
+        String seen = live.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null || inPreGameLobby()) : null;
         if (health == null && ping == null && seen == null) {
             return apiStats;
         }
@@ -565,6 +565,13 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         ChatColor color = games < 3 ? ChatColor.GRAY : games < 5 ? ChatColor.GOLD : ChatColor.RED;
         return color + "×" + games;
+    }
+
+    /** Whether the game is still to start, for everyone in the tab alike - however they got there. */
+    private boolean inPreGameLobby() {
+        LobbyParties parties = LobbyParties.get();
+        parties.enterWorld(this.mc.theWorld);
+        return parties.isWaiting();
     }
 
     /** Coloured roughly like the vanilla ping bars. */

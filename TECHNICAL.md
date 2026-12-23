@@ -278,8 +278,9 @@ a looked-up player is usually not in the same game.
   `Encounters` holds it and `EncounterListener` feeds it from the tab list, also while the column
   is off, which it is by default. A game counts from 5 seconds after its start banner
   (`SummaryBanner`, end banners excluded), once per world, so a pre-game lobby that is left again
-  does not count, nor does coming back into a running game. Chat-revealed players in a pre-game
-  lobby already show the count the coming game would make. Real accounts go by their v4 UUID;
+  does not count, nor does coming back into a running game. In a pre-game lobby (`LobbyParties.isWaiting`,
+  so once a join line was seen) everyone already shows the count the coming game would make,
+  whether revealed by chat or listed in the tab. Real accounts go by their v4 UUID;
   nicks by their name, since their UUID belongs to nobody. The player's own nick is left out when
   `SessionStats` saw it being taken. Kept in memory only; nothing is stored or sent anywhere. That
   Skywars and Duels start with such a banner too has not been checked in a game of our own.
