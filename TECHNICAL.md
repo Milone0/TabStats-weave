@@ -382,11 +382,16 @@ and lobby bots, version 2 UUIDs without any data, stay claimed so they are not a
 When a key or source changes, `StatWorld.recheckAllPlayers` releases everyone. Loads still waiting
 are dropped; one whose request is out at that moment is only marked as interrupted, and starts
 over if what it brings back is of no use any more. A player Hypixel would refuse right now
-keeps the old stats on screen until the new ones can be had.
+keeps the old stats on screen until the new ones can be had. Players known only from chat stay
+revealed, and the tick loads them again.
 
-Switching the mod back on (`StatWorld.rerenderTabList`) drops the waiting loads as well. The tick
-starts them again for everyone with an entity; players known only from chat have none, so theirs
-are started again right there.
+Whether a player has to be loaded is decided in one place, `StatWorld.needsLoad`, and every load
+starts through `ensureLoaded`. The tick calls it for every player with an entity and, as they have
+none, for the players known only from chat. So nothing that lets go of players - a new world,
+another key, switching the mod back on (`rerenderTabList`) - has to start their loads again itself.
+
+`loadStats` gets the API, the clock and the scheduling through `LoadEnvironment`, which
+`StatWorldLoadTest` replaces to go through the answers an API can give.
 
 That refusal is known in advance: `HypixelAPI` remembers every player it asked for, or was
 refused, for 60 s (`COOLDOWNS`), and in that time throws `PlayerCooldownException` without
@@ -417,7 +422,7 @@ name becomes known is when that player writes something, so `ChatListener` feeds
    takes UUIDs only, and a chat line carries a name. A 404 there means no such account,
    which on Hypixel means a nick: the player is kept under a locally derived placeholder
    UUID and drawn as `[NICKED]`, and no skin is requested for it.
-2. runs the normal stat fetch, so those players end up in the same cache as everyone else.
+2. leaves the stats to the next tick, which loads those players into the same cache as everyone else.
 
 `StatsTab.appendChatRevealed` then makes up a `NetworkPlayerInfo` per revealed player and
 appends it below the real entries, skipping anyone the server does list. Those rows are

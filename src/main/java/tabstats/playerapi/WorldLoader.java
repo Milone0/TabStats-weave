@@ -60,7 +60,6 @@ public class WorldLoader extends StatWorld {
         HPlayer hPlayer = new HPlayer(uuid, entityPlayer.getName());
         hPlayer.setNicked(true);
         this.addPlayer(uuid, hPlayer);
-        this.loads.release(uuid);
     }
 
     /* populates and checks the stat world player cache every client tick */
@@ -111,6 +110,7 @@ public class WorldLoader extends StatWorld {
         }
 
         revealOwnParty();
+        ensureChatRevealedLoaded();
 
         boolean added = false;
         for (EntityPlayer entityPlayer : mc.theWorld.playerEntities) {
@@ -119,30 +119,23 @@ public class WorldLoader extends StatWorld {
                 continue;
             }
 
-            // The cheap checks first: nearly every player is already cached or on its way
-            HPlayer known = this.getWorldPlayers().get(uuid);
-            if (known != null) {
-                // Stats from an earlier game - a winstreak is only worth showing if it is current
-                if (this.claimRefresh(uuid, known)) {
-                    this.fetchStats(entityPlayer);
-                }
+            // The cheap check first: nearly every player is already cached or on its way
+            if (!needsLoad(uuid)) {
                 continue;
             }
 
-            if (this.loads.isClaimed(uuid)) {
+            boolean isNew = getPlayerByUUID(uuid) == null;
+            if (isNew && !loadOrRender(entityPlayer)) {
                 continue;
             }
 
-            if (!loadOrRender(entityPlayer) || !this.loads.claim(uuid)) {
-                continue;
-            }
-
-            if (uuid.version() == 1) {
+            if (isNew && uuid.version() == 1) {
                 this.markNicked(entityPlayer);
             } else {
-                this.fetchStats(entityPlayer);
+                IChatComponent displayName = entityPlayer.getDisplayName();
+                ensureLoaded(uuid, entityPlayer.getName(), displayName != null ? displayName.getFormattedText() : null);
             }
-            added = true;
+            added |= isNew;
         }
 
         if (added) {

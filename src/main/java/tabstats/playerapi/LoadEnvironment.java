@@ -1,0 +1,66 @@
+package tabstats.playerapi;
+
+import com.google.gson.JsonObject;
+import tabstats.TabStats;
+import tabstats.config.ModConfig;
+import tabstats.config.StatsSource;
+import tabstats.playerapi.api.HypixelAPI;
+import tabstats.playerapi.exception.ApiRequestException;
+import tabstats.playerapi.exception.BadJsonException;
+import tabstats.playerapi.exception.PlayerNullException;
+import tabstats.util.Handler;
+
+import java.util.UUID;
+
+/** What {@link StatWorld} needs from the rest of the mod to load a player, so a test can stand in for it. */
+interface LoadEnvironment {
+    /** Whether the mod does anything right now, see {@link TabStats#isActive}. */
+    boolean isActive();
+
+    /** Whether stats are to come from Hypixel rather than from Bordic. */
+    boolean isHypixelChosen();
+
+    /** A player a chat command fetched a moment ago, or null. */
+    HPlayer recentlyLookedUp(UUID uuid);
+
+    /** Asks the stats source about a player. Blocks. */
+    JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException;
+
+    /** Runs a task off the client thread after {@code delayMs}. */
+    void schedule(Runnable task, long delayMs);
+
+    long now();
+
+    /** The real thing. */
+    LoadEnvironment LIVE = new LoadEnvironment() {
+        @Override
+        public boolean isActive() {
+            return TabStats.isActive();
+        }
+
+        @Override
+        public boolean isHypixelChosen() {
+            return ModConfig.getInstance().getStatsSource() == StatsSource.HYPIXEL;
+        }
+
+        @Override
+        public HPlayer recentlyLookedUp(UUID uuid) {
+            return PlayerLookup.getRecentByUuid(uuid);
+        }
+
+        @Override
+        public JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
+            return new HypixelAPI().getWholeObject(uuid);
+        }
+
+        @Override
+        public void schedule(Runnable task, long delayMs) {
+            Handler.schedule(task, delayMs);
+        }
+
+        @Override
+        public long now() {
+            return System.currentTimeMillis();
+        }
+    };
+}
