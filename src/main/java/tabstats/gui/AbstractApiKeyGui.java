@@ -84,14 +84,19 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         this.fieldX = this.width / 2 - this.fieldWidth / 2;
         this.fieldY = this.titleY + 32;
 
+        // There already when only the window changed its size: what was typed is not saved yet
+        MaskedGuiTextField before = this.apiField;
         this.apiField = new MaskedGuiTextField(3, this.fontRendererObj, this.fieldX, this.fieldY, this.fieldWidth, 20);
         this.apiField.setMaxStringLength(MAX_KEY_LENGTH);
-        this.apiField.setText(getInitialValue());
-        this.apiField.setFocused(true);
-        this.showingApiKey = false;
+        if (before == null) {
+            this.apiField.setText(getInitialValue());
+            this.apiField.setFocused(true);
+        } else {
+            TextFields.carryOver(before, this.apiField);
+        }
         this.apiField.setRevealing(this.showingApiKey);
 
-        this.buttonList.add(new GuiButton(4, this.fieldX + this.fieldWidth + 10, this.fieldY, 60, 20, "Show"));
+        this.buttonList.add(new GuiButton(4, this.fieldX + this.fieldWidth + 10, this.fieldY, 60, 20, visibilityLabel()));
 
         int buttonSpacing = 4;
         int actionButtonWidth = (this.fieldWidth - buttonSpacing * 2) / 3;
@@ -159,8 +164,12 @@ abstract class AbstractApiKeyGui extends GuiScreen {
 
     private void toggleVisibility(GuiButton button) {
         this.showingApiKey = !this.showingApiKey;
-        button.displayString = this.showingApiKey ? "Hide" : "Show";
+        button.displayString = visibilityLabel();
         this.apiField.setRevealing(this.showingApiKey);
+    }
+
+    private String visibilityLabel() {
+        return this.showingApiKey ? "Hide" : "Show";
     }
 
     /** Loads every player's stats again, e.g. because they now come from somewhere else. */

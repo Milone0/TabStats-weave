@@ -63,6 +63,8 @@ public class ShoutSettingsGui extends GuiScreen {
     public void initGui() {
         super.initGui();
         this.buttonList.clear();
+        // Not empty when only the window changed its size: what was typed is not stored yet
+        List<GuiTextField> before = new ArrayList<>(this.fields);
         this.fields.clear();
         this.labelPositions.clear();
 
@@ -100,7 +102,11 @@ public class ShoutSettingsGui extends GuiScreen {
             GuiTextField field = new GuiTextField(100 + i, this.fontRendererObj, x + LABEL_WIDTH, y,
                     columnWidth - LABEL_WIDTH, ROW_HEIGHT - 2);
             field.setMaxStringLength(8);
-            field.setText(format(settings.getMinimum(stat)));
+            if (before.isEmpty()) {
+                field.setText(format(settings.getMinimum(stat)));
+            } else {
+                TextFields.carryOver(before.get(i), field);
+            }
             this.fields.add(field);
             this.labelPositions.add(new int[]{x, y + 5});
         }
@@ -131,7 +137,6 @@ public class ShoutSettingsGui extends GuiScreen {
                 showWhatMatters(settings);
                 break;
             case ID_AUTO_TAGS:
-                // This screen is built anew on the way back, from what is stored
                 storeMinimums();
                 Minecraft.getMinecraft().displayGuiScreen(new ShoutTagsGui(this));
                 return;
@@ -195,7 +200,7 @@ public class ShoutSettingsGui extends GuiScreen {
         for (GuiTextField field : this.fields) {
             if (field.isFocused() && field.textboxKeyTyped(typedChar, keyCode)) {
                 /* Only a number makes sense here, so anything else is dropped as it is typed. */
-                field.setText(field.getText().replaceAll("[^0-9.]", ""));
+                TextFields.keepNumber(field);
                 return;
             }
         }
