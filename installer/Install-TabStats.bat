@@ -111,7 +111,13 @@ function Get-Hash($algorithm, $path) {
 # Downloads to a .part file, checks the hash if one is given, and only then moves it into place.
 function Save-Download($url, $dest, $algorithm, $hash) {
     $part = "$dest.part"
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $part -Headers @{ 'User-Agent' = 'TabStats-Installer' }
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $part -Headers @{ 'User-Agent' = 'TabStats-Installer' }
+    } catch {
+        $reason = $_.Exception.Message
+        Remove-Item -LiteralPath $part -ErrorAction SilentlyContinue
+        throw "Download of $url failed. Check your internet connection and try again. ($reason)"
+    }
     if ($hash -and (Get-Hash $algorithm $part) -ne $hash) {
         Remove-Item -LiteralPath $part
         throw "Download of $url is damaged (wrong $algorithm). Try again."
@@ -153,14 +159,18 @@ try {
     $local = Get-ChildItem -LiteralPath $Here -Filter 'TabStats-*.jar' -File |
         Where-Object { $_.Name -notlike '*-sources*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $useLocal = $false
+    $problem = $null
     try {
         $release = Invoke-RestMethod -UseBasicParsing -Uri $ReleaseApi -Headers @{ 'User-Agent' = 'TabStats-Installer' }
         $asset = $release.assets | Where-Object { $_.name -like 'TabStats-*.jar' -and $_.name -notlike '*-sources*' } | Select-Object -First 1
-        if (-not $asset) { throw 'The latest TabStats release has no jar to download.' }
+        if (-not $asset) { $problem = 'The latest TabStats release has no jar to download.' }
     } catch {
-        if (-not $local) { throw }
+        $problem = "Cannot reach GitHub to find the latest TabStats release. Check your internet connection. ($($_.Exception.Message))"
+    }
+    if ($problem) {
+        if (-not $local) { throw $problem }
         $useLocal = $true
-        Write-Note "Cannot get the latest release from GitHub: $($_.Exception.Message)"
+        Write-Note $problem
         Write-Note "Using $($local.Name) from this folder instead - it may be older."
     }
     # Asks only when there is a choice; TABSTATS_NO_PAUSE means nobody is there to answer.
@@ -214,7 +224,11 @@ try {
     if (Test-Path -LiteralPath $vanillaJar) {
         Write-Done 'Already there'
     } else {
-        $index = Invoke-RestMethod -UseBasicParsing -Uri $MojangIndex
+        try {
+            $index = Invoke-RestMethod -UseBasicParsing -Uri $MojangIndex
+        } catch {
+            throw "Cannot reach Mojang to download the vanilla jar. Check your internet connection and try again. ($($_.Exception.Message))"
+        }
         $entry = $index.versions | Where-Object { $_.id -eq $McVersion } | Select-Object -First 1
         if (-not $entry) { throw "Mojang does not list $McVersion." }
         New-Item -ItemType Directory -Force -Path $VanillaDir | Out-Null
