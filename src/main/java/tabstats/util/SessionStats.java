@@ -235,7 +235,8 @@ public final class SessionStats {
         this.finalDied = false;
     }
 
-    private boolean isOwn(String name, String ownName) {
+    /** Whether a name is the player's own: the real one, or the nick they were seen taking. */
+    public boolean isOwn(String name, String ownName) {
         return name.equalsIgnoreCase(ownName) || name.equalsIgnoreCase(this.nick);
     }
 

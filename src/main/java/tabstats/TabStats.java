@@ -7,6 +7,7 @@ import tabstats.listener.AutoShoutListener;
 import tabstats.listener.BedAlertListener;
 import tabstats.listener.ObsidianAlertListener;
 import tabstats.listener.ChatListener;
+import tabstats.listener.EncounterListener;
 import tabstats.listener.GameOverlayListener;
 import tabstats.listener.GuiOpenListener;
 import tabstats.listener.InputListener;
@@ -46,7 +47,7 @@ public class TabStats implements ModInitializer {
         this.gameOverlayListener = new GameOverlayListener();
         this.registerListeners(statWorld, gameOverlayListener, new GuiOpenListener(), new InputListener(),
                 new ChatListener(), new AutoShoutListener(), new BedAlertListener(),
-                new ObsidianAlertListener());
+                new ObsidianAlertListener(), new EncounterListener());
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 

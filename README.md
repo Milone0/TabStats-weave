@@ -151,9 +151,10 @@ wheel while Tab is held.
 - **Blacklists...**: cheater and sniper tags in a `TAG` column (Bedwars only), from **Urchin**
   and **Xadia**. Each needs its own key; its settings say where to get one.
 - **Stat Columns...**: which columns are shown and in what order, per gamemode. This
-  includes **HP** (everyone's health, on by default) and **PING** (a player's usual ping,
-  off by default; Hypixel shows everyone with a ping of 1). **Sort teams** sorts each team
-  by one of the columns, highest first, instead of by name.
+  includes **HP** (everyone's health, on by default), **PING** (a player's usual ping,
+  off by default; Hypixel shows everyone with a ping of 1) and **SEEN** (how many
+  games you shared with a player since you started Minecraft, off by default). **Sort teams**
+  sorts each team by one of the columns, highest first, instead of by name.
 - **Shout Settings...**: what counts as a good player for `/bw shout`. It can also shout at
   the start of every game by itself, 4 players at most. In Solo it only does so with
   **In Solo** switched on (off by default), since everyone in the game would read it.
@@ -177,6 +178,10 @@ button beside it turns it on or off, and whatever is on is written green.
 - `/bw session` counts what the game writes in chat, so it is live and needs no key. It starts at
   zero with every start of Minecraft. If you were already nicked before that, nick yourself again,
   or your kills, finals and wins are missed.
+- `SEEN` helps to spot snipers: `×3` means this is the third game with that player, no matter
+  in which gamemodes. It shows from `×2` on and stands out from `×3` on. Your friends and party get
+  a number as well. Nicked players are counted by their nick, so a new nick starts over. The count
+  starts at zero with every start of Minecraft, and runs while the column is off too.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
 - Bordic and the PING column send the UUIDs of the players in your games to
   [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.

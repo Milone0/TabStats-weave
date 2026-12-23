@@ -257,8 +257,8 @@ shown value by `StatFormatting.number`, so `[123✫]` is 123 and `~85` is 85. A 
 still loading, a failed lookup, a nick, a winstreak shown as `-` - goes to the bottom of its
 team.
 
-`HP` and `PING` are *live* columns (`StatColumnLayout.isLive`): every gamemode's layout has
-them, so they move and toggle like the rest, but no game class produces them. `StatsTab` adds
+`HP`, `PING` and `SEEN` are *live* columns (`StatColumnLayout.isLive`): every gamemode's layout
+has them, so they move and toggle like the rest, but no game class produces them. `StatsTab` adds
 them to a copy of each row's stat map every frame. The chat commands skip live columns, since
 a looked-up player is usually not in the same game.
 
@@ -273,6 +273,16 @@ a looked-up player is usually not in the same game.
   while the column is on and the tab open; at most four at a time, answers kept 30 minutes, a
   minute's pause after any failure. Nicks and non-v4 UUIDs are never sent. The column is off by
   default (`HIDDEN_BY_DEFAULT`) because it sends every co-player's UUID to a third party.
+- `SEEN` is the number of games since the start of Minecraft that a player was in, all gamemodes
+  together and this one included, from the second on: `×2` gray, `×3` gold, `×5` and up red.
+  `Encounters` holds it and `EncounterListener` feeds it from the tab list, also while the column
+  is off, which it is by default. A game counts from 5 seconds after its start banner
+  (`SummaryBanner`, end banners excluded), once per world, so a pre-game lobby that is left again
+  does not count, nor does coming back into a running game. Chat-revealed players in a pre-game
+  lobby already show the count the coming game would make. Real accounts go by their v4 UUID;
+  nicks by their name, since their UUID belongs to nobody. The player's own nick is left out when
+  `SessionStats` saw it being taken. Kept in memory only; nothing is stored or sent anywhere. That
+  Skywars and Duels start with such a banner too has not been checked in a game of our own.
 
 ### Stats without a Hypixel key
 
@@ -589,7 +599,7 @@ public void onStartGame(StartGameEvent.Post event) {
     this.gameOverlayListener = new GameOverlayListener();
     this.registerListeners(statWorld, gameOverlayListener, new GuiOpenListener(), new InputListener(),
             new ChatListener(), new AutoShoutListener(), new BedAlertListener(),
-            new ObsidianAlertListener());
+            new ObsidianAlertListener(), new EncounterListener());
     this.applyModEnabled(ModConfig.getInstance().isModEnabled());
     CommandBus.register(new TabStatsCommand(),
             new GameStatsCommand("bw", Gamemodes.BEDWARS, "BW"),

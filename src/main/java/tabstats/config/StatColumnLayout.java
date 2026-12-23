@@ -30,17 +30,20 @@ public final class StatColumnLayout {
      * usual ping as bordic.xyz has recorded it - see {@link tabstats.playerapi.PingCache}.
      */
     public static final String PING = "PING";
+    /** In how many games since the start of Minecraft a player was - see {@link tabstats.util.Encounters}. */
+    public static final String SEEN = "SEEN";
     /**
      * Columns the tab fills while it is drawn instead of from the Hypixel stats. They are in every
      * gamemode's layout so they can be moved and switched off like the rest, but the chat commands
      * leave them out: a lookup of a player who is not here has nothing to put in them.
      */
-    private static final List<String> LIVE_COLUMNS = Collections.unmodifiableList(Arrays.asList(HP, PING));
+    private static final List<String> LIVE_COLUMNS = Collections.unmodifiableList(Arrays.asList(HP, PING, SEEN));
     /**
      * Columns that start out switched off. PING asks a third party about every player in the game,
-     * which nobody should get without having chosen it.
+     * which nobody should get without having chosen it. SEEN is empty for most players; games are
+     * counted while it is off as well, so it is right as soon as it is switched on.
      */
-    private static final List<String> HIDDEN_BY_DEFAULT = Collections.singletonList(PING);
+    private static final List<String> HIDDEN_BY_DEFAULT = Collections.unmodifiableList(Arrays.asList(PING, SEEN));
     /** Columns that hold text rather than a number, so there is nothing to sort the tab by. */
     private static final List<String> UNSORTABLE = Arrays.asList("TAG", "TITLE");
 
@@ -93,7 +96,7 @@ public final class StatColumnLayout {
         return Collections.unmodifiableList(columns);
     }
 
-    /** Whether a column is filled while the tab is drawn (HP, PING) rather than from the API. */
+    /** Whether a column is filled while the tab is drawn (HP, PING, SEEN) rather than from the API. */
     public static boolean isLive(String name) {
         return LIVE_COLUMNS.contains(normalize(name));
     }

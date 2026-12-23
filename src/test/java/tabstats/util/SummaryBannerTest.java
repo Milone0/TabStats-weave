@@ -45,6 +45,22 @@ class SummaryBannerTest {
     }
 
     @Test
+    void theSummaryAtTheEndIsToldApartFromTheStart() {
+        SummaryBanner banner = new SummaryBanner();
+
+        assertTrue(feed(banner, 0L, BAR, "Bed Wars", "§e§lProtect your bed", BAR));
+        assertFalse(banner.wasResult());
+        assertTrue(feed(banner, 1_000L, BAR, "Bed Wars", "§e§l1st Killer §7- Hans - 5", BAR));
+        assertTrue(banner.wasResult());
+        assertTrue(feed(banner, 2_000L, BAR, "Sumo Duel", "Hans §6§lWINNER!  §7Klaus", BAR));
+        assertTrue(banner.wasResult());
+        assertTrue(feed(banner, 2_500L, BAR, "SkyWars", "     §eWinner §7- Hans", BAR));
+        assertTrue(banner.wasResult());
+        assertTrue(feed(banner, 3_000L, BAR, "Sumo Duel", "§f§lOpponent: §b[MVP§c+§b] Winner123", BAR));
+        assertFalse(banner.wasResult());
+    }
+
+    @Test
     void chatBetweenBannersIsNotPartOfOne() {
         SummaryBanner banner = new SummaryBanner();
 

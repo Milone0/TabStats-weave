@@ -1,6 +1,7 @@
 package tabstats.util;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Tells from the chat when the waiting phase of a pre-game lobby is over.
@@ -28,9 +29,16 @@ public final class SummaryBanner {
     private static final long MAX_OPEN_MS = 3_000L;
     /** Longer than any summary Hypixel sends, so a lone bar cannot keep a banner open for good. */
     private static final int MAX_LINES = 40;
+    /**
+     * A line only the summary at the end of a game has: "1st Killer - Hans", "Winner - Hans",
+     * "Hans WINNER!". Not just the word anywhere: a Duels start banner names the opponent, who may
+     * be called Winner123.
+     */
+    private static final Pattern RESULT = Pattern.compile("^(1st Killer|Winners?)\\b|\\bWINNER!", Pattern.CASE_INSENSITIVE);
 
     private boolean open;
     private boolean challenge;
+    private boolean result;
     private int lines;
     private long openedAt;
 
@@ -56,6 +64,7 @@ public final class SummaryBanner {
 
             this.open = true;
             this.challenge = false;
+            this.result = false;
             this.lines = 0;
             this.openedAt = now;
             return false;
@@ -66,9 +75,22 @@ public final class SummaryBanner {
             if (isChallengeLine(formattedMessage)) {
                 this.challenge = true;
             }
+            if (isResultLine(formattedMessage)) {
+                this.result = true;
+            }
         }
 
         return false;
+    }
+
+    /** Whether the banner that closed last told how a game ended, rather than that one starts. */
+    public boolean wasResult() {
+        return this.result;
+    }
+
+    private static boolean isResultLine(String formattedMessage) {
+        String stripped = ChatColor.stripColor(formattedMessage);
+        return stripped != null && RESULT.matcher(stripped.trim()).find();
     }
 
     /** The headline of a challenge banner - "TEAM CHALLENGE ACTIVE!" in a team mode. */

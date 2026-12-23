@@ -231,6 +231,8 @@ public class StatColumnsGui extends GuiScreen {
         if (StatColumnLayout.PING.equals(column.getKey())) {
             // Says where the requests go before anyone switches it on
             name = name + " (bordic.xyz)";
+        } else if (StatColumnLayout.SEEN.equals(column.getKey())) {
+            name = name + " (games together)";
         } else if (StatColumnLayout.isLive(name)) {
             // Read from the game itself, not from the API
             name = name + " (live)";

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatColumnLayoutTest {
     private static final List<String> BEDWARS_DEFAULTS =
-            Arrays.asList("TAG", "STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING");
+            Arrays.asList("TAG", "STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING", "SEEN");
 
     private static List<String> keys(List<StatColumnLayout.Column> columns) {
         List<String> keys = new ArrayList<>();
@@ -50,13 +50,13 @@ class StatColumnLayoutTest {
     }
 
     @Test
-    void aFreshLayoutShowsEveryDefaultColumnButPing() {
+    void aFreshLayoutShowsEveryDefaultColumnButPingAndSeen() {
         StatColumnLayout layout = new StatColumnLayout();
 
         List<StatColumnLayout.Column> columns = layout.getColumns("BEDWARS");
         assertEquals(BEDWARS_DEFAULTS, keys(columns));
         for (StatColumnLayout.Column column : columns) {
-            assertEquals(!"PING".equals(column.getKey()), column.isEnabled(), column.getKey());
+            assertEquals(!Arrays.asList("PING", "SEEN").contains(column.getKey()), column.isEnabled(), column.getKey());
         }
     }
 
@@ -79,7 +79,7 @@ class StatColumnLayoutTest {
 
         assertTrue(layout.moveUp("BEDWARS", 1));
         assertTrue(layout.moveDown("BEDWARS", 2));
-        assertEquals(Arrays.asList("STAR", "TAG", "FKDR", "WS", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING"),
+        assertEquals(Arrays.asList("STAR", "TAG", "FKDR", "WS", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING", "SEEN"),
                 keys(layout.getColumns("BEDWARS")));
 
         assertTrue(layout.toggle("BEDWARS", 0));
@@ -118,6 +118,7 @@ class StatColumnLayoutTest {
         assertEquals(BEDWARS_DEFAULTS, keys(layout.getColumns("BEDWARS")));
         assertTrue(layout.getColumns("BEDWARS").get(0).isEnabled());
         assertFalse(layout.getColumns("BEDWARS").get(BEDWARS_DEFAULTS.indexOf("PING")).isEnabled());
+        assertFalse(layout.getColumns("BEDWARS").get(BEDWARS_DEFAULTS.indexOf("SEEN")).isEnabled());
     }
 
     @Test
@@ -134,7 +135,7 @@ class StatColumnLayoutTest {
                 + "]}"));
 
         List<StatColumnLayout.Column> columns = layout.getColumns("BEDWARS");
-        assertEquals(Arrays.asList("WINS", "FKDR", "TAG", "STAR", "WS", "FINALS", "WLR", "BBLR", "HP", "PING"), keys(columns));
+        assertEquals(Arrays.asList("WINS", "FKDR", "TAG", "STAR", "WS", "FINALS", "WLR", "BBLR", "HP", "PING", "SEEN"), keys(columns));
         assertFalse(columns.get(0).isEnabled());
         assertTrue(columns.get(1).isEnabled(), "a bare string counts as shown");
     }
@@ -167,6 +168,7 @@ class StatColumnLayoutTest {
             List<String> keys = keys(layout.getColumns(gamemode));
             assertTrue(keys.contains("HP"), gamemode);
             assertTrue(keys.contains("PING"), gamemode);
+            assertTrue(keys.contains("SEEN"), gamemode);
         }
 
         assertTrue(StatColumnLayout.isLive(" hp "));
@@ -230,7 +232,7 @@ class StatColumnLayoutTest {
         }
 
         // TAG holds text, so it is skipped; after the last column it is back to by name
-        assertEquals(Arrays.asList("STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING", null), seen);
+        assertEquals(Arrays.asList("STAR", "WS", "FKDR", "FINALS", "WLR", "WINS", "BBLR", "HP", "PING", "SEEN", null), seen);
     }
 
     @Test

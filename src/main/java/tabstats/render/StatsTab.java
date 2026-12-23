@@ -10,10 +10,12 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatString;
 import tabstats.util.ChatColor;
+import tabstats.util.Encounters;
 import tabstats.util.HealthLabels;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
 import tabstats.util.PlayerNames;
+import tabstats.util.SessionStats;
 import tabstats.util.StatFormatting;
 import com.google.common.collect.ComparisonChain;
 import com.google.common.collect.Ordering;
@@ -471,9 +473,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
                 ? Collections.<String, Stat>emptyMap()
                 : hPlayer.getGameStatsByKey(gamemode);
 
-        /* A chat-revealed player has no tab entry and no scoreboard line, so nothing live to show. */
-        if (chatRow == null && live.any()) {
-            stats = withLiveStats(stats, playerInfo, hPlayer, live);
+        if (live.any()) {
+            stats = withLiveStats(stats, playerInfo, hPlayer, chatRow, live);
         }
 
         return new Row(playerInfo, hPlayer, chatRow, stats, displayName(playerInfo, hPlayer, chatRow),
@@ -501,13 +502,15 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /**
-     * The API stats plus HP and PING. A copy: the API map belongs to the cached player and is
-     * shared by every frame.
+     * The API stats plus HP, PING and SEEN. A copy: the API map belongs to the cached player and
+     * is shared by every frame.
      */
-    private Map<String, Stat> withLiveStats(Map<String, Stat> apiStats, NetworkPlayerInfo playerInfo, HPlayer hPlayer, LiveColumns live) {
-        String health = live.hp ? healthOf(playerInfo, live) : null;
-        String ping = live.ping ? pingOf(playerInfo, hPlayer) : null;
-        if (health == null && ping == null) {
+    private Map<String, Stat> withLiveStats(Map<String, Stat> apiStats, NetworkPlayerInfo playerInfo, HPlayer hPlayer, ChatRevealedPlayer chatRow, LiveColumns live) {
+        // A chat-revealed player has no tab entry and no scoreboard line to read these from
+        String health = live.hp && chatRow == null ? healthOf(playerInfo, live) : null;
+        String ping = live.ping && chatRow == null ? pingOf(playerInfo, hPlayer) : null;
+        String seen = live.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null) : null;
+        if (health == null && ping == null && seen == null) {
             return apiStats;
         }
 
@@ -517,6 +520,9 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
         if (ping != null) {
             stats.put(StatColumnLayout.PING, new StatString(StatColumnLayout.PING, ping));
+        }
+        if (seen != null) {
+            stats.put(StatColumnLayout.SEEN, new StatString(StatColumnLayout.SEEN, seen));
         }
         return stats;
     }
@@ -544,6 +550,21 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
 
         return pingColor(usual) + "~" + usual;
+    }
+
+    /**
+     * "×3" for a player who is in a game with the client player for the third time, standing out
+     * from then on. Null for the first time, and for the client player, who is never counted but
+     * may be drawn under a nick.
+     */
+    private String seenOf(GameProfile profile, boolean preGame) {
+        int games = Encounters.get().gamesWith(profile.getId(), profile.getName(), preGame);
+        if (games < 2 || SessionStats.get().isOwn(profile.getName(), this.mc.thePlayer.getName())) {
+            return null;
+        }
+
+        ChatColor color = games < 3 ? ChatColor.GRAY : games < 5 ? ChatColor.GOLD : ChatColor.RED;
+        return color + "×" + games;
     }
 
     /** Coloured roughly like the vanilla ping bars. */
@@ -1076,31 +1097,35 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         private final boolean hp;
         private final boolean ping;
+        private final boolean seen;
         private final Scoreboard scoreboard;
         private final ScoreObjective healthObjective;
 
-        private LiveColumns(boolean hp, boolean ping, Scoreboard scoreboard, ScoreObjective healthObjective) {
+        private LiveColumns(boolean hp, boolean ping, boolean seen, Scoreboard scoreboard, ScoreObjective healthObjective) {
             this.hp = hp;
             this.ping = ping;
+            this.seen = seen;
             this.scoreboard = scoreboard;
             this.healthObjective = healthObjective;
         }
 
         private boolean any() {
-            return this.hp || this.ping;
+            return this.hp || this.ping || this.seen;
         }
 
         private static LiveColumns of(List<StatColumnLayout.Column> columns, Scoreboard scoreboard) {
             boolean hp = false;
             boolean ping = false;
+            boolean seen = false;
             if (columns != null) {
                 for (StatColumnLayout.Column column : columns) {
                     hp |= StatColumnLayout.HP.equals(column.getKey());
                     ping |= StatColumnLayout.PING.equals(column.getKey());
+                    seen |= StatColumnLayout.SEEN.equals(column.getKey());
                 }
             }
 
-            return new LiveColumns(hp, ping, scoreboard, hp ? healthObjective(scoreboard) : null);
+            return new LiveColumns(hp, ping, seen, scoreboard, hp ? healthObjective(scoreboard) : null);
         }
 
         /** The first displayed objective titled like health, or null when none is. */

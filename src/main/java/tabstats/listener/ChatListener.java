@@ -9,6 +9,7 @@ import tabstats.playerapi.WorldLoader;
 import tabstats.shout.ShoutRequest;
 import tabstats.shout.Shouter;
 import tabstats.util.ChatNameParser;
+import tabstats.util.Encounters;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
 import tabstats.util.HypixelServer;
@@ -83,6 +84,7 @@ public class ChatListener {
         if (this.banner.offer(message.getFormattedText())) {
             statWorld.clearChatRevealed();
             LobbyParties.get().reset();
+            noteGameStart();
             return;
         }
 
@@ -118,6 +120,17 @@ public class ChatListener {
         }
 
         statWorld.revealFromChat(name);
+    }
+
+    /** The banner that ends a game is one too, but coming back into a game must not count it again. */
+    private void noteGameStart() {
+        if (this.banner.wasResult() || Gamemodes.resolveCurrent() == null) {
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        Encounters.get().enterWorld(Minecraft.getMinecraft().theWorld, now);
+        Encounters.get().gameStarted(now);
     }
 
     private void countForSession(String line) {

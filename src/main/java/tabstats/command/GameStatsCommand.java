@@ -379,8 +379,8 @@ public class GameStatsCommand extends Command {
     }
 
     /**
-     * Every stat of this gamemode, in the configured order, hidden ones included. HP and PING are
-     * left out: they belong to the tab, not to a lookup.
+     * Every stat of this gamemode, in the configured order, hidden ones included. The live
+     * columns, like HP, are left out: they belong to the tab, not to a lookup.
      */
     private Set<String> knownStats() {
         Set<String> names = new LinkedHashSet<>();
