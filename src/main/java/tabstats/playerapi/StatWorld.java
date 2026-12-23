@@ -111,6 +111,25 @@ public class StatWorld {
         // a reload still waiting for its turn is dropped, so its player has to be allowed another.
         refreshed.clear();
         loads.releaseIdle();
+        reloadChatRevealed();
+    }
+
+    /**
+     * Starts the loads that players known only from chat are missing. They have no entity, so the
+     * tick never does, and as they are revealed already, their next message does not either.
+     */
+    private void reloadChatRevealed() {
+        for (ChatRevealedPlayer player : getChatRevealedPlayers()) {
+            if (!player.hasRealProfile()) {
+                continue;
+            }
+
+            UUID uuid = player.getUuid();
+            HPlayer known = getPlayerByUUID(uuid);
+            if (known == null ? this.loads.claim(uuid) : claimRefresh(uuid, known)) {
+                startLoad(uuid, player.getName(), null);
+            }
+        }
     }
 
     /**
@@ -434,7 +453,7 @@ public class StatWorld {
     }
 
     /** Adds a reveal unless the lobby it was looked up for has been left in the meantime. */
-    private boolean revealIfStillCurrent(int generation, String key, ChatRevealedPlayer player) {
+    boolean revealIfStillCurrent(int generation, String key, ChatRevealedPlayer player) {
         synchronized (this.chatRevealed) {
             if (generation != this.chatGeneration) {
                 return false;

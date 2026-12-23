@@ -384,6 +384,10 @@ are dropped; one whose request is out at that moment is only marked as interrupt
 over if what it brings back is of no use any more. A player Hypixel would refuse right now
 keeps the old stats on screen until the new ones can be had.
 
+Switching the mod back on (`StatWorld.rerenderTabList`) drops the waiting loads as well. The tick
+starts them again for everyone with an entity; players known only from chat have none, so theirs
+are started again right there.
+
 That refusal is known in advance: `HypixelAPI` remembers every player it asked for, or was
 refused, for 60 s (`COOLDOWNS`), and in that time throws `PlayerCooldownException` without
 sending anything. See also *Two kinds of HTTP 429* in §10.

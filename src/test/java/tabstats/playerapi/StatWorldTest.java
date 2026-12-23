@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -145,6 +148,33 @@ class StatWorldTest {
 
         assertFalse(failing.isLoading(HANS));
         assertSame(old, failing.getPlayerByUUID(HANS));
+    }
+
+    @Test
+    void switchingBackOnLoadsPlayersFromChatAgain() throws InterruptedException {
+        BlockingQueue<UUID> asked = new LinkedBlockingQueue<>();
+        StatWorld recording = new StatWorld() {
+            @Override
+            void loadStats(PlayerLoads.Load load) {
+                asked.add(load.uuid);
+            }
+        };
+        UUID nick = UUID.nameUUIDFromBytes(new byte[]{1});
+        recording.revealIfStillCurrent(0, "hans", new ChatRevealedPlayer(HANS, "Hans", true));
+        recording.revealIfStillCurrent(0, "klaus", new ChatRevealedPlayer(KLAUS, "Klaus", true));
+        recording.revealIfStillCurrent(0, "nick", new ChatRevealedPlayer(nick, "Nick", false));
+        // Klaus has his stats already, Hans is still waiting for a throttle to lift
+        recording.addPlayer(KLAUS, new HPlayer(KLAUS, "Klaus"));
+        assertTrue(recording.loads.claim(HANS));
+        PlayerLoads.Load waiting = recording.loads.open(HANS, "Hans", null);
+
+        recording.rerenderTabList();
+
+        assertFalse(recording.loads.begin(waiting), "replaced by a new one");
+        assertEquals(HANS, asked.poll(5, TimeUnit.SECONDS));
+        assertTrue(recording.isLoading(HANS));
+        assertFalse(recording.isLoading(KLAUS));
+        assertFalse(recording.isLoading(nick));
     }
 
     @Test
