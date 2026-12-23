@@ -196,4 +196,101 @@ class ModConfigTest {
         assertEquals("urchin-key", keys.get("UrchinApiKey").getAsString());
         assertFalse(keys.has("ApiKey"));
     }
+
+    /** A folder in the file's place is there but cannot be read, like a file another program has locked. */
+    private File lock() throws IOException {
+        File aside = this.folder.resolve("aside.json").toFile();
+        Files.move(configFile().toPath(), aside.toPath());
+        Files.createDirectory(configFile().toPath());
+        return aside;
+    }
+
+    private void unlock(File aside) throws IOException {
+        Files.delete(configFile().toPath());
+        Files.move(aside.toPath(), configFile().toPath());
+    }
+
+    private JsonObject saved() throws IOException {
+        return new JsonParser().parse(read(configFile())).getAsJsonObject();
+    }
+
+    @Test
+    void aFileLockedAtStartIsNotSavedOver() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": false, \"ApiKey\": \"hypixel-key\", \"BedAlert\": true }");
+        File aside = lock();
+        ModConfig config = loaded();
+        config.save();
+        assertTrue(configFile().isDirectory());
+
+        unlock(aside);
+        config.retryRead();
+
+        assertEquals("hypixel-key", config.getApiKey());
+        assertTrue(config.isBedAlertEnabled());
+        assertEquals("hypixel-key", saved().get("ApiKey").getAsString());
+        assertTrue(saved().get("BedAlert").getAsBoolean());
+    }
+
+    @Test
+    void aSaveAfterAFailedStartReadsTheFileFirst() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": false, \"ApiKey\": \"hypixel-key\" }");
+        File aside = lock();
+        ModConfig config = loaded();
+        unlock(aside);
+
+        config.setUrchinApiKey("urchin-key");
+        config.save();
+
+        assertEquals("hypixel-key", saved().get("ApiKey").getAsString());
+        assertEquals("urchin-key", saved().get("UrchinApiKey").getAsString());
+        assertFalse(saved().get("ModEnabled").getAsBoolean());
+    }
+
+    @Test
+    void aHandEditThatIsLockedAtFirstIsStillPickedUp() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": false, \"ApiKey\": \"old-key\" }");
+        ModConfig config = loaded();
+        write(configFile(), "{ \"ModEnabled\": false, \"ApiKey\": \"new-key\" }");
+        File aside = lock();
+        assertTrue(configFile().setLastModified(aside.lastModified()));
+
+        assertEquals("old-key", config.getApiKey());
+        config.setBedAlertEnabled(true);
+        config.save();
+        unlock(aside);
+        config.retryRead();
+
+        assertEquals("new-key", config.getApiKey());
+        assertEquals("new-key", saved().get("ApiKey").getAsString());
+        assertTrue(saved().get("BedAlert").getAsBoolean());
+    }
+
+    @Test
+    void aSaveKeepsAKeyEditedByHand() throws IOException {
+        ModConfig config = loaded();
+        config.setModEnabled(false);
+        config.save();
+        write(configFile(), "{ \"ApiKey\": \"by-hand\" }");
+
+        config.setBedAlertEnabled(true);
+        config.save();
+
+        assertEquals("by-hand", saved().get("ApiKey").getAsString());
+        assertTrue(saved().get("BedAlert").getAsBoolean());
+    }
+
+    @Test
+    void aKeyFromTheMenuWinsOverTheFileAndLeavesTheOthersAlone() throws IOException {
+        ModConfig config = loaded();
+        config.setModEnabled(false);
+        config.setApiKey("old-key");
+        config.save();
+        write(configFile(), "{ \"ApiKey\": \"old-key\", \"UrchinApiKey\": \"by-hand\" }");
+
+        config.setApiKey("from-menu");
+        config.save();
+
+        assertEquals("from-menu", saved().get("ApiKey").getAsString());
+        assertEquals("by-hand", saved().get("UrchinApiKey").getAsString());
+    }
 }

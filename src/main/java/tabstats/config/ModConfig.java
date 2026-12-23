@@ -62,6 +62,19 @@ public class ModConfig {
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
     private long configLastLoaded = -1L;
+    /** Reads of a file that is locked for a moment, e.g. by a virus scanner, before the start goes on without it. */
+    private static final int START_READ_ATTEMPTS = 4;
+    private static final long START_READ_PAUSE_MS = 100L;
+    private static final long READ_RETRY_MS = 5_000L;
+    /** Whether the settings came from config.json. Until then they are only defaults, and never saved over it. */
+    private boolean settingsRead;
+    /** A save that had to wait because config.json could not be read. */
+    private boolean savePending;
+    private boolean retryScheduled;
+    /** Keeps a file that stays locked from filling the log. */
+    private boolean readFailureLogged;
+    /** Keys set in the menu and not saved yet: what config.json says about them is out of date. */
+    private final Set<ModConfigNames> unsavedKeys = EnumSet.noneOf(ModConfigNames.class);
 
     private ModConfig() {
     }
@@ -95,6 +108,7 @@ public class ModConfig {
     public synchronized void setXadiaApiKey(String key) {
         if (!normalizeKey(key).equals(normalizeKey(this.xadiaApiKey))) {
             this.xadiaApiKey = key;
+            this.unsavedKeys.add(XADIA_API_KEY);
         }
     }
 
@@ -173,12 +187,14 @@ public class ModConfig {
         // Only update if the key actually changed
         if (!normalizeKey(key).equals(normalizeKey(this.apiKey))) {
             this.apiKey = key;
+            this.unsavedKeys.add(APIKEY);
         }
     }
 
     public synchronized void setUrchinApiKey(String key) {
         if (!normalizeKey(key).equals(normalizeKey(this.urchinApiKey))) {
             this.urchinApiKey = key;
+            this.unsavedKeys.add(URCHIN_API_KEY);
         }
     }
 
@@ -242,10 +258,15 @@ public class ModConfig {
         return this.shoutSettings;
     }
 
-    private void reloadKeysFromDiskIfNeeded() {
+    /**
+     * Takes over keys edited in config.json by hand, except for those set in the menu since.
+     *
+     * @return false when the file could not be read at all, so may hold keys not known here
+     */
+    private boolean reloadKeysFromDiskIfNeeded() {
         File file = getFile();
         if (!file.exists()) {
-            return;
+            return true;
         }
 
         long modified = file.lastModified();
@@ -254,6 +275,10 @@ public class ModConfig {
             JsonObject config;
             try {
                 config = readConfig();
+            } catch (IOException ex) {
+                // Not marked as read, so the next caller tries again; the keys in use stay
+                logReadFailure(ex);
+                return false;
             } catch (UnreadableConfigException ex) {
                 /*
                  * A typo, or an editor half way through saving: the keys in use stay, rather than
@@ -266,11 +291,12 @@ public class ModConfig {
                 if (this.urchinApiKey == null) this.urchinApiKey = getString(salvaged, URCHIN_API_KEY);
                 if (this.xadiaApiKey == null) this.xadiaApiKey = getString(salvaged, XADIA_API_KEY);
                 this.configLastLoaded = modified;
-                return;
+                return true;
             }
-            String freshKey = getString(config, APIKEY);
-            String freshUrchinKey = getString(config, URCHIN_API_KEY);
-            String freshXadiaKey = getString(config, XADIA_API_KEY);
+            this.readFailureLogged = false;
+            String freshKey = freshKey(config, APIKEY, this.apiKey);
+            String freshUrchinKey = freshKey(config, URCHIN_API_KEY, this.urchinApiKey);
+            String freshXadiaKey = freshKey(config, XADIA_API_KEY, this.xadiaApiKey);
             boolean keyEdited = isEdited(this.apiKey, freshKey);
             boolean urchinEdited = isEdited(this.urchinApiKey, freshUrchinKey);
             boolean xadiaEdited = isEdited(this.xadiaApiKey, freshXadiaKey);
@@ -288,6 +314,19 @@ public class ModConfig {
                     || (xadiaEdited && isTagSourceEnabled(TagSource.XADIA))) {
                 onApiKeyChanged();
             }
+        }
+        return true;
+    }
+
+    /** A key as config.json has it, or the one in use when that was set in the menu and not saved yet. */
+    private String freshKey(JsonObject config, ModConfigNames name, String current) {
+        return this.unsavedKeys.contains(name) ? current : getString(config, name);
+    }
+
+    private void logReadFailure(IOException ex) {
+        if (!this.readFailureLogged) {
+            this.readFailureLogged = true;
+            Log.warn("Could not open the config " + getFile() + " - trying again, and saving nothing until then", ex);
         }
     }
 
@@ -337,15 +376,21 @@ public class ModConfig {
         }
     }
 
-    private synchronized void loadConfigFromFile() {
+    /** @return false when the file is there but could not be read; everything is then left as it was */
+    private synchronized boolean loadConfigFromFile(int attempts) {
         if (!getFile().exists()) {
             makeFile();
         }
+        // Before reading: an edit in between then counts as new
+        long modified = getFile().lastModified();
 
         // One parse for every setting, instead of one per setting
         JsonObject config;
         try {
-            config = readConfig();
+            config = readConfig(attempts);
+        } catch (IOException ex) {
+            logReadFailure(ex);
+            return false;
         } catch (UnreadableConfigException ex) {
             /*
              * Everything else starts from its default, but a typo somewhere in the file is no
@@ -354,9 +399,9 @@ public class ModConfig {
             keepUnreadable(ex);
             config = salvageKeys(ex.text);
         }
-        apiKey = getString(config, APIKEY);
-        urchinApiKey = getString(config, URCHIN_API_KEY);
-        xadiaApiKey = getString(config, XADIA_API_KEY);
+        apiKey = freshKey(config, APIKEY, apiKey);
+        urchinApiKey = freshKey(config, URCHIN_API_KEY, urchinApiKey);
+        xadiaApiKey = freshKey(config, XADIA_API_KEY, xadiaApiKey);
         xadiaVerifiedOnly = getBoolean(config, XADIA_VERIFIED_ONLY, true);
         loadTagSources(config);
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
@@ -373,7 +418,10 @@ public class ModConfig {
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
         statColumns.loadSortFrom(getJsonObject(config, TAB_SORT));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
-        configLastLoaded = getFile().lastModified();
+        configLastLoaded = modified;
+        settingsRead = true;
+        readFailureLogged = false;
+        return true;
     }
 
     /**
@@ -434,11 +482,50 @@ public class ModConfig {
         return configFile;
     }
 
-    public void init() {
-        loadConfigFromFile();
+    public synchronized void init() {
+        if (!loadConfigFromFile(START_READ_ATTEMPTS)) {
+            scheduleReadRetry();
+        }
     }
 
+    private void scheduleReadRetry() {
+        if (!this.retryScheduled) {
+            this.retryScheduled = true;
+            Handler.scheduleOnClientThread(this::retryRead, READ_RETRY_MS);
+        }
+    }
+
+    /** Catches up on a read that failed, and on the save that had to wait for it. Client thread. */
+    synchronized void retryRead() {
+        this.retryScheduled = false;
+        if (this.savePending) {
+            save();
+        } else if (!this.settingsRead && !readSettingsLate()) {
+            scheduleReadRetry();
+        }
+    }
+
+    /** The settings arrive after the start: what was loaded until then went by the defaults. */
+    private boolean readSettingsLate() {
+        if (!loadConfigFromFile(1)) {
+            return false;
+        }
+        onApiKeyChanged();
+        return true;
+    }
+
+    /**
+     * Writes everything to config.json. While that cannot be read nothing is written, since it may
+     * hold keys not known here - the save is then made up for once it can.
+     */
     public synchronized void save() {
+        if ((!this.settingsRead && !readSettingsLate()) || !reloadKeysFromDiskIfNeeded()) {
+            this.savePending = true;
+            scheduleReadRetry();
+            return;
+        }
+        this.savePending = false;
+
         LinkedHashMap<String, Object> map = new LinkedHashMap<>();
         map.put(MOD_ENABLED.toString(), this.modEnabled);
         map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
@@ -454,50 +541,49 @@ public class ModConfig {
         map.put(TAB_SORT.toString(), this.statColumns.sortToSerializable());
         map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
         File file = getFile();
-        keepIfEditedUnreadable(file);
         try {
             writeAtomically(file, Handler.getGson().toJson(map));
             configLastLoaded = file.lastModified();
+            unsavedKeys.clear();
         } catch (Exception ex) {
             // Worth a line in the log: an API key that was not written is gone after a restart
             Log.warn("Could not save the config to " + file, ex);
         }
     }
 
-    /**
-     * A save is about to write over a file edited by hand since it was last read. Should that edit
-     * have left it unreadable, a copy is kept first - whatever else was typed into it survives.
-     */
-    private void keepIfEditedUnreadable(File file) {
-        if (!file.exists() || file.lastModified() == this.configLastLoaded) {
-            return;
-        }
-
-        try {
-            readConfig();
-        } catch (UnreadableConfigException ex) {
-            keepUnreadable(ex);
+    /** Tries again after a short pause when the file cannot be opened. */
+    private JsonObject readConfig(int attempts) throws IOException, UnreadableConfigException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return readConfig();
+            } catch (IOException ex) {
+                if (attempt >= attempts) {
+                    throw ex;
+                }
+                try {
+                    Thread.sleep(START_READ_PAUSE_MS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw ex;
+                }
+            }
         }
     }
 
     /**
      * The whole config file, or null when there is none.
      *
+     * @throws IOException when there is one but it cannot be opened, which says nothing about what is in it
      * @throws UnreadableConfigException when there is one but it is not a JSON object - an empty
      *         file included, which is what an editor leaves behind half way through saving
      */
-    private JsonObject readConfig() throws UnreadableConfigException {
+    private JsonObject readConfig() throws IOException, UnreadableConfigException {
         File file = getFile();
         if (!file.exists()) {
             return null;
         }
 
-        String text;
-        try {
-            text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new UnreadableConfigException("", ex);
-        }
+        String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
 
         // Notepad and some other editors put a byte order mark in front, which is no JSON
         String json = text.startsWith("\uFEFF") ? text.substring(1) : text;
