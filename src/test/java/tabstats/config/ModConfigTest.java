@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -311,5 +313,66 @@ class ModConfigTest {
 
         assertEquals("from-menu", saved().get("ApiKey").getAsString());
         assertEquals("by-hand", saved().get("UrchinApiKey").getAsString());
+    }
+
+    /** Collects what the player is told, while there is one. */
+    private static final class TellingConfig extends ModConfig {
+        private final List<String> told = new ArrayList<>();
+        private boolean inGame = true;
+
+        private TellingConfig(File file) {
+            super(file);
+        }
+
+        @Override
+        boolean tellPlayer(String message) {
+            if (this.inGame) {
+                this.told.add(message);
+            }
+            return this.inGame;
+        }
+
+        private void retry(int times) {
+            for (int i = 0; i < times; i++) {
+                retry();
+            }
+        }
+    }
+
+    @Test
+    void aLockThatLastsIsToldOnce() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": false }");
+        TellingConfig config = new TellingConfig(configFile());
+        config.init();
+        File aside = lock();
+        config.save();
+
+        config.retry(ModConfig.FAILED_RETRIES_BEFORE_TELLING - 1);
+        assertEquals(0, config.told.size());
+        config.retry(10);
+        assertEquals(1, config.told.size());
+
+        // Over, and locked once more: that is a new one to tell about
+        unlock(aside);
+        config.retry();
+        lock();
+        config.save();
+        config.retry(10);
+        assertEquals(2, config.told.size());
+    }
+
+    @Test
+    void aLockAtStartIsToldOnceThereIsAPlayer() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": false }");
+        lock();
+        TellingConfig config = new TellingConfig(configFile());
+        config.inGame = false;
+        config.init();
+        config.retry(10);
+        assertEquals(0, config.told.size());
+
+        config.inGame = true;
+        config.retry(2);
+        assertEquals(1, config.told.size());
     }
 }

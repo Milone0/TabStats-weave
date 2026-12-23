@@ -2,8 +2,10 @@ package tabstats.config;
 
 import tabstats.TabStats;
 import tabstats.playerapi.api.BlacklistTags;
+import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 import tabstats.util.Log;
+import tabstats.util.OwnChat;
 import net.minecraft.client.Minecraft;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -50,6 +52,8 @@ public class ModConfig {
     private static final int START_READ_ATTEMPTS = 4;
     private static final long START_READ_PAUSE_MS = 100L;
     private static final long RETRY_MS = 5_000L;
+    /** Retries in a row that fail before the player is told: a short lock is made up for unnoticed. */
+    static final int FAILED_RETRIES_BEFORE_TELLING = 3;
 
     private String apiKey;
     private String urchinApiKey;
@@ -72,6 +76,9 @@ public class ModConfig {
     /** A save that is still to be made up for, because config.json could not be read or written. */
     private boolean savePending;
     private boolean retryScheduled;
+    private int failedRetries;
+    /** Whether the player was told about the lock going on right now. */
+    private boolean lockTold;
     /** Keep a file that stays locked from filling the log. */
     private boolean readFailureLogged;
     private boolean writeFailureLogged;
@@ -505,6 +512,20 @@ public class ModConfig {
         } else if (!this.settingsRead && !readSettingsLate()) {
             scheduleRetry();
         }
+
+        if (!this.retryScheduled) {
+            this.failedRetries = 0;
+            this.lockTold = false;
+        } else if (!this.lockTold && ++this.failedRetries >= FAILED_RETRIES_BEFORE_TELLING) {
+            // Nobody to tell in the main menu: the next retry tries again
+            this.lockTold = tellPlayer(ChatColor.RED + "Can't save your settings: " + getFile().getName()
+                    + " is locked. Changes are lost when you quit.");
+        }
+    }
+
+    /** @return false when there is no player to tell. Replaced in the tests, which have no chat. */
+    boolean tellPlayer(String message) {
+        return OwnChat.tell(message);
     }
 
     /** The settings arrive after the start: what was loaded until then went by the defaults. */

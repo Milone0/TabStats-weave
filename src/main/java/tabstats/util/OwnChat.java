@@ -28,16 +28,24 @@ public final class OwnChat {
     private OwnChat() {
     }
 
-    /** Shows a line marked as coming from TabStats. The text brings its own colour. */
-    public static void tell(String text) {
-        show(PREFIX + text);
+    /**
+     * Shows a line marked as coming from TabStats. The text brings its own colour.
+     *
+     * @return false when there is no player to show it to
+     */
+    public static boolean tell(String text) {
+        return show(PREFIX + text);
     }
 
-    /** Shows a line in the player's chat, if there is a player. */
-    public static void show(String text) {
+    /**
+     * Shows a line in the player's chat, if there is a player.
+     *
+     * @return false when there is none
+     */
+    public static boolean show(String text) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc == null || mc.thePlayer == null || text == null) {
-            return;
+            return false;
         }
 
         IChatComponent line = new ChatComponentText(text);
@@ -54,6 +62,7 @@ public final class OwnChat {
         } finally {
             printing = false;
         }
+        return true;
     }
 
     /** Whether the line is one the mod printed itself, rather than one from the server. */
