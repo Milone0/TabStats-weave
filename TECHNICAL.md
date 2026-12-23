@@ -228,6 +228,9 @@ keeps working if Lunar ever subclasses `GuiIngame`, since the reflection walks t
 hierarchy. `setAccessible(true)` is enough even though the field is `final` — the JVM
 permits writing non-static final fields through reflection once access is granted.
 
+`StatsTab` only draws. `TabRows` puts the rows together every frame - who is listed, in what order,
+under what name - as `TabRow`s, and `LiveStats` adds the columns that come from the game itself.
+
 The width argument from vanilla is ignored; `StatsTab` sizes the list itself. The name column
 is as wide as the widest name shown, up to a bold `[YOUTUBE]` and 16 characters, and each stat
 column as wide as its header or widest value. If the result is wider than the screen - many
@@ -241,7 +244,7 @@ tab actually shows is decided one step later by `StatColumnLayout`, edited in `/
 
 - `GameOverlayListener.visibleColumns` takes the gamemode's switched-on columns, in layout
   order. They become the headers, so the headers are there before anyone's stats have loaded.
-- `StatsTab.resolveRow` looks each row's values up by column key
+- `TabRows.resolveRow` looks each row's values up by column key
   (`HPlayer.getGameStatsByKey`), so every value lands under the header of the same name.
 - The chat commands reorder and filter the stat list with `StatColumnLayout.apply` instead.
 
@@ -251,14 +254,14 @@ dropped, so a column added in a later version shows up instead of silently disap
 order is stored per gamemode under `StatColumns` in `config.json`.
 
 Each gamemode can also sort the tab by one number column (the *Sort teams* button), stored
-under `TabSort` in `config.json`. `StatsTab.sortWithinTeams` sorts each team by it, highest
+under `TabSort` in `config.json`. `TabRows.sortWithinTeams` sorts each team by it, highest
 first; the teams keep their order and the spectators stay last. The number is read from the
 shown value by `StatFormatting.number`, so `[123✫]` is 123 and `~85` is 85. A row without one -
 still loading, a failed lookup, a nick, a winstreak shown as `-` - goes to the bottom of its
 team.
 
 `HP`, `PING` and `SEEN` are *live* columns (`StatColumnLayout.isLive`): every gamemode's layout
-has them, so they move and toggle like the rest, but no game class produces them. `StatsTab` adds
+has them, so they move and toggle like the rest, but no game class produces them. `LiveStats` adds
 them to a copy of each row's stat map every frame. The chat commands skip live columns, since
 a looked-up player is usually not in the same game.
 
@@ -424,7 +427,7 @@ name becomes known is when that player writes something, so `ChatListener` feeds
    UUID and drawn as `[NICKED]`, and no skin is requested for it.
 2. leaves the stats to the next tick, which loads those players into the same cache as everyone else.
 
-`StatsTab.appendChatRevealed` then makes up a `NetworkPlayerInfo` per revealed player and
+`TabRows.appendChatRevealed` then makes up a `NetworkPlayerInfo` per revealed player and
 appends it below the real entries, skipping anyone the server does list. Those rows are
 drawn from the API rank instead of a team prefix (they have no team) and get no scoreboard
 column (they are not on the scoreboard).
@@ -449,7 +452,7 @@ nobody.
 Reveals are retired three ways, because a pre-game lobby does not always sit on its own
 world and the game starting is therefore not always a world change:
 
-- `StatsTab.appendChatRevealed` drops a player the moment the server lists them in the tab
+- `TabRows.appendChatRevealed` drops a player the moment the server lists them in the tab
   list itself, which is exactly what happens when the game starts. Their own entry, drawn
   with the server's formatting, takes over.
 - `ChatListener` clears the lot on the game's start and end summary, which also catches

@@ -2,37 +2,26 @@ package tabstats.render;
 
 import tabstats.TabStats;
 import tabstats.config.StatColumnLayout;
-import tabstats.playerapi.ChatRevealedPlayer;
-import tabstats.playerapi.HPlayer;
-import tabstats.playerapi.PingCache;
-import tabstats.playerapi.StatWorld;
 import tabstats.listener.GameOverlayListener;
 import tabstats.playerapi.api.stats.Stat;
-import tabstats.playerapi.api.stats.StatString;
+import tabstats.render.TabRow.LookupState;
 import tabstats.util.ChatColor;
-import tabstats.util.Encounters;
-import tabstats.util.HealthLabels;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
-import tabstats.util.PlayerNames;
 import tabstats.util.SessionStats;
 import tabstats.util.StatFormatting;
-import com.google.common.collect.ComparisonChain;
-import com.google.common.collect.Ordering;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiIngame;
 import net.minecraft.client.gui.GuiPlayerTabOverlay;
 import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EnumPlayerModelParts;
 import net.minecraft.scoreboard.IScoreObjectiveCriteria;
 import net.minecraft.scoreboard.ScoreObjective;
-import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
@@ -43,19 +32,14 @@ import org.apache.commons.lang3.text.WordUtils;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
+/** Draws the tab list with the stats. Who is in it and what each row says comes from {@link TabRows}. */
 public class StatsTab extends GuiPlayerTabOverlay {
-    private static final Ordering<NetworkPlayerInfo> PLAYER_ORDERING = Ordering.from(new StatsTab.PlayerComparator());
-    private static final int MAX_TAB_PLAYERS = 80;
     /** The widest the name column gets: the longest rank in front of the longest name. */
     private static final String MAX_RANK_SAMPLE = ChatColor.BOLD + "[YOUTUBE] WWWWWWWWWWWWWWWW";
     private static final String NAME_HEADER = ChatColor.BOLD + "NAME";
@@ -89,8 +73,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private final TabScroll scroll = new TabScroll();
     /** When this list was last drawn, so the scroll wheel only acts while it is on screen. */
     private long lastRenderedAt;
-    /** Tab entries the mod makes up for players that only chat revealed, keyed by their UUID. */
-    private final Map<UUID, NetworkPlayerInfo> syntheticInfos = new HashMap<>();
+    private final TabRows rows;
     /** Pixel widths of stat values. They hardly change between frames, and measuring is not free. */
     private final Map<String, Integer> textWidths = new HashMap<>();
     private static final int MAX_CACHED_WIDTHS = 4096;
@@ -101,6 +84,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         super(mcIn, guiIngameIn);
         this.mc = mcIn;
         this.guiIngame = guiIngameIn;
+        this.rows = new TabRows(mcIn, this::getPlayerName);
     }
 
     public void setRenderHeaderFooter(boolean renderHeaderFooterIn) {
@@ -178,6 +162,14 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
     
     /**
+     * The server-listed players the tab draws a row for, sorted by team as the tab sorts them
+     * before any stat sorting. Chat-revealed players are not part of it. Call on the client thread.
+     */
+    public List<NetworkPlayerInfo> listedPlayers() {
+        return this.rows.listedPlayers();
+    }
+
+    /**
      * @param columns the stat columns to draw, in order. They come from the column layout rather
      *                than from anyone's stats, so the headers are there no matter whose stats
      *                have loaded, and each value is drawn under the column of the same name.
@@ -186,30 +178,16 @@ public class StatsTab extends GuiPlayerTabOverlay {
      */
     public void renderNewPlayerlist(ScoreObjective scoreObjectiveIn, List<StatColumnLayout.Column> columns, String gamemode, String sortKey) {
         this.lastRenderedAt = Minecraft.getSystemTime();
-        NetHandlerPlayClient netHandler = this.mc.thePlayer.sendQueue;
-        StatWorld statWorld = TabStats.getTabStats().getStatWorld();
-        List<NetworkPlayerInfo> playerList = collectEligiblePlayers(netHandler, statWorld);
-        Map<UUID, ChatRevealedPlayer> chatRows = appendChatRevealed(playerList, statWorld);
+        boolean preGame = inPreGameLobby();
+        // Every row is there up front: the column widths, and the cache line, depend on all of them
+        List<TabRow> rows = this.rows.collect(TabStats.getTabStats().getStatWorld(), gamemode,
+                LiveStats.of(columns, preGame, this.mc.theWorld), sortKey);
+        int playerListSize = rows.size();
 
         ScaledResolution scaledRes = new ScaledResolution(this.mc);
         int baseY = 20;
         int fontHeight = this.mc.fontRendererObj.FONT_HEIGHT;
         int textColor = ChatColor.WHITE.getRGB();
-
-        playerList = playerList.subList(0, Math.min(playerList.size(), MAX_TAB_PLAYERS));
-        int playerListSize = playerList.size();
-
-        boolean preGame = inPreGameLobby();
-        LiveColumns live = LiveColumns.of(columns, preGame, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
-
-        // Every row is resolved up front: the column widths, and the cache line, depend on all of them
-        List<Row> rows = new ArrayList<>(playerListSize);
-        for (NetworkPlayerInfo playerInfo : playerList) {
-            rows.add(resolveRow(playerInfo, statWorld, chatRows, gamemode, live));
-        }
-        if (sortKey != null) {
-            sortWithinTeams(rows, sortKey);
-        }
 
         TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null);
         String partyLine = preGame ? partyLine() : null;
@@ -260,7 +238,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         this.scroll.nextFrame(playerListSize, calculateMaxVisiblePlayers(screenHeight, startingY, footerHeight, footerSpacing));
         // How many rows the list has room for; the background and the arrows go by this
         int visiblePlayerCount = this.scroll.end() - this.scroll.first();
-        List<Row> drawnRows = rows.subList(this.scroll.first(), this.scroll.drawnEnd());
+        List<TabRow> drawnRows = rows.subList(this.scroll.first(), this.scroll.drawnEnd());
 
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1.0F);
@@ -308,7 +286,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GL11.glScissor(0, this.mc.displayHeight - clipBottom, this.mc.displayWidth, Math.max(0, clipBottom - clipTop));
 
         RowLayout layout = new RowLayout(leftBound, startingX, contentRight, statColumnStartX, textBaselineOffset, statColumns);
-        for (Row row : drawnRows) {
+        for (TabRow row : drawnRows) {
             drawRow(row, layout, ySpacer, scoreObjectiveIn, textColor);
             ySpacer += this.entryHeight + 1;
         }
@@ -324,7 +302,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /** One player: the skin, the name, the stats, and the objective in front of it all. */
-    private void drawRow(Row row, RowLayout layout, int y, ScoreObjective objective, int textColor) {
+    private void drawRow(TabRow row, RowLayout layout, int y, ScoreObjective objective, int textColor) {
         NetworkPlayerInfo playerInfo = row.info;
         boolean own = isSelf(playerInfo, this.mc.thePlayer.getGameProfile());
         drawRect(layout.left, y, layout.right, y + this.entryHeight, own ? OWN_ROW_COLOR : ROW_COLOR);
@@ -349,7 +327,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /** The face of the player's skin, or nothing when there is no skin to show. */
-    private void drawHead(Row row, int x, int y) {
+    private void drawHead(TabRow row, int x, int y) {
         NetworkPlayerInfo playerInfo = row.info;
         /* A nicked player's UUID is a local placeholder, so no skin can be loaded for it. */
         boolean hasSkin = row.chatRow == null || row.chatRow.hasRealProfile();
@@ -387,51 +365,13 @@ public class StatsTab extends GuiPlayerTabOverlay {
      * pay for them - but never wider than the longest rank and name together, nor narrower than
      * its header.
      */
-    private int nameColumnWidth(List<Row> rows) {
+    private int nameColumnWidth(List<TabRow> rows) {
         int widest = textWidth(NAME_HEADER);
-        for (Row row : rows) {
+        for (TabRow row : rows) {
             widest = Math.max(widest, textWidth(row.name));
         }
 
         return Math.min(widest, textWidth(MAX_RANK_SAMPLE)) + COLUMN_GAP;
-    }
-
-    /**
-     * A spectator's name, italic like vanilla draws it. Without its colours: a colour code ends
-     * the italics, and the row is drawn see-through anyway.
-     */
-    private String spectatorName(NetworkPlayerInfo playerInfo) {
-        String stripped = ChatColor.stripColor(this.getPlayerName(playerInfo));
-        return ChatColor.ITALIC + (stripped == null ? "" : stripped);
-    }
-
-    /**
-     * The name a row shows. Kept as the server sent it, team colours included, unless it cannot be
-     * read or belongs to a nick.
-     */
-    private String displayName(NetworkPlayerInfo playerInfo, HPlayer hPlayer, ChatRevealedPlayer chatRow) {
-        if (chatRow != null) {
-            return formatChatRevealedName(hPlayer, chatRow);
-        }
-
-        String name = this.getPlayerName(playerInfo);
-        if (hPlayer == null) {
-            return name;
-        }
-
-        if (hPlayer.isNicked()) {
-            return this.getHPlayerName(playerInfo, hPlayer);
-        }
-
-        if (name.contains(ChatColor.OBFUSCATE.toString())) {
-            /* Obfuscated names are unreadable, so rebuild them - but keep the team color. */
-            ScorePlayerTeam liveTeam = playerInfo.getPlayerTeam();
-            String teamPrefix = liveTeam != null ? liveTeam.getColorPrefix() : "";
-            String color = teamPrefix.isEmpty() ? hPlayer.getPlayerRankColor() : teamPrefix;
-            return color + hPlayer.getPlayerName();
-        }
-
-        return name;
     }
 
     /**
@@ -451,123 +391,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
         return profile.getName() != null && profile.getName().equalsIgnoreCase(self.getName());
     }
 
-    /** Looks a row's player up once per frame. Spectators get no stats, only their name. */
-    private Row resolveRow(NetworkPlayerInfo playerInfo, StatWorld statWorld, Map<UUID, ChatRevealedPlayer> chatRows, String gamemode, LiveColumns live) {
-        GameProfile gameProfile = playerInfo.getGameProfile();
-        ChatRevealedPlayer chatRow = chatRows.get(gameProfile.getId());
-        if (playerInfo.getGameType() == WorldSettings.GameType.SPECTATOR) {
-            return new Row(playerInfo, null, chatRow, Collections.<String, Stat>emptyMap(), spectatorName(playerInfo), LookupState.DONE);
-        }
-
-        HPlayer hPlayer = null;
-        if (statWorld != null) {
-            IChatComponent displayName = playerInfo.getDisplayName();
-            hPlayer = statWorld.getPlayerByIdentity(
-                    gameProfile.getId(),
-                    displayName != null ? displayName.getFormattedText() : null,
-                    gameProfile.getName()
-            );
-        }
-
-        // Only the current gamemode's stats: someone without any shows just their name
-        Map<String, Stat> stats = hPlayer == null || gamemode == null
-                ? Collections.<String, Stat>emptyMap()
-                : hPlayer.getGameStatsByKey(gamemode);
-
-        if (live.any()) {
-            stats = withLiveStats(stats, playerInfo, hPlayer, chatRow, live);
-        }
-
-        return new Row(playerInfo, hPlayer, chatRow, stats, displayName(playerInfo, hPlayer, chatRow),
-                lookupState(hPlayer, statWorld, gameProfile.getId()));
-    }
-
-    /**
-     * Where a player's stats lookup stands, as far as the row has to show it.
-     *
-     * <ul>
-     *   <li>Loading only for a first load: a reload keeps the stats of the last game on screen
-     *       meanwhile. A player that was never looked up - no entity in range yet - is not
-     *       loading either, or the row could wait for good.</li>
-     *   <li>Failed when the lookup gave up: that leaves a bare entry without any game data. A
-     *       nick is bare as well, but says so in its name, and a failed reload keeps the old
-     *       stats, so neither counts.</li>
-     * </ul>
-     */
-    private static LookupState lookupState(HPlayer hPlayer, StatWorld statWorld, UUID uuid) {
-        if (hPlayer == null) {
-            return statWorld != null && uuid != null && statWorld.isLoading(uuid) ? LookupState.LOADING : LookupState.DONE;
-        }
-
-        return !hPlayer.isNicked() && !hPlayer.hasGameData() ? LookupState.FAILED : LookupState.DONE;
-    }
-
-    /**
-     * The API stats plus HP, PING and SEEN. A copy: the API map belongs to the cached player and
-     * is shared by every frame.
-     */
-    private Map<String, Stat> withLiveStats(Map<String, Stat> apiStats, NetworkPlayerInfo playerInfo, HPlayer hPlayer, ChatRevealedPlayer chatRow, LiveColumns live) {
-        // A chat-revealed player has no tab entry and no scoreboard line to read these from
-        String health = live.hp && chatRow == null ? healthOf(playerInfo, live) : null;
-        String ping = live.ping && chatRow == null ? pingOf(playerInfo, hPlayer) : null;
-        String seen = live.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null || live.preGame) : null;
-        if (health == null && ping == null && seen == null) {
-            return apiStats;
-        }
-
-        Map<String, Stat> stats = new HashMap<>(apiStats);
-        if (health != null) {
-            stats.put(StatColumnLayout.HP, new StatString(StatColumnLayout.HP, health));
-        }
-        if (ping != null) {
-            stats.put(StatColumnLayout.PING, new StatString(StatColumnLayout.PING, ping));
-        }
-        if (seen != null) {
-            stats.put(StatColumnLayout.SEEN, new StatString(StatColumnLayout.SEEN, seen));
-        }
-        return stats;
-    }
-
-    /**
-     * The ping the server lists when it is a real one. Hypixel lists 1 for everyone in a game, so
-     * then it is the player's usual ping from bordic.xyz instead, marked with a "~" since it is an
-     * average of an earlier day rather than this moment. Null while nothing is known.
-     */
-    private static String pingOf(NetworkPlayerInfo playerInfo, HPlayer hPlayer) {
-        int listed = playerInfo.getResponseTime();
-        if (listed > 1) {
-            return pingColor(listed) + Integer.toString(listed);
-        }
-
-        UUID uuid = playerInfo.getGameProfile().getId();
-        /* Only real accounts: a nick's UUID belongs to nobody, so there is nothing to find for it. */
-        if (uuid == null || uuid.version() != 4 || (hPlayer != null && hPlayer.isNicked())) {
-            return null;
-        }
-
-        int usual = PingCache.get().lookup(uuid);
-        if (usual <= 0) {
-            return null;
-        }
-
-        return pingColor(usual) + "~" + usual;
-    }
-
-    /**
-     * "×3" for a player who is in a game with the client player for the third time, standing out
-     * from then on. Null for the first time, and for the client player, who is never counted but
-     * may be drawn under a nick.
-     */
-    private String seenOf(GameProfile profile, boolean preGame) {
-        int games = Encounters.get().gamesWith(profile.getId(), profile.getName(), preGame);
-        if (games < 2 || SessionStats.isSelf(profile.getName())) {
-            return null;
-        }
-
-        ChatColor color = games < 3 ? ChatColor.GRAY : games < 5 ? ChatColor.GOLD : ChatColor.RED;
-        return color + "×" + games;
-    }
-
     /** Whether the game is still to start, for everyone in the tab alike - however they got there. */
     private boolean inPreGameLobby() {
         LobbyParties parties = LobbyParties.get();
@@ -575,60 +398,13 @@ public class StatsTab extends GuiPlayerTabOverlay {
         return parties.isWaiting();
     }
 
-    /** Coloured roughly like the vanilla ping bars. */
-    private static ChatColor pingColor(int ping) {
-        return ping < 100 ? ChatColor.GREEN
-                : ping < 150 ? ChatColor.DARK_GREEN
-                : ping < 250 ? ChatColor.YELLOW
-                : ping < 400 ? ChatColor.GOLD
-                : ChatColor.RED;
-    }
-
-    /**
-     * Health in hit points, coloured by how much is left. The scoreboard comes first: Hypixel keeps
-     * everyone's health there, near or far - but only an objective titled like health counts, so a
-     * mode that puts something else in the tab or under the name tags does not show up as HP. The
-     * player entity is the fallback, and only knows players within render distance.
-     */
-    private String healthOf(NetworkPlayerInfo playerInfo, LiveColumns live) {
-        GameProfile profile = playerInfo.getGameProfile();
-        String name = profile.getName();
-        EntityPlayer entity = this.mc.theWorld == null || profile.getId() == null
-                ? null
-                : this.mc.theWorld.getPlayerEntityByUUID(profile.getId());
-
-        float max = entity != null && entity.getMaxHealth() > 0 ? entity.getMaxHealth() : 20.0F;
-        float health;
-
-        if (live.healthObjective != null && name != null
-                && live.scoreboard.entityHasObjective(name, live.healthObjective)) {
-            health = live.scoreboard.getValueFromObjective(name, live.healthObjective).getScorePoints();
-        } else if (entity != null) {
-            health = entity.getHealth() + entity.getAbsorptionAmount();
-        } else {
-            return null;
-        }
-
-        if (health <= 0) {
-            return ChatColor.DARK_GRAY + "0";
-        }
-
-        float fraction = health / max;
-        ChatColor color = fraction > 0.75F ? ChatColor.GREEN
-                : fraction > 0.5F ? ChatColor.YELLOW
-                : fraction > 0.25F ? ChatColor.GOLD
-                : ChatColor.RED;
-        return color + Integer.toString(MathHelper.ceiling_float_int(health));
-    }
-
-
     /**
      * A note above the list when stats come from the bordic.xyz cache, saying how old the oldest
      * of them are - they can be a day behind, which matters. Null when none do.
      */
-    private static String cacheLine(List<Row> rows) {
+    private static String cacheLine(List<TabRow> rows) {
         long oldest = Long.MAX_VALUE;
-        for (Row row : rows) {
+        for (TabRow row : rows) {
             if (row.hPlayer != null && row.hPlayer.isFromCache()) {
                 oldest = Math.min(oldest, row.hPlayer.getCachedAt());
             }
@@ -687,7 +463,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
     }
 
     /** Each column is as wide as its header or its widest value, whichever is wider. */
-    private List<StatColumn> buildStatColumns(List<StatColumnLayout.Column> columns, List<Row> rows) {
+    private List<StatColumn> buildStatColumns(List<StatColumnLayout.Column> columns, List<TabRow> rows) {
         if (columns == null || columns.isEmpty()) {
             return Collections.emptyList();
         }
@@ -697,7 +473,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
             String key = column.getKey();
             String label = ChatColor.BOLD + key;
             int widest = textWidth(label);
-            for (Row row : rows) {
+            for (TabRow row : rows) {
                 Stat stat = row.stats.get(key);
                 if (stat != null) {
                     widest = Math.max(widest, textWidth(StatFormatting.valueOf(stat)));
@@ -761,199 +537,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int width = this.mc.fontRendererObj.getStringWidth(text);
         this.textWidths.put(text, width);
         return width;
-    }
-
-    /**
-     * Appends a row for every player that is only known from chat. A pre-game lobby hides who is
-     * in it, so a name written in chat is the only thing that puts that player on the list - which
-     * is the point: their stats are visible while leaving the lobby is still an option.
-     *
-     * @return the appended rows keyed by UUID, so the draw loop can tell them apart from real
-     *         tab entries
-     */
-    private Map<UUID, ChatRevealedPlayer> appendChatRevealed(List<NetworkPlayerInfo> playerList, StatWorld statWorld) {
-        if (statWorld == null) {
-            this.syntheticInfos.clear();
-            return Collections.emptyMap();
-        }
-
-        List<ChatRevealedPlayer> revealed = statWorld.getChatRevealedPlayers();
-        if (revealed.isEmpty()) {
-            this.syntheticInfos.clear();
-            return Collections.emptyMap();
-        }
-
-        Set<UUID> presentIds = new HashSet<>();
-        Set<String> presentNames = new HashSet<>();
-        for (NetworkPlayerInfo info : playerList) {
-            GameProfile profile = info.getGameProfile();
-            if (profile == null) {
-                continue;
-            }
-
-            if (profile.getId() != null) {
-                presentIds.add(profile.getId());
-            }
-
-            if (profile.getName() != null) {
-                presentNames.add(profile.getName().toLowerCase(Locale.ROOT));
-            }
-        }
-
-        Map<UUID, ChatRevealedPlayer> rows = new HashMap<>();
-        for (ChatRevealedPlayer player : revealed) {
-            UUID uuid = player.getUuid();
-            String playerName = player.getName();
-            if (uuid == null || playerName == null) {
-                continue;
-            }
-
-            /*
-             * The server lists them itself now, so it has stopped hiding them - which is what
-             * happens the moment the game starts. Retire the reveal and let their own tab entry,
-             * drawn above with the server's formatting, take over.
-             */
-            if (presentIds.contains(uuid) || presentNames.contains(playerName.toLowerCase(Locale.ROOT))) {
-                statWorld.hideFromChat(playerName);
-                continue;
-            }
-
-            playerList.add(syntheticInfo(uuid, playerName));
-            rows.put(uuid, player);
-        }
-
-        this.syntheticInfos.keySet().retainAll(rows.keySet());
-        return rows;
-    }
-
-    private NetworkPlayerInfo syntheticInfo(UUID uuid, String name) {
-        NetworkPlayerInfo info = this.syntheticInfos.get(uuid);
-        if (info == null) {
-            info = new NetworkPlayerInfo(new GameProfile(uuid, name));
-            this.syntheticInfos.put(uuid, info);
-        }
-
-        return info;
-    }
-
-    /**
-     * Chat-revealed players have no tab entry and therefore no team prefix to preserve, so their
-     * name is drawn from the API rank instead.
-     */
-    private String formatChatRevealedName(HPlayer hPlayer, ChatRevealedPlayer row) {
-        if (!row.hasRealProfile()) {
-            /* Nobody owns that name, so there are no stats to wait for either. */
-            return HPlayer.NICK_TAG + ChatColor.WHITE + row.getName();
-        }
-
-        if (hPlayer == null) {
-            /* Stats are still on their way in. */
-            return ChatColor.GRAY + row.getName();
-        }
-
-        return hPlayer.getRankedName(row.getName());
-    }
-
-    /**
-     * Sorts each team by a stat, highest first; the teams themselves keep their order, and so do
-     * the spectators at the end. Whoever shows no number for it - still loading, a nick, a "-" -
-     * goes to the bottom of their team, in the order they had. Chat-revealed players have no team,
-     * so they are sorted in with the others that have none, as in a pre-game lobby.
-     */
-    private static void sortWithinTeams(List<Row> rows, final String sortKey) {
-        final Map<String, Integer> teamOrder = new HashMap<>();
-        for (Row row : rows) {
-            String team = teamOf(row);
-            if (!teamOrder.containsKey(team)) {
-                teamOrder.put(team, teamOrder.size());
-            }
-        }
-
-        // Stable, so equal values keep the name order they came in
-        Collections.sort(rows, new Comparator<Row>() {
-            @Override
-            public int compare(Row a, Row b) {
-                int byTeam = Integer.compare(teamOrder.get(teamOf(a)), teamOrder.get(teamOf(b)));
-                if (byTeam != 0) {
-                    return byTeam;
-                }
-
-                double valueA = StatFormatting.number(a.stats.get(sortKey));
-                double valueB = StatFormatting.number(b.stats.get(sortKey));
-                if (Double.isNaN(valueA) || Double.isNaN(valueB)) {
-                    // Known values first, unknown ones after them
-                    return Boolean.compare(Double.isNaN(valueA), Double.isNaN(valueB));
-                }
-
-                return Double.compare(valueB, valueA);
-            }
-        });
-    }
-
-    /** What a row is grouped by when sorting: its team, with all spectators as one more. */
-    private static String teamOf(Row row) {
-        if (row.info.getGameType() == WorldSettings.GameType.SPECTATOR) {
-            // Cannot clash with a team name: those never hold a control character
-            return "\u0000spectators";
-        }
-
-        ScorePlayerTeam team = row.info.getPlayerTeam();
-        return team == null ? "" : team.getRegisteredName();
-    }
-
-    /**
-     * The server-listed players the tab draws a row for, sorted by team as the tab sorts them
-     * before any stat sorting. Chat-revealed players are not part of it. Call on the client thread.
-     */
-    public List<NetworkPlayerInfo> listedPlayers() {
-        if (this.mc.thePlayer == null || this.mc.thePlayer.sendQueue == null) {
-            return Collections.emptyList();
-        }
-
-        TabStats tabStats = TabStats.getTabStats();
-        StatWorld statWorld = tabStats == null ? null : tabStats.getStatWorld();
-        return collectEligiblePlayers(this.mc.thePlayer.sendQueue, statWorld);
-    }
-
-    private List<NetworkPlayerInfo> collectEligiblePlayers(NetHandlerPlayClient netHandler, StatWorld statWorld) {
-        List<NetworkPlayerInfo> sortedPlayers = PLAYER_ORDERING.sortedCopy(netHandler.getPlayerInfoMap());
-        List<NetworkPlayerInfo> filtered = new ArrayList<>(sortedPlayers.size());
-        for (NetworkPlayerInfo info : sortedPlayers) {
-            if (isEligiblePlayer(info, statWorld)) {
-                filtered.add(info);
-            }
-        }
-        return filtered;
-    }
-
-    private boolean isEligiblePlayer(NetworkPlayerInfo playerInfo, StatWorld statWorld) {
-        GameProfile profile = playerInfo.getGameProfile();
-        if (profile == null) {
-            return false;
-        }
-
-        UUID playerUuid = profile.getId();
-        if (playerUuid == null) {
-            return false;
-        }
-
-        int uuidVersion = playerUuid.version();
-        if (uuidVersion != 4 && uuidVersion != 1 && uuidVersion != 2) {
-            return false;
-        }
-
-        if (uuidVersion == 2) {
-            if (statWorld == null || statWorld.getPlayerByUUID(playerUuid) == null) {
-                return false;
-            }
-        }
-
-        String strippedName = ChatColor.stripColor(this.getPlayerName(playerInfo));
-        if (strippedName != null && strippedName.trim().startsWith("[NPC]")) {
-            return false;
-        }
-
-        return PlayerNames.isValid(profile.getName());
     }
 
     private void drawScoreboardValues(ScoreObjective objectiveIn, int y, String playerName, int startX, int endX, NetworkPlayerInfo playerInfo) {
@@ -1096,87 +679,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
     }
 
-    /** Which live columns this frame draws, and where health is read from. Worked out once per frame. */
-    private static final class LiveColumns {
-        /** Display slots that can hold everyone's health: the tab list, then under the name tags. */
-        private static final int[] HEALTH_SLOTS = {0, 2};
-
-        private final boolean hp;
-        private final boolean ping;
-        private final boolean seen;
-        /** Whether the game is still to start, which {@code SEEN} counts in already. */
-        private final boolean preGame;
-        private final Scoreboard scoreboard;
-        private final ScoreObjective healthObjective;
-
-        private LiveColumns(boolean hp, boolean ping, boolean seen, boolean preGame, Scoreboard scoreboard,
-                            ScoreObjective healthObjective) {
-            this.hp = hp;
-            this.ping = ping;
-            this.seen = seen;
-            this.preGame = preGame;
-            this.scoreboard = scoreboard;
-            this.healthObjective = healthObjective;
-        }
-
-        private boolean any() {
-            return this.hp || this.ping || this.seen;
-        }
-
-        private static LiveColumns of(List<StatColumnLayout.Column> columns, boolean preGame, Scoreboard scoreboard) {
-            boolean hp = false;
-            boolean ping = false;
-            boolean seen = false;
-            if (columns != null) {
-                for (StatColumnLayout.Column column : columns) {
-                    hp |= StatColumnLayout.HP.equals(column.getKey());
-                    ping |= StatColumnLayout.PING.equals(column.getKey());
-                    seen |= StatColumnLayout.SEEN.equals(column.getKey());
-                }
-            }
-
-            return new LiveColumns(hp, ping, seen, preGame, scoreboard, hp ? healthObjective(scoreboard) : null);
-        }
-
-        /** The first displayed objective titled like health, or null when none is. */
-        private static ScoreObjective healthObjective(Scoreboard scoreboard) {
-            if (scoreboard == null) {
-                return null;
-            }
-
-            for (int slot : HEALTH_SLOTS) {
-                ScoreObjective objective = scoreboard.getObjectiveInDisplaySlot(slot);
-                if (objective != null && HealthLabels.isHealth(objective.getDisplayName(),
-                        objective.getRenderType() == IScoreObjectiveCriteria.EnumRenderType.HEARTS)) {
-                    return objective;
-                }
-            }
-
-            return null;
-        }
-    }
-
-    /** One tab entry with everything the draw loop needs to know about it. */
-    private static final class Row {
-        private final NetworkPlayerInfo info;
-        private final HPlayer hPlayer;
-        private final ChatRevealedPlayer chatRow;
-        private final Map<String, Stat> stats;
-        /** What the name column shows, formatting included. */
-        private final String name;
-        /** Whether the player's stats are still loading, or could not be loaded. */
-        private final LookupState lookup;
-
-        private Row(NetworkPlayerInfo info, HPlayer hPlayer, ChatRevealedPlayer chatRow, Map<String, Stat> stats, String name, LookupState lookup) {
-            this.info = info;
-            this.hPlayer = hPlayer;
-            this.chatRow = chatRow;
-            this.stats = stats;
-            this.name = name;
-            this.lookup = lookup;
-        }
-    }
-
     /** Where the parts of a row go, the same for every row of a frame. */
     private static final class RowLayout {
         /** The objective column comes first, left of the row's background. */
@@ -1196,33 +698,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
             this.textOffset = textOffset;
             this.statColumns = statColumns;
         }
-    }
-
-    /** Where a row's stats lookup stands: only loading and failed are drawn. */
-    private enum LookupState {
-        DONE,
-        LOADING,
-        FAILED
-    }
-
-    static class PlayerComparator implements Comparator<NetworkPlayerInfo> {
-        private PlayerComparator() {
-        }
-
-        public int compare(NetworkPlayerInfo p_compare_1_, NetworkPlayerInfo p_compare_2_) {
-            ScorePlayerTeam scoreplayerteam = p_compare_1_.getPlayerTeam();
-            ScorePlayerTeam scoreplayerteam1 = p_compare_2_.getPlayerTeam();
-            return ComparisonChain.start().compareTrueFirst(p_compare_1_.getGameType() != WorldSettings.GameType.SPECTATOR, p_compare_2_.getGameType() != WorldSettings.GameType.SPECTATOR).compare(scoreplayerteam != null ? scoreplayerteam.getRegisteredName() : "", scoreplayerteam1 != null ? scoreplayerteam1.getRegisteredName() : "").compare(p_compare_1_.getGameProfile().getName(), p_compare_2_.getGameProfile().getName()).result();
-        }
-    }
-
-    /* Name of a nicked player: the tag stays white, but the nick itself keeps the team color so teams stay readable. */
-    private String getHPlayerName(NetworkPlayerInfo playerInfo, HPlayer hPlayer) {
-        ScorePlayerTeam team = playerInfo.getPlayerTeam();
-        String teamPrefix = team != null ? team.getColorPrefix() : "";
-        String teamSuffix = team != null ? team.getColorSuffix() : "";
-        String nameColor = teamPrefix.isEmpty() ? ChatColor.WHITE.toString() : teamPrefix;
-        return HPlayer.NICK_TAG + nameColor + playerInfo.getGameProfile().getName() + teamSuffix;
     }
 
     /**
