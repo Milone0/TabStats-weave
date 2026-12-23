@@ -91,7 +91,7 @@ public class ChatListener {
         Minecraft mc = Minecraft.getMinecraft();
         LobbyParties.get().enterWorld(mc.theWorld);
         LobbyParties.get().offer(ChatColor.stripColor(message.getUnformattedText()),
-                mc.thePlayer == null ? null : mc.thePlayer.getName(), System.currentTimeMillis());
+                this::isSelf, System.currentTimeMillis());
 
         ChatNameParser.Reveal reveal = ChatNameParser.parse(message.getFormattedText());
         if (reveal == null) {
@@ -165,8 +165,9 @@ public class ChatListener {
         HypixelLocation.handleSentMessage(event.getMessage());
     }
 
+    /** The nick counts as well: that is what the server calls a nicked player in the chat. */
     private boolean isSelf(String name) {
         Minecraft mc = Minecraft.getMinecraft();
-        return mc.thePlayer != null && name.equalsIgnoreCase(mc.thePlayer.getName());
+        return mc.thePlayer != null && this.session.isOwn(name, mc.thePlayer.getName());
     }
 }

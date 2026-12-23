@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LobbyPartiesTest {
     private static final String SELF = "Milone0";
+    private static final String NICK = "MyNick";
     /** Long enough after the last line for its group to be closed. */
     private static final long LATER = LobbyParties.BURST_GAP_MS + 1;
 
@@ -26,12 +27,16 @@ class LobbyPartiesTest {
         this.parties = new LobbyParties();
     }
 
+    private static boolean isSelf(String name) {
+        return name.equalsIgnoreCase(SELF) || name.equalsIgnoreCase(NICK);
+    }
+
     private void line(String text, long at) {
-        this.parties.offer(text, SELF, at);
+        this.parties.offer(text, LobbyPartiesTest::isSelf, at);
     }
 
     private int full(int teamSize, long at) {
-        return this.parties.fullParties(teamSize, SELF, at);
+        return this.parties.fullParties(teamSize, LobbyPartiesTest::isSelf, at);
     }
 
     /** A Doubles lobby as it was logged, own party first. */
@@ -194,7 +199,7 @@ class LobbyPartiesTest {
     }
 
     private List<String> ownParty(int teamSize, long at) {
-        return this.parties.takeOwnPartyNames(teamSize, SELF, at, name -> false);
+        return this.parties.takeOwnPartyNames(teamSize, LobbyPartiesTest::isSelf, at, name -> false);
     }
 
     /** A nicked party member's join line, as logged in a Doubles lobby on 2026-11-30. */
@@ -280,7 +285,7 @@ class LobbyPartiesTest {
     }
 
     private List<String> ownPartyWithTab(long at) {
-        return this.parties.takeOwnPartyNames(4, SELF, at, name -> TAB.contains(name.toLowerCase(Locale.ROOT)));
+        return this.parties.takeOwnPartyNames(4, LobbyPartiesTest::isSelf, at, name -> TAB.contains(name.toLowerCase(Locale.ROOT)));
     }
 
     @Test
@@ -325,5 +330,26 @@ class LobbyPartiesTest {
         this.parties.reset();
 
         assertTrue(ownParty(2, LATER + 100).isEmpty());
+    }
+
+    @Test
+    void theOwnPartyIsRecognisedByTheNickToo() {
+        line("Aqualotial has joined (7/16)!", 0);
+        line("MyNick has joined (8/16)!", 100);
+
+        assertEquals(0, full(2, 100 + LATER));
+        assertEquals(Collections.singletonList("Aqualotial"), this.parties.takeOwnPartyNames(
+                2, LobbyPartiesTest::isSelf, 100 + LATER, name -> false));
+    }
+
+    @Test
+    void theNickMarksTheOwnPartyInAGroupBiggerThanATeam() {
+        line("MyNick has joined (6/16)!", 0);
+        line("Aqualotial has joined (7/16)!", 100);
+        line("LtSfGpQWP has joined (8/16)!", 200);
+
+        // The tab lists the friend, but the player only under the real name
+        assertEquals(Collections.singletonList("Aqualotial"), this.parties.takeOwnPartyNames(
+                2, LobbyPartiesTest::isSelf, 200 + LATER + LobbyParties.SETTLE_MS, "Aqualotial"::equals));
     }
 }

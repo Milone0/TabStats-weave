@@ -646,7 +646,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
             return null;
         }
 
-        int count = parties.fullParties(teamSize, this.mc.thePlayer.getName(), System.currentTimeMillis());
+        int count = parties.fullParties(teamSize,
+                name -> SessionStats.get().isOwn(name, this.mc.thePlayer.getName()), System.currentTimeMillis());
         return ChatColor.GOLD + "Full parties: " + (count > 0 ? ChatColor.RED : ChatColor.WHITE) + count
                 + ChatColor.DARK_GRAY + " (" + teamSize + " players each, since you joined)";
     }

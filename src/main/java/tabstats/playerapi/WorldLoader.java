@@ -12,6 +12,7 @@ import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
 import tabstats.util.PartyTracker;
 import tabstats.util.PlayerNames;
+import tabstats.util.SessionStats;
 import tabstats.util.TabList;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
@@ -157,7 +158,8 @@ public class WorldLoader extends StatWorld {
     private void revealOwnParty() {
         LobbyParties parties = LobbyParties.get();
         parties.enterWorld(mc.theWorld);
-        List<String> names = parties.takeOwnPartyNames(HypixelLocation.teamSize(), mc.thePlayer.getName(),
+        List<String> names = parties.takeOwnPartyNames(HypixelLocation.teamSize(),
+                name -> SessionStats.get().isOwn(name, mc.thePlayer.getName()),
                 System.currentTimeMillis(), TabList::lists);
         for (String name : names) {
             if (!TabList.lists(name)) {

@@ -126,9 +126,10 @@ public final class LobbyParties {
     /**
      * Offers a chat line, colours stripped.
      *
-     * @param selfName the player's own name - the line naming it belongs to the player's own party
+     * @param isSelf whether a name is the player's own, the nick included - the line naming it
+     *               belongs to the player's own party
      */
-    public void offer(String strippedLine, String selfName, long now) {
+    public void offer(String strippedLine, Predicate<String> isSelf, long now) {
         if (strippedLine == null) {
             return;
         }
@@ -136,20 +137,20 @@ public final class LobbyParties {
         String line = strippedLine.trim();
         Matcher join = JOIN.matcher(line);
         if (join.matches()) {
-            onJoin(join.group(1), selfName, now);
+            onJoin(join.group(1), isSelf, now);
             this.players = Integer.parseInt(join.group(2));
             return;
         }
 
         Matcher quit = QUIT.matcher(line);
         if (quit.matches()) {
-            onQuit(quit.group(1), selfName, now);
+            onQuit(quit.group(1), isSelf, now);
         }
     }
 
-    private void onJoin(String name, String selfName, long now) {
+    private void onJoin(String name, Predicate<String> isSelf, long now) {
         this.waiting = true;
-        closeBurstIfOver(selfName, now);
+        closeBurstIfOver(isSelf, now);
         closeQuitRunIfOver(now);
 
         String key = key(name);
@@ -167,8 +168,8 @@ public final class LobbyParties {
         this.lastJoinAt = now;
     }
 
-    private void onQuit(String name, String selfName, long now) {
-        closeBurstIfOver(selfName, now);
+    private void onQuit(String name, Predicate<String> isSelf, long now) {
+        closeBurstIfOver(isSelf, now);
         closeQuitRunIfOver(now);
         if (this.players > 0) {
             this.players--;
@@ -198,12 +199,12 @@ public final class LobbyParties {
      *
      * @param teamSize the players per team; below 2 there are no parties to count
      */
-    public int fullParties(int teamSize, String selfName, long now) {
+    public int fullParties(int teamSize, Predicate<String> isSelf, long now) {
         if (teamSize < 2) {
             return 0;
         }
 
-        closeBurstIfOver(selfName, now);
+        closeBurstIfOver(isSelf, now);
         closeQuitRunIfOver(now);
         int count = 0;
         for (int change : this.changes) {
@@ -247,8 +248,8 @@ public final class LobbyParties {
      * @param teamSize the players per team; below 2 there is no party to show
      * @param listed   whether the tab lists a player under this name
      */
-    public List<String> takeOwnPartyNames(int teamSize, String selfName, long now, Predicate<String> listed) {
-        closeBurstIfOver(selfName, now);
+    public List<String> takeOwnPartyNames(int teamSize, Predicate<String> isSelf, long now, Predicate<String> listed) {
+        closeBurstIfOver(isSelf, now);
         if (this.ownPartyToReveal.isEmpty() || teamSize < 2) {
             return Collections.emptyList();
         }
@@ -258,7 +259,7 @@ public final class LobbyParties {
                 return Collections.emptyList();
             }
 
-            Set<String> party = partyRun(teamSize, selfName, listed);
+            Set<String> party = partyRun(teamSize, isSelf, listed);
             for (String name : this.ownPartyToReveal) {
                 if (!party.contains(key(name))) {
                     this.ownParty.remove(key(name));
@@ -274,13 +275,12 @@ public final class LobbyParties {
     }
 
     /** The keys of the own group from its first listed member to its last, or none past a team. */
-    private Set<String> partyRun(int teamSize, String selfName, Predicate<String> listed) {
-        String selfKey = selfName == null ? null : key(selfName);
+    private Set<String> partyRun(int teamSize, Predicate<String> isSelf, Predicate<String> listed) {
         int first = -1;
         int last = -1;
         for (int i = 0; i < this.ownBurst.size(); i++) {
             String name = this.ownBurst.get(i);
-            if (key(name).equals(selfKey) || listed.test(name)) {
+            if (isSelf.test(name) || listed.test(name)) {
                 if (first < 0) {
                     first = i;
                 }
@@ -299,7 +299,7 @@ public final class LobbyParties {
         return run;
     }
 
-    private void closeBurstIfOver(String selfName, long now) {
+    private void closeBurstIfOver(Predicate<String> isSelf, long now) {
         if (this.burst.isEmpty() || now - this.lastJoinAt <= BURST_GAP_MS) {
             return;
         }
@@ -310,8 +310,7 @@ public final class LobbyParties {
         this.burstNames.clear();
 
         /* The player's own party arrives together with the player - not someone to warn about. */
-        String selfKey = selfName == null ? null : key(selfName);
-        if (selfKey != null && members.contains(selfKey)) {
+        if (members.stream().anyMatch(isSelf)) {
             this.ownBurstSize = members.size();
             this.ownBurstAt = this.lastJoinAt;
             this.ownBurst.clear();
@@ -319,7 +318,7 @@ public final class LobbyParties {
                 this.ownBurst.add(names.get(member));
             }
             for (String member : members) {
-                if (!member.equals(selfKey) && this.ownParty.add(member)) {
+                if (!isSelf.test(member) && this.ownParty.add(member)) {
                     this.ownPartyToReveal.add(names.get(member));
                 }
             }
