@@ -146,7 +146,16 @@ public final class Shouter {
                 /* Reading the stats touches the column layout, which belongs to the client thread. */
                 Handler.onClientThread(() -> {
                     for (int j = 0; j < results.length; j++) {
-                        picked.add(fromLookup(names.get(j), results[j], gamemode));
+                        PlayerLookup.Status status = results[j] == null ? PlayerLookup.Status.FAILED : results[j].getStatus();
+                        if (saysSomething(status)) {
+                            picked.add(fromLookup(results[j], gamemode));
+                        } else {
+                            info(ChatColor.RED + "Left out " + names.get(j) + ": " + status.getReason());
+                        }
+                    }
+                    if (picked.isEmpty()) {
+                        // Said above why, for each of them
+                        return;
                     }
                     finish(picked, request, toEveryone, false);
                 });
@@ -154,13 +163,21 @@ public final class Shouter {
         }
     }
 
-    private static ShoutPlayer fromLookup(String name, PlayerLookup.Result result, String gamemode) {
-        if (result != null && result.isOk()) {
+    /**
+     * Whether a lookup's outcome is worth telling the others: stats, a nick, or that there are none.
+     * Any other means it did not get that far, which says nothing about the player.
+     */
+    static boolean saysSomething(PlayerLookup.Status status) {
+        return status == PlayerLookup.Status.OK || status == PlayerLookup.Status.UNKNOWN_NAME
+                || status == PlayerLookup.Status.NO_HYPIXEL_DATA;
+    }
+
+    private static ShoutPlayer fromLookup(PlayerLookup.Result result, String gamemode) {
+        if (result.isOk()) {
             return ShoutPlayer.of(result.getName(), null, false, result.getPlayer(), gamemode, false);
         }
 
-        boolean nicked = result != null && result.getStatus() == PlayerLookup.Status.UNKNOWN_NAME;
-        return ShoutPlayer.unresolved(result == null ? name : result.getName(), nicked);
+        return ShoutPlayer.unresolved(result.getName(), result.getStatus() == PlayerLookup.Status.UNKNOWN_NAME);
     }
 
     private static void finish(List<ShoutPlayer> picked, ShoutRequest request, boolean toEveryone, boolean auto) {

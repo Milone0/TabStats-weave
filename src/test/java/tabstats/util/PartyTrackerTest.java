@@ -126,6 +126,17 @@ class PartyTrackerTest {
     }
 
     @Test
+    void aLinePrintedByTheCallbackDoesNotUseUpTheClosingDivider() {
+        // The chat hands the mod's own lines to the tracker as well, while the callback still runs
+        PartyTracker.expect((members, error) -> assertFalse(PartyTracker.handleChatMessage("[TabStats] " + error)));
+
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertTrue(PartyTracker.handleChatMessage("§cYou are not currently in a party."));
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER));
+        assertFalse(PartyTracker.handleChatMessage(DIVIDER));
+    }
+
+    @Test
     void notBeingInAPartyIsAnError() {
         Answer answer = new Answer();
         PartyTracker.expect(answer);

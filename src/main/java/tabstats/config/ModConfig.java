@@ -177,13 +177,10 @@ public class ModConfig {
     /**
      * A key was changed in config.json by hand. This usually runs on a worker thread - whichever
      * one asked for the key - so the recheck is handed to the client thread, which owns the
-     * player cache, the chat reveals and the tab list.
+     * player cache, the chat reveals and the tab list. Also while the mod is off, or the old stats
+     * would still be there once it is back on.
      */
     private void onApiKeyChanged() {
-        if (!isModEnabled()) {
-            return;
-        }
-
         Handler.onClientThread(() -> {
             TabStats tabStats = TabStats.getTabStats();
             if (tabStats != null && tabStats.getStatWorld() != null) {

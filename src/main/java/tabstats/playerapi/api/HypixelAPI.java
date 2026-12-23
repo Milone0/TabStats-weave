@@ -46,16 +46,24 @@ public class HypixelAPI {
         request.addHeader("Accept", "application/json");
         request.addHeader("API-Key", key);
         try {
-            int status = Http.execute(request).status;
-            if (status == 200 || status == 429) {
-                // A throttled key is a key Hypixel knows
+            KeyCheck result = keyCheckOf(Http.execute(request));
+            if (result == KeyCheck.VALID) {
                 lastRejectedKey = null;
-                return KeyCheck.VALID;
             }
-            return status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
+            return result;
         } catch (IOException ex) {
             return KeyCheck.UNREACHABLE;
         }
+    }
+
+    /** What the answer to the probe request says about the key. */
+    static KeyCheck keyCheckOf(Http.Response response) {
+        if (response.status == 200 || response.status == 429) {
+            // A throttled key is a key Hypixel knows
+            return KeyCheck.VALID;
+        }
+        // Without JSON a 403 is the error page of a proxy, which says nothing about the key
+        return response.status == 403 && response.json() != null ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
     }
 
     /** Lifts any pause, so one test does not leave the next waiting. */

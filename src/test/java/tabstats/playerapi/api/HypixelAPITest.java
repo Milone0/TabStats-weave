@@ -78,6 +78,15 @@ class HypixelAPITest {
     }
 
     @Test
+    void theKeyCheckTakesOnlyHypixelsOwn403ForARejectedKey() {
+        assertEquals(KeyCheck.INVALID, HypixelAPI.keyCheckOf(
+                new Http.Response(403, "{\"success\":false,\"cause\":\"Invalid API key\"}")));
+        assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(403, "<html>Forbidden</html>")));
+        assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(403, "")));
+        assertEquals(KeyCheck.VALID, HypixelAPI.keyCheckOf(new Http.Response(429, "")));
+    }
+
+    @Test
     void aRejectedKeyIsToldApart() throws Exception {
         assertNull(HypixelAPI.interpret(403, NONE, NONE, NONE,
                 json("{\"success\":false,\"cause\":\"Invalid API key\"}")));

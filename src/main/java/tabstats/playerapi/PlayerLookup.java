@@ -39,19 +39,30 @@ import java.util.UUID;
 public final class PlayerLookup {
     /** Why a lookup produced no stats. */
     public enum Status {
-        OK,
+        OK(""),
         /** Mojang has no account under that name, which on Hypixel means a nick. */
-        UNKNOWN_NAME,
+        UNKNOWN_NAME("no such player (nicked?)"),
         /** The name to UUID services all refused for being asked too often. */
-        RATE_LIMITED,
+        RATE_LIMITED("Mojang is rate-limiting name lookups, try again in a minute"),
         /** Hypixel hands out the same player only about once a minute, and this one was just asked for. */
-        COOLDOWN,
+        COOLDOWN("Hypixel was just asked for this player, try again in a minute"),
         /** A real account that has never been on Hypixel. */
-        NO_HYPIXEL_DATA,
+        NO_HYPIXEL_DATA("never played on Hypixel"),
         /** Bordic is the stats source, and its cache has nothing on the player. */
-        NOT_CACHED,
+        NOT_CACHED("bordic.xyz has no stats for them - a Hypixel key (/tabstats -> Stats Source) looks anyone up"),
         /** Network trouble, throttling, anything else worth retrying. */
-        FAILED
+        FAILED("lookup failed, try again");
+
+        private final String reason;
+
+        Status(String reason) {
+            this.reason = reason;
+        }
+
+        /** Why there are no stats, as the player is told; empty for {@link #OK}. */
+        public String getReason() {
+            return this.reason;
+        }
     }
 
     public interface Callback {

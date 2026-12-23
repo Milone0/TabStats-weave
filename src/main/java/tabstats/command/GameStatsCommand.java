@@ -310,7 +310,7 @@ public class GameStatsCommand extends Command {
 
         if (!result.isOk()) {
             return prefix + ChatColor.WHITE + result.getName() + ChatColor.DARK_GRAY + " - "
-                    + ChatColor.RED + reason(result.getStatus());
+                    + ChatColor.RED + result.getStatus().getReason();
         }
 
         HPlayer player = result.getPlayer();
@@ -359,23 +359,6 @@ public class GameStatsCommand extends Command {
         }
 
         return picked;
-    }
-
-    private String reason(PlayerLookup.Status status) {
-        switch (status) {
-            case UNKNOWN_NAME:
-                return "no such player (nicked?)";
-            case NO_HYPIXEL_DATA:
-                return "never played on Hypixel";
-            case NOT_CACHED:
-                return "bordic.xyz has no stats for them - a Hypixel key (/tabstats -> Stats Source) looks anyone up";
-            case RATE_LIMITED:
-                return "Mojang is rate-limiting name lookups, try again in a minute";
-            case COOLDOWN:
-                return "Hypixel was just asked for this player, try again in a minute";
-            default:
-                return "lookup failed, try again";
-        }
     }
 
     /**

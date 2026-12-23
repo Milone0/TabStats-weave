@@ -506,7 +506,7 @@ breath as the new world, before the tick that would otherwise notice it.
 one a second (`ChatQueue`); a world change drops whatever has not been sent. `ShoutRequest` reads
 the words behind it: teams, names, `all`, or nothing for the players the rules in `ShoutSettings`
 call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
-puts it together.
+puts it together. A named player whose lookup failed is left out, and only the player is told why.
 
 `AutoShoutListener` runs the same thing once per Bed Wars game. The game has started when the tab
 shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
@@ -554,7 +554,8 @@ nothing. Teams come from `GameTeams`, which reads them off the tab list's prefix
 **Bed Alert** (`BedAlertListener`) warns, with a sound, when an enemy comes within 30 blocks of
 the player's bed, and again only after they were 36 blocks away (`ApproachTracker`). The bed is
 the one nearest to the spawn, looked for during the first 10 s of the game. Once it is broken
-the alert is done for that game.
+the alert is done for that game. A bed whose chunk the client does not have right now does not
+count as broken.
 
 **Obsidian Alert** (`ObsidianAlertListener`, no sound) says `Red placed obbi`. The client is not
 told what other teams buy, so the alert is about placing, and only within the part of the map the

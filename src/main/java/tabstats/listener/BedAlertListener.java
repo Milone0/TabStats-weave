@@ -85,7 +85,8 @@ public class BedAlertListener {
             return;
         }
 
-        if (mc.theWorld.isBlockLoaded(this.bed) && mc.theWorld.getBlockState(this.bed).getBlock() != Blocks.bed) {
+        // Without the "false" the client calls every chunk loaded, and one out of range reads as air
+        if (mc.theWorld.isBlockLoaded(this.bed, false) && mc.theWorld.getBlockState(this.bed).getBlock() != Blocks.bed) {
             this.doneThisWorld = true;
             return;
         }

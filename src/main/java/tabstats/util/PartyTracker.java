@@ -111,9 +111,10 @@ public final class PartyTracker {
         }
 
         if (isNotInParty(text)) {
-            // Dividers around it: the one below is still to come
-            closingDividerDue = capturing;
+            boolean dividerBelow = capturing;
             finish(null, "You are not in a party.");
+            // Only now: a line the callback prints comes through here too, and would use it up
+            closingDividerDue = dividerBelow;
             return true;
         }
 

@@ -172,10 +172,13 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         return this.showingApiKey ? "Hide" : "Show";
     }
 
-    /** Loads every player's stats again, e.g. because they now come from somewhere else. */
+    /**
+     * Loads every player's stats again, e.g. because they now come from somewhere else. Also while
+     * the mod is off: the old stats are dropped then, and load anew once it is back on.
+     */
     protected static void triggerPlayerRefresh() {
         TabStats instance = TabStats.getTabStats();
-        if (instance == null || !ModConfig.getInstance().isModEnabled() || instance.getStatWorld() == null) {
+        if (instance == null || instance.getStatWorld() == null) {
             return;
         }
 

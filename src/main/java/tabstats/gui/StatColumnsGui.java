@@ -28,13 +28,17 @@ public class StatColumnsGui extends GuiScreen {
     private static final int ROW_ID_STRIDE = 3;
 
     private static final int ROW_WIDTH = 220;
+    /** As narrow as a row gets for two halves to fit side by side; the longest label just fits. */
+    private static final int MIN_ROW_WIDTH = 207;
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_GAP = 2;
     private static final int ARROW_WIDTH = 20;
     /** Room between the gamemode button and the first row, where the ordering hint sits. */
     private static final int HINT_GAP = 16;
     /** Space between the two halves of the list when it is too long for one. */
-    private static final int COLUMN_GAP = 8;
+    private static final int COLUMN_GAP = 4;
+    /** Kept free at either side of the screen. */
+    private static final int SIDE_MARGIN = 2;
 
     private final GuiScreen parent;
     private int gamemodeIndex;
@@ -81,36 +85,41 @@ public class StatColumnsGui extends GuiScreen {
 
         /*
          * One list while it fits on screen; otherwise it continues in a second column to the right,
-         * so the buttons at the bottom stay reachable on small GUI scales.
+         * so the buttons at the bottom stay reachable on small windows. The gamemode and sort
+         * buttons then share a line as well, and the rows get as narrow as they have to.
          */
         int listColumns = 1;
         int rowsPerColumn = columns.size();
-        int blockHeight = blockHeight(rowsPerColumn, rowStride);
-        if (32 + blockHeight > this.height && this.width >= ROW_WIDTH * 2 + COLUMN_GAP) {
+        int rowWidth = ROW_WIDTH;
+        int blockHeight = blockHeight(rowsPerColumn, rowStride, 2);
+        int halfScreen = (this.width - 2 * SIDE_MARGIN - COLUMN_GAP) / 2;
+        if (32 + blockHeight > this.height && halfScreen >= MIN_ROW_WIDTH) {
             listColumns = 2;
             rowsPerColumn = (columns.size() + 1) / 2;
-            blockHeight = blockHeight(rowsPerColumn, rowStride);
+            rowWidth = Math.min(ROW_WIDTH, halfScreen);
+            blockHeight = blockHeight(rowsPerColumn, rowStride, 1);
         }
+        int listWidth = listColumns * rowWidth + (listColumns - 1) * COLUMN_GAP;
+        int listX = centerX - listWidth / 2;
         int top = Math.max(32, (this.height - blockHeight) / 2);
 
         this.titleY = top - 22;
         int gamemodeY = top;
-        int sortY = gamemodeY + ROW_HEIGHT + ROW_GAP;
+        int sortX = listColumns == 2 ? listX + rowWidth + COLUMN_GAP : listX;
+        int sortY = listColumns == 2 ? gamemodeY : gamemodeY + rowStride;
         this.listTop = sortY + ROW_HEIGHT + HINT_GAP;
 
-        this.buttonList.add(new GuiButton(ID_GAMEMODE, centerX - ROW_WIDTH / 2, gamemodeY, ROW_WIDTH, ROW_HEIGHT,
+        this.buttonList.add(new GuiButton(ID_GAMEMODE, listX, gamemodeY, rowWidth, ROW_HEIGHT,
                 "Gamemode: " + prettyGamemode(gamemode())));
-        this.buttonList.add(new GuiButton(ID_SORT, centerX - ROW_WIDTH / 2, sortY, ROW_WIDTH, ROW_HEIGHT,
+        this.buttonList.add(new GuiButton(ID_SORT, sortX, sortY, rowWidth, ROW_HEIGHT,
                 sortLabel(layout().getSortKey(gamemode()))));
 
-        int toggleWidth = ROW_WIDTH - (ARROW_WIDTH + ROW_GAP) * 2;
-        int listWidth = listColumns * ROW_WIDTH + (listColumns - 1) * COLUMN_GAP;
-        int listX = centerX - listWidth / 2;
+        int toggleWidth = rowWidth - (ARROW_WIDTH + ROW_GAP) * 2;
         int shownSoFar = 0;
 
         for (int i = 0; i < columns.size(); i++) {
             StatColumnLayout.Column column = columns.get(i);
-            int rowX = listX + (i / rowsPerColumn) * (ROW_WIDTH + COLUMN_GAP);
+            int rowX = listX + (i / rowsPerColumn) * (rowWidth + COLUMN_GAP);
             int rowY = this.listTop + (i % rowsPerColumn) * rowStride;
             int baseId = ROW_ID_BASE + i * ROW_ID_STRIDE;
 
@@ -138,9 +147,9 @@ public class StatColumnsGui extends GuiScreen {
         this.buttonList.add(new GuiButton(ID_DONE, rowX + halfWidth + ROW_GAP * 2, bottomY, halfWidth, ROW_HEIGHT, "Done"));
     }
 
-    /** Gamemode and sort buttons, hint, the rows and the Reset/Done line. */
-    private static int blockHeight(int rows, int rowStride) {
-        return ROW_HEIGHT + ROW_GAP + ROW_HEIGHT + HINT_GAP + rows * rowStride + 8 + ROW_HEIGHT;
+    /** Gamemode and sort buttons on one line or two, hint, the rows and the Reset/Done line. */
+    private static int blockHeight(int rows, int rowStride, int topLines) {
+        return topLines * rowStride - ROW_GAP + HINT_GAP + rows * rowStride + 8 + ROW_HEIGHT;
     }
 
     /** What the sort button says: by name, or the column each team is sorted by. */
