@@ -31,6 +31,8 @@ public final class SessionStats {
     private static final Pattern NICKED = Pattern.compile("^You are now nicked as (\\w+)!$");
     /** A world change this soon after the start banner may be the move into the game itself. */
     private static final long START_GRACE_MS = 10_000L;
+    /** A banner arrives in one burst; one still open after this long has lost its closing bar. */
+    private static final long BANNER_MS = 3_000L;
 
     private long startedAt;
     private WeakReference<Object> world = new WeakReference<>(null);
@@ -53,8 +55,9 @@ public final class SessionStats {
     /** The seconds the running respawn countdown last showed, 0 when none is running. */
     private int respawnIn;
 
-    private boolean inBanner;
+    /** Whether a banner headed "Bed Wars" is being read, and since when. */
     private boolean bedWarsBanner;
+    private long bannerSince;
     private boolean ownNameInBanner;
 
     SessionStats(long now) {
@@ -85,7 +88,7 @@ public final class SessionStats {
         }
 
         this.world = new WeakReference<>(current);
-        this.inBanner = false;
+        this.bedWarsBanner = false;
         this.respawnIn = 0;
         if (this.finalDied) {
             finish(false);
@@ -111,9 +114,11 @@ public final class SessionStats {
      */
     public void offer(String line, String ownName, long now) {
         if (ChatNameParser.isBannerBar(line)) {
-            this.inBanner = !this.inBanner;
+            /*
+             * Opening or closing, the heading decides what follows. Counting the bars in pairs
+             * would leave everything after a single one inside out.
+             */
             this.bedWarsBanner = false;
-            this.ownNameInBanner = false;
             return;
         }
 
@@ -127,7 +132,7 @@ public final class SessionStats {
             offerFinalKill(text, ownName, now);
         } else if (text.startsWith(BED_DESTRUCTION)) {
             offerBed(text.substring(BED_DESTRUCTION.length()), ownName, now);
-        } else if (this.inBanner) {
+        } else if (text.startsWith("Bed Wars") || inBedWarsBanner(now)) {
             offerBannerLine(text, ownName, now);
         } else if (!offerRespawn(text, now)) {
             offerKill(line, ownName, now);
@@ -185,6 +190,10 @@ public final class SessionStats {
         }
     }
 
+    private boolean inBedWarsBanner(long now) {
+        return this.bedWarsBanner && now - this.bannerSince <= BANNER_MS;
+    }
+
     /**
      * Start and end of a game are both a banner headed "Bed Wars". The one at the end names the
      * winning team's players above the line of the "1st Killer".
@@ -192,8 +201,8 @@ public final class SessionStats {
     private void offerBannerLine(String text, String ownName, long now) {
         if (text.startsWith("Bed Wars")) {
             this.bedWarsBanner = true;
-        } else if (!this.bedWarsBanner) {
-            return;
+            this.bannerSince = now;
+            this.ownNameInBanner = false;
         } else if (text.startsWith("1st Killer")) {
             this.bedWarsBanner = false;
             /* A spectator sees the summary as well, and has not lost anything. */

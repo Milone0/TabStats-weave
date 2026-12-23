@@ -87,13 +87,8 @@ public class GameStatsCommand extends Command {
             return;
         }
 
-        if (args.length == 2 && hasSession() && "session".equalsIgnoreCase(args[1])) {
-            printSession();
-            return;
-        }
-        if (args.length == 3 && hasSession() && "session".equalsIgnoreCase(args[1]) && "reset".equalsIgnoreCase(args[2])) {
-            Handler.onClientThread(() -> SessionStats.get().reset(System.currentTimeMillis()));
-            sendLines(singleLine(ChatColor.GREEN + "Your session starts over."));
+        if (args.length > 1 && hasSession() && "session".equalsIgnoreCase(args[1])) {
+            runSession(String.join(" ", Arrays.copyOfRange(args, 2, args.length)).trim());
             return;
         }
 
@@ -213,6 +208,18 @@ public class GameStatsCommand extends Command {
     /** Only Bed Wars games are counted. */
     private boolean hasSession() {
         return Gamemodes.BEDWARS.equals(this.gamemode);
+    }
+
+    /** Anything unknown behind "session" is a typo, not the name of a player to look up. */
+    private void runSession(String rest) {
+        if (rest.isEmpty()) {
+            printSession();
+        } else if ("reset".equalsIgnoreCase(rest)) {
+            Handler.onClientThread(() -> SessionStats.get().reset(System.currentTimeMillis()));
+            sendLines(singleLine(ChatColor.GREEN + "Your session starts over."));
+        } else {
+            sendLines(singleLine(ChatColor.RED + "Usage: " + ChatColor.WHITE + "/" + getName() + " session [reset]"));
+        }
     }
 
     private void printSession() {

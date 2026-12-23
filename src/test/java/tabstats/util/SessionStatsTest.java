@@ -125,6 +125,24 @@ class SessionStatsTest {
     }
 
     @Test
+    void aSingleBarDoesNotStopTheCounting() {
+        feed(BAR);
+        start();
+        feed(BAR, "§cHans §7was killed by §aMe§7.", "You will respawn in 5 seconds!");
+        end("          §dPink §7- §7Me");
+        assertEquals(1, this.stats.getKills());
+        assertEquals(1, this.stats.getDeaths());
+        assertGames(1, 0);
+    }
+
+    @Test
+    void aBannerWithoutItsClosingBarEndsByItself() {
+        feed(BAR, "              Bed Wars");
+        this.stats.offer("§cHans §7was killed by §aMe§7.", "Me", 5_000L);
+        assertEquals(1, this.stats.getKills());
+    }
+
+    @Test
     void aTeamCanWinAfterTheOwnFinalDeath() {
         start();
         feed("Me was killed by Klaus. FINAL KILL!");
