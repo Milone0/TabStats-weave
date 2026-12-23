@@ -127,6 +127,11 @@ public final class Updater {
                 task.run();
             } catch (UpdateFailed ex) {
                 say(ChatColor.RED + ex.getMessage());
+            } catch (RuntimeException | Error ex) {
+                // Nobody expected this one: the player is told, and the pool logs it
+                say(ChatColor.RED + "Something went wrong (" + ex.getClass().getSimpleName()
+                        + "). The game log says more.");
+                throw ex;
             } finally {
                 BUSY.set(false);
             }
