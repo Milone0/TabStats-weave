@@ -199,7 +199,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
         playerList = playerList.subList(0, Math.min(playerList.size(), MAX_TAB_PLAYERS));
         int playerListSize = playerList.size();
 
-        LiveColumns live = LiveColumns.of(columns, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
+        boolean preGame = inPreGameLobby();
+        LiveColumns live = LiveColumns.of(columns, preGame, this.mc.theWorld == null ? null : this.mc.theWorld.getScoreboard());
 
         // Every row is resolved up front: the column widths, and the cache line, depend on all of them
         List<Row> rows = new ArrayList<>(playerListSize);
@@ -211,7 +212,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
 
         TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null);
-        String partyLine = partyLine();
+        String partyLine = preGame ? partyLine() : null;
         if (partyLine != null) {
             headerBlock = headerBlock.withLine(partyLine, textWidth(partyLine));
         }
@@ -509,7 +510,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         // A chat-revealed player has no tab entry and no scoreboard line to read these from
         String health = live.hp && chatRow == null ? healthOf(playerInfo, live) : null;
         String ping = live.ping && chatRow == null ? pingOf(playerInfo, hPlayer) : null;
-        String seen = live.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null || inPreGameLobby()) : null;
+        String seen = live.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null || live.preGame) : null;
         if (health == null && ping == null && seen == null) {
             return apiStats;
         }
@@ -559,7 +560,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
      */
     private String seenOf(GameProfile profile, boolean preGame) {
         int games = Encounters.get().gamesWith(profile.getId(), profile.getName(), preGame);
-        if (games < 2 || SessionStats.get().isOwn(profile.getName(), this.mc.thePlayer.getName())) {
+        if (games < 2 || SessionStats.isSelf(profile.getName())) {
             return null;
         }
 
@@ -643,18 +644,15 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
     /**
      * The count of full parties that joined the pre-game lobby, shown above the player list -
-     * or null outside a pre-game lobby, and in modes without teams.
+     * or null in modes without teams.
      */
     private String partyLine() {
-        LobbyParties parties = LobbyParties.get();
-        parties.enterWorld(this.mc.theWorld);
         int teamSize = HypixelLocation.teamSize();
-        if (!parties.isWaiting() || teamSize < 2) {
+        if (teamSize < 2) {
             return null;
         }
 
-        int count = parties.fullParties(teamSize,
-                name -> SessionStats.get().isOwn(name, this.mc.thePlayer.getName()), System.currentTimeMillis());
+        int count = LobbyParties.get().fullParties(teamSize, SessionStats::isSelf, System.currentTimeMillis());
         return ChatColor.GOLD + "Full parties: " + (count > 0 ? ChatColor.RED : ChatColor.WHITE) + count
                 + ChatColor.DARK_GRAY + " (" + teamSize + " players each, since you joined)";
     }
@@ -1106,13 +1104,17 @@ public class StatsTab extends GuiPlayerTabOverlay {
         private final boolean hp;
         private final boolean ping;
         private final boolean seen;
+        /** Whether the game is still to start, which {@code SEEN} counts in already. */
+        private final boolean preGame;
         private final Scoreboard scoreboard;
         private final ScoreObjective healthObjective;
 
-        private LiveColumns(boolean hp, boolean ping, boolean seen, Scoreboard scoreboard, ScoreObjective healthObjective) {
+        private LiveColumns(boolean hp, boolean ping, boolean seen, boolean preGame, Scoreboard scoreboard,
+                            ScoreObjective healthObjective) {
             this.hp = hp;
             this.ping = ping;
             this.seen = seen;
+            this.preGame = preGame;
             this.scoreboard = scoreboard;
             this.healthObjective = healthObjective;
         }
@@ -1121,7 +1123,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
             return this.hp || this.ping || this.seen;
         }
 
-        private static LiveColumns of(List<StatColumnLayout.Column> columns, Scoreboard scoreboard) {
+        private static LiveColumns of(List<StatColumnLayout.Column> columns, boolean preGame, Scoreboard scoreboard) {
             boolean hp = false;
             boolean ping = false;
             boolean seen = false;
@@ -1133,7 +1135,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
                 }
             }
 
-            return new LiveColumns(hp, ping, seen, scoreboard, hp ? healthObjective(scoreboard) : null);
+            return new LiveColumns(hp, ping, seen, preGame, scoreboard, hp ? healthObjective(scoreboard) : null);
         }
 
         /** The first displayed objective titled like health, or null when none is. */

@@ -46,6 +46,11 @@ public class ModConfig {
     private static final String CONFIG_FILENAME = "config.json";
     /** Appended to the name of a config.json that could not be read, for the copy kept of it. */
     static final String UNREADABLE_COPY_SUFFIX = ".broken";
+    /** Reads of a file that is locked for a moment, e.g. by a virus scanner, before the start goes on without it. */
+    private static final int START_READ_ATTEMPTS = 4;
+    private static final long START_READ_PAUSE_MS = 100L;
+    private static final long RETRY_MS = 5_000L;
+
     private String apiKey;
     private String urchinApiKey;
     private String xadiaApiKey;
@@ -62,17 +67,14 @@ public class ModConfig {
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
     private long configLastLoaded = -1L;
-    /** Reads of a file that is locked for a moment, e.g. by a virus scanner, before the start goes on without it. */
-    private static final int START_READ_ATTEMPTS = 4;
-    private static final long START_READ_PAUSE_MS = 100L;
-    private static final long READ_RETRY_MS = 5_000L;
     /** Whether the settings came from config.json. Until then they are only defaults, and never saved over it. */
     private boolean settingsRead;
-    /** A save that had to wait because config.json could not be read. */
+    /** A save that is still to be made up for, because config.json could not be read or written. */
     private boolean savePending;
     private boolean retryScheduled;
-    /** Keeps a file that stays locked from filling the log. */
+    /** Keep a file that stays locked from filling the log. */
     private boolean readFailureLogged;
+    private boolean writeFailureLogged;
     /** Keys set in the menu and not saved yet: what config.json says about them is out of date. */
     private final Set<ModConfigNames> unsavedKeys = EnumSet.noneOf(ModConfigNames.class);
 
@@ -294,9 +296,9 @@ public class ModConfig {
                 return true;
             }
             this.readFailureLogged = false;
-            String freshKey = freshKey(config, APIKEY, this.apiKey);
-            String freshUrchinKey = freshKey(config, URCHIN_API_KEY, this.urchinApiKey);
-            String freshXadiaKey = freshKey(config, XADIA_API_KEY, this.xadiaApiKey);
+            String freshKey = currentKey(config, APIKEY, this.apiKey);
+            String freshUrchinKey = currentKey(config, URCHIN_API_KEY, this.urchinApiKey);
+            String freshXadiaKey = currentKey(config, XADIA_API_KEY, this.xadiaApiKey);
             boolean keyEdited = isEdited(this.apiKey, freshKey);
             boolean urchinEdited = isEdited(this.urchinApiKey, freshUrchinKey);
             boolean xadiaEdited = isEdited(this.xadiaApiKey, freshXadiaKey);
@@ -319,7 +321,7 @@ public class ModConfig {
     }
 
     /** A key as config.json has it, or the one in use when that was set in the menu and not saved yet. */
-    private String freshKey(JsonObject config, ModConfigNames name, String current) {
+    private String currentKey(JsonObject config, ModConfigNames name, String current) {
         return this.unsavedKeys.contains(name) ? current : getString(config, name);
     }
 
@@ -399,9 +401,9 @@ public class ModConfig {
             keepUnreadable(ex);
             config = salvageKeys(ex.text);
         }
-        apiKey = freshKey(config, APIKEY, apiKey);
-        urchinApiKey = freshKey(config, URCHIN_API_KEY, urchinApiKey);
-        xadiaApiKey = freshKey(config, XADIA_API_KEY, xadiaApiKey);
+        apiKey = currentKey(config, APIKEY, apiKey);
+        urchinApiKey = currentKey(config, URCHIN_API_KEY, urchinApiKey);
+        xadiaApiKey = currentKey(config, XADIA_API_KEY, xadiaApiKey);
         xadiaVerifiedOnly = getBoolean(config, XADIA_VERIFIED_ONLY, true);
         loadTagSources(config);
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
@@ -484,24 +486,24 @@ public class ModConfig {
 
     public synchronized void init() {
         if (!loadConfigFromFile(START_READ_ATTEMPTS)) {
-            scheduleReadRetry();
+            scheduleRetry();
         }
     }
 
-    private void scheduleReadRetry() {
+    private void scheduleRetry() {
         if (!this.retryScheduled) {
             this.retryScheduled = true;
-            Handler.scheduleOnClientThread(this::retryRead, READ_RETRY_MS);
+            Handler.scheduleOnClientThread(this::retry, RETRY_MS);
         }
     }
 
-    /** Catches up on a read that failed, and on the save that had to wait for it. Client thread. */
-    synchronized void retryRead() {
+    /** Catches up on a read or a save that failed. Client thread. */
+    synchronized void retry() {
         this.retryScheduled = false;
         if (this.savePending) {
             save();
         } else if (!this.settingsRead && !readSettingsLate()) {
-            scheduleReadRetry();
+            scheduleRetry();
         }
     }
 
@@ -516,15 +518,14 @@ public class ModConfig {
 
     /**
      * Writes everything to config.json. While that cannot be read nothing is written, since it may
-     * hold keys not known here - the save is then made up for once it can.
+     * hold keys not known here. A save that could not be made is made up for once it can.
      */
     public synchronized void save() {
         if ((!this.settingsRead && !readSettingsLate()) || !reloadKeysFromDiskIfNeeded()) {
             this.savePending = true;
-            scheduleReadRetry();
+            scheduleRetry();
             return;
         }
-        this.savePending = false;
 
         LinkedHashMap<String, Object> map = new LinkedHashMap<>();
         map.put(MOD_ENABLED.toString(), this.modEnabled);
@@ -545,9 +546,16 @@ public class ModConfig {
             writeAtomically(file, Handler.getGson().toJson(map));
             configLastLoaded = file.lastModified();
             unsavedKeys.clear();
+            savePending = false;
+            writeFailureLogged = false;
         } catch (Exception ex) {
-            // Worth a line in the log: an API key that was not written is gone after a restart
-            Log.warn("Could not save the config to " + file, ex);
+            // Worth a line in the log: an API key that is never written is gone after a restart
+            if (!writeFailureLogged) {
+                writeFailureLogged = true;
+                Log.warn("Could not save the config to " + file + " - trying again", ex);
+            }
+            savePending = true;
+            scheduleRetry();
         }
     }
 

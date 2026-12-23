@@ -127,13 +127,13 @@ if curl -fsSL --retry 2 -A 'TabStats-Installer' -o "$Tmp/release.json" "$Release
     asset="$(json "$Tmp/release.json" '(d.assets || []).filter(function (a) { return /^TabStats-.*\.jar$/.test(a.name) && a.name.indexOf("-sources") < 0; }).map(function (a) { return [a.name, a.browser_download_url, a.digest || ""].join("\t"); })[0]')"
     [ -n "$asset" ] || problem='The latest TabStats release has no jar to download.'
 else
-    problem='Cannot reach GitHub to find the latest TabStats release.'
+    problem='Cannot reach GitHub to find the latest TabStats release. Check your internet connection.'
 fi
 IFS=$'\t' read -r modName assetUrl digest <<< "$asset"
 
 useLocal=''
 if [ -n "$problem" ]; then
-    [ -n "$localJar" ] || fail "$problem Check your internet connection and try again."
+    [ -n "$localJar" ] || fail "$problem"
     useLocal=1
     note "$problem"
     note "Using $(basename "$localJar") from this folder instead - it may be older."

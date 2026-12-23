@@ -1,5 +1,7 @@
 package tabstats.util;
 
+import net.minecraft.client.Minecraft;
+
 import java.lang.ref.WeakReference;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -235,8 +237,14 @@ public final class SessionStats {
         this.finalDied = false;
     }
 
+    /** Whether a name is that of the player at the keyboard, nick included. False outside a world. */
+    public static boolean isSelf(String name) {
+        Minecraft mc = Minecraft.getMinecraft();
+        return name != null && mc.thePlayer != null && INSTANCE.isOwn(name, mc.thePlayer.getName());
+    }
+
     /** Whether a name is the player's own: the real one, or the nick they were seen taking. */
-    public boolean isOwn(String name, String ownName) {
+    private boolean isOwn(String name, String ownName) {
         return name.equalsIgnoreCase(ownName) || name.equalsIgnoreCase(this.nick);
     }
 

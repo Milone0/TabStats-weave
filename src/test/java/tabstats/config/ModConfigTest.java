@@ -223,7 +223,7 @@ class ModConfigTest {
         assertTrue(configFile().isDirectory());
 
         unlock(aside);
-        config.retryRead();
+        config.retry();
 
         assertEquals("hypixel-key", config.getApiKey());
         assertTrue(config.isBedAlertEnabled());
@@ -258,11 +258,30 @@ class ModConfigTest {
         config.setBedAlertEnabled(true);
         config.save();
         unlock(aside);
-        config.retryRead();
+        config.retry();
 
         assertEquals("new-key", config.getApiKey());
         assertEquals("new-key", saved().get("ApiKey").getAsString());
         assertTrue(saved().get("BedAlert").getAsBoolean());
+    }
+
+    @Test
+    void aSaveThatCannotBeWrittenIsMadeUpFor() throws IOException {
+        ModConfig config = loaded();
+        config.setModEnabled(false);
+        // Something in the place of the temporary file makes the write fail, while reading still works
+        File inTheWay = new File(configFile().getPath() + ".tmp");
+        assertTrue(new File(inTheWay, "full").mkdirs());
+
+        config.setApiKey("hypixel-key");
+        config.save();
+        assertEquals("", saved().get("ApiKey").getAsString());
+        assertEquals("hypixel-key", config.getApiKey());
+
+        assertTrue(new File(inTheWay, "full").delete() && inTheWay.delete());
+        config.retry();
+
+        assertEquals("hypixel-key", saved().get("ApiKey").getAsString());
     }
 
     @Test

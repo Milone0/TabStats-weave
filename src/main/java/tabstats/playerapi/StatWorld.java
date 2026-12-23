@@ -258,8 +258,8 @@ public class StatWorld {
         }
 
         boolean versionTwo = uuid.version() == 2;
-        if (versionTwo && !load.counted) {
-            load.counted = true;
+        if (versionTwo && !load.countedAsV2) {
+            load.countedAsV2 = true;
             this.v2Lookups.incrementAndGet();
         }
 

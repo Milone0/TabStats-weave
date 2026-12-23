@@ -158,8 +158,7 @@ public class WorldLoader extends StatWorld {
     private void revealOwnParty() {
         LobbyParties parties = LobbyParties.get();
         parties.enterWorld(mc.theWorld);
-        List<String> names = parties.takeOwnPartyNames(HypixelLocation.teamSize(),
-                name -> SessionStats.get().isOwn(name, mc.thePlayer.getName()),
+        List<String> names = parties.takeOwnPartyNames(HypixelLocation.teamSize(), SessionStats::isSelf,
                 System.currentTimeMillis(), TabList::lists);
         for (String name : names) {
             if (!TabList.lists(name)) {

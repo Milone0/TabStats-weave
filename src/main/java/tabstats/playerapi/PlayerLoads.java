@@ -23,7 +23,7 @@ final class PlayerLoads {
         /** Only touched by the task the load currently runs on. */
         int attempt;
         /** Whether the lookup is in the version 2 statistics already. Touched like {@link #attempt}. */
-        boolean counted;
+        boolean countedAsV2;
         /** Whether a task is working on it right now, rather than waiting for its turn or a retry. */
         private boolean running;
         private volatile boolean interrupted;

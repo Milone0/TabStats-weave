@@ -37,7 +37,7 @@ public class EncounterListener {
         for (NetworkPlayerInfo info : TabStats.getTabStats().getGameOverlayListener().getStatsTab().listedPlayers()) {
             GameProfile profile = info.getGameProfile();
             boolean own = profile.getId().equals(self.getId())
-                    || SessionStats.get().isOwn(profile.getName(), self.getName());
+                    || SessionStats.isSelf(profile.getName());
             if (!own && info.getGameType() != WorldSettings.GameType.SPECTATOR) {
                 encounters.meet(profile.getId(), profile.getName(), now);
             }

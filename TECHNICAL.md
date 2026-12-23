@@ -676,6 +676,14 @@ runs only the tests. If `java` is not on your `PATH`, run
 | `~/Library/Application Support/minecraft/versions/1.8.9/1.8.9.jar` | the same on macOS |
 | `~/.weave/loader/Weave-Loader-Agent-1.4.0.jar` | where both installers put the agent |
 
+**A locked `config.json`** (a virus scanner, a cloud sync) costs nothing. If it cannot be read at the
+start, even after a few tries, the mod runs on defaults, tries again every 5 s and writes nothing until
+then, as the file may hold keys it does not know. A save that could not read or write the file is made
+up for the same way. Settings changed in the menu before the late read give way to those in the file;
+keys do not. Every save first takes over keys edited in the file by hand, except for those set in the
+menu since. A file that can be read but is no valid JSON is another matter: its keys are picked out
+and a copy is kept as `config.json.broken`.
+
 **The Windows installer** (`installer/Install-TabStats.bat`) is a batch file that runs the
 PowerShell script below its `#ps-start` line. It writes `profiles.jvm_arguments` through
 `winsqlite3.dll`, which ships with Windows 10 and 11, so it needs nothing installed. It
