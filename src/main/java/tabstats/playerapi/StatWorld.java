@@ -66,8 +66,12 @@ public class StatWorld {
     }
 
     public void addPlayer(UUID playerUUID, HPlayer player) {
-        worldPlayers.put(playerUUID, player);
+        HPlayer previous = worldPlayers.put(playerUUID, player);
         registerAlias(player, player.getPlayerName());
+        if (previous != player) {
+            // The name in its team colour is another alias every game, and would keep the old stats in memory
+            removeAliases(previous);
+        }
     }
 
     /**

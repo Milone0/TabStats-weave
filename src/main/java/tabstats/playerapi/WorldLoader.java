@@ -1,6 +1,7 @@
 package tabstats.playerapi;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.IChatComponent;
 import tabstats.TabStats;
@@ -165,7 +166,11 @@ public class WorldLoader extends StatWorld {
         }
     }
 
-    /** Past the bound, keeps only the players that are in this world (and the chat reveals). */
+    /**
+     * Past the bound, keeps only the players that are in this world or in the tab list (and the chat
+     * reveals). The tab also lists players too far away to have an entity, and those would not be
+     * loaded again until they come near.
+     */
     private void checkCacheSize() {
         if (getWorldPlayers().size() <= MAX_CACHED_PLAYERS) {
             return;
@@ -174,6 +179,9 @@ public class WorldLoader extends StatWorld {
         Set<UUID> present = new HashSet<>();
         for (EntityPlayer player : mc.theWorld.playerEntities) {
             present.add(player.getUniqueID());
+        }
+        for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
+            present.add(info.getGameProfile().getId());
         }
         retainPlayers(present);
     }
