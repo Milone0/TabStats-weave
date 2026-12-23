@@ -41,11 +41,13 @@ To update TabStats later, type `/ts update` in game, or run the installer again.
 
 **What the installer does by itself** (`~` is your user folder, `%USERPROFILE%` on Windows):
 
-- downloads TabStats from the [latest release](https://github.com/Milone0/TabStats-weave/releases/latest),
-  or uses a `TabStats-*.jar` lying next to it
+- downloads TabStats from the [latest release](https://github.com/Milone0/TabStats-weave/releases/latest).
+  If a `TabStats-*.jar` lies next to the installer, it asks which of the two to use; without
+  internet it takes that one
 - downloads Weave Loader 1.4.0 into `~/.weave/loader`, checked against its SHA-256
 - downloads the vanilla 1.8.9 jar from Mojang, which Weave needs, but only if it is missing
-- puts TabStats into `~/.weave/mods/1.8.9` and removes older TabStats jars there
+- puts TabStats into `~/.weave/mods/1.8.9` and removes other TabStats jars there and in
+  `~/.weave/mods`, since Weave loads both folders
 - adds Weave to every Lunar 1.8.9 profile (the `-javaagent` JVM argument). It keeps your other
   arguments and replaces an older Weave entry. If a profile is set to Forge, it switches it
   back to the Lunar loader, because Weave does not run on Forge

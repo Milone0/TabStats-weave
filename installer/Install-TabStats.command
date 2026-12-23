@@ -115,21 +115,43 @@ profiles="$(db_query "SELECT id, name, IFNULL(jvm_arguments, ''), IFNULL(lunar_m
 [ -n "$profiles" ] || fail "Lunar has no $McVersion profile yet. Launch $McVersion once in Lunar, quit it and run this again."
 done_ 'Lunar Client found and closed'
 
-# 2. TabStats: a jar next to this file wins, otherwise the latest release.
+# 2. TabStats: the latest release, or a jar next to this file if the user picks it.
 step '[2/6] Getting TabStats'
-modJar=''
+localJar=''
 if [ -n "$Here" ]; then
-    modJar="$(set +f; ls -t "$Here"/TabStats-*.jar 2>/dev/null | grep -v -- '-sources' | head -n 1)"
+    localJar="$(set +f; ls -t "$Here"/TabStats-*.jar 2>/dev/null | grep -v -- '-sources' | head -n 1)"
 fi
-if [ -n "$modJar" ]; then
+asset=''
+problem=''
+if curl -fsSL --retry 2 -A 'TabStats-Installer' -o "$Tmp/release.json" "$ReleaseApi"; then
+    asset="$(json "$Tmp/release.json" '(d.assets || []).filter(function (a) { return /^TabStats-.*\.jar$/.test(a.name) && a.name.indexOf("-sources") < 0; }).map(function (a) { return [a.name, a.browser_download_url, a.digest || ""].join("\t"); })[0]')"
+    [ -n "$asset" ] || problem='The latest TabStats release has no jar to download.'
+else
+    problem='Cannot reach GitHub to find the latest TabStats release.'
+fi
+IFS=$'\t' read -r modName assetUrl digest <<< "$asset"
+
+useLocal=''
+if [ -n "$problem" ]; then
+    [ -n "$localJar" ] || fail "$problem Check your internet connection and try again."
+    useLocal=1
+    note "$problem"
+    note "Using $(basename "$localJar") from this folder instead - it may be older."
+elif [ -n "$localJar" ] && [ -z "${TABSTATS_NO_PAUSE:-}" ] && [ -r /dev/tty ]; then
+    # Asks only when there is a choice; TABSTATS_NO_PAUSE means nobody is there to answer.
+    echo "  Found $(basename "$localJar") next to the installer."
+    echo "  The latest release on GitHub is $modName."
+    printf '  Press Enter for the latest release, or type L to use the local file: '
+    answer=''
+    { read -r answer < /dev/tty; } 2>/dev/null
+    case "$answer" in [Ll]) useLocal=1 ;; esac
+fi
+
+if [ -n "$useLocal" ]; then
+    modJar="$localJar"
     modName="$(basename "$modJar")"
     done_ "Using $modName from this folder"
 else
-    curl -fsSL --retry 2 -A 'TabStats-Installer' -o "$Tmp/release.json" "$ReleaseApi" \
-        || fail 'Cannot reach GitHub to find the latest TabStats release. Check your internet connection and try again.'
-    asset="$(json "$Tmp/release.json" '(d.assets || []).filter(function (a) { return /^TabStats-.*\.jar$/.test(a.name) && a.name.indexOf("-sources") < 0; }).map(function (a) { return [a.name, a.browser_download_url, a.digest || ""].join("\t"); })[0]')"
-    [ -n "$asset" ] || fail 'The latest TabStats release has no jar to download.'
-    IFS=$'\t' read -r modName assetUrl digest <<< "$asset"
     sha=''
     case "$digest" in sha256:*) sha="${digest#sha256:}" ;; esac
     modJar="$Tmp/$modName"
@@ -177,17 +199,21 @@ else
     done_ "Downloaded from Mojang to $vanillaJar"
 fi
 
-# 5. The mod itself; older TabStats jars would load twice.
+# 5. The mod itself. Weave loads both mods folders, so any other TabStats jar would load twice.
+# Copied first: the chosen jar may itself lie in one of them.
 step '[5/6] Installing TabStats'
 mkdir -p "$ModsDir" || fail "Cannot create $ModsDir."
 target="$ModsDir/$modName"
-for old in $(set +f; cd "$ModsDir" && ls TabStats*.jar 2>/dev/null); do
-    [ "$old" = "$modName" ] && continue
-    rm -f "$ModsDir/$old" && note "Removed the old $old"
-done
 if [ "$modJar" != "$target" ]; then
     cp -f "$modJar" "$target" || fail "Cannot copy TabStats to $target."
 fi
+set +f
+for old in "$ModsDir"/TabStats*.jar "$WeaveDir/mods"/TabStats*.jar; do
+    [ -f "$old" ] && [ "$old" != "$target" ] || continue
+    rm -f "$old" || fail "Cannot remove the old $old. Delete it by hand, or Weave loads TabStats twice."
+    note "Removed the old $old"
+done
+set -f
 done_ "Installed to $target"
 
 # 6. The JVM argument, per 1.8.9 profile so other versions start without Weave.

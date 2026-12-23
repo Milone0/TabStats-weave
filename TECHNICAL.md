@@ -685,7 +685,12 @@ is copied to `profiles.db.tabstats-<date>` before the change. The launcher split
 on spaces, so a home folder with a space in it is written with its 8.3 short name; the jar
 keeps its long name, so a rerun still recognises the agent. Weave is pinned to 1.4.0 and
 checked by SHA-256; the TabStats jar comes from the latest GitHub release, checked by the
-`digest` the API reports. Releases carry only the jar: the README links the installer
+`digest` the API reports. If a `TabStats-*.jar` lies next to the installer, it asks which of the
+two to install - Enter takes the release, so an old jar left in the downloads folder does not
+downgrade anyone by accident. Without such a jar, or with `TABSTATS_NO_PAUSE` set, it asks
+nothing; if GitHub cannot be reached it takes the local jar and says so. The chosen jar is copied
+first, then every other TabStats jar in `~/.weave/mods/1.8.9` and `~/.weave/mods` is removed, as
+Weave loads both. Releases carry only the jar: the README links the installer
 straight from `main` (`raw/main/installer/Install-TabStats.bat`), so one link always serves
 the newest installer. `.gitattributes` keeps `*.bat` byte-for-byte (`-text`), so that download
 has the CRLF line endings it was tested with.

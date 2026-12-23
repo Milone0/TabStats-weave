@@ -148,18 +148,33 @@ try {
     }
     Write-Done 'Lunar Client found and closed'
 
-    # 2. TabStats: a jar next to this file wins, otherwise the latest release.
+    # 2. TabStats: the latest release, or a jar next to this file if the user picks it.
     Write-Step '[2/6] Getting TabStats'
     $local = Get-ChildItem -LiteralPath $Here -Filter 'TabStats-*.jar' -File |
         Where-Object { $_.Name -notlike '*-sources*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($local) {
+    $useLocal = $false
+    try {
+        $release = Invoke-RestMethod -UseBasicParsing -Uri $ReleaseApi -Headers @{ 'User-Agent' = 'TabStats-Installer' }
+        $asset = $release.assets | Where-Object { $_.name -like 'TabStats-*.jar' -and $_.name -notlike '*-sources*' } | Select-Object -First 1
+        if (-not $asset) { throw 'The latest TabStats release has no jar to download.' }
+    } catch {
+        if (-not $local) { throw }
+        $useLocal = $true
+        Write-Note "Cannot get the latest release from GitHub: $($_.Exception.Message)"
+        Write-Note "Using $($local.Name) from this folder instead - it may be older."
+    }
+    # Asks only when there is a choice; TABSTATS_NO_PAUSE means nobody is there to answer.
+    if ($local -and -not $useLocal -and -not $env:TABSTATS_NO_PAUSE) {
+        Write-Host "  Found $($local.Name) next to the installer."
+        Write-Host "  The latest release on GitHub is $($asset.name)."
+        $answer = Read-Host '  Press Enter for the latest release, or type L to use the local file'
+        $useLocal = "$answer".Trim() -eq 'L'
+    }
+    if ($useLocal) {
         $modName = $local.Name
         $modJar = $local.FullName
         Write-Done "Using $modName from this folder"
     } else {
-        $release = Invoke-RestMethod -UseBasicParsing -Uri $ReleaseApi -Headers @{ 'User-Agent' = 'TabStats-Installer' }
-        $asset = $release.assets | Where-Object { $_.name -like 'TabStats-*.jar' -and $_.name -notlike '*-sources*' } | Select-Object -First 1
-        if (-not $asset) { throw 'The latest TabStats release has no jar to download.' }
         $modName = $asset.name
         $modJar = Join-Path $env:TEMP $modName
         $sha = if ("$($asset.digest)" -like 'sha256:*') { "$($asset.digest)".Substring(7) } else { $null }
@@ -210,15 +225,19 @@ try {
         Write-Done "Downloaded from Mojang to $vanillaJar"
     }
 
-    # 5. The mod itself; older TabStats jars would load twice.
+    # 5. The mod itself. Weave loads both mods folders, so any other TabStats jar would load twice.
+    # Copied first: the chosen jar may itself lie in one of them.
     Write-Step '[5/6] Installing TabStats'
     New-Item -ItemType Directory -Force -Path $ModsDir | Out-Null
     $target = Join-Path $ModsDir $modName
-    Get-ChildItem -LiteralPath $ModsDir -Filter 'TabStats*.jar' -File | Where-Object { $_.Name -ne $modName } | ForEach-Object {
-        Remove-Item -LiteralPath $_.FullName
-        Write-Note "Removed the old $($_.Name)"
-    }
     if ($modJar -ne $target) { Copy-Item -Force -LiteralPath $modJar -Destination $target }
+    # Told apart by name, not by path: Windows may spell the same folder in its short 8.3 form.
+    $old = @(Get-ChildItem -LiteralPath $ModsDir -Filter 'TabStats*.jar' -File | Where-Object { $_.Name -ne $modName })
+    $old += @(Get-ChildItem -LiteralPath (Split-Path -Parent $ModsDir) -Filter 'TabStats*.jar' -File)
+    foreach ($jar in $old) {
+        Remove-Item -LiteralPath $jar.FullName
+        Write-Note "Removed the old $($jar.FullName)"
+    }
     Write-Done "Installed to $target"
 
     # 6. The JVM argument, per 1.8.9 profile so other versions start without Weave.
