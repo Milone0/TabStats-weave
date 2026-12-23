@@ -372,7 +372,10 @@ is settled when they are loaded.
 
 `PlayerLoads` makes sure no player is loaded twice at the same time, which Hypixel would answer
 with a refusal. A player is *claimed* before anything starts, and each has at most one `Load`,
-which carries its attempt count through all retries (up to eight, after a growing pause). NPCs
+which carries its attempt count through all retries (up to eight, after a growing pause). Waiting
+because an API asked for it - a throttle, or Hypixel's cooldown for one player - is not an attempt,
+so it never ends in a `?`. A world change drops the loads that are waiting; whoever is in the new
+world starts afresh. NPCs
 and lobby bots, version 2 UUIDs without any data, stay claimed so they are not asked for again.
 
 When a key or source changes, `StatWorld.recheckAllPlayers` releases everyone. Loads still waiting

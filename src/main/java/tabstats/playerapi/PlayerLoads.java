@@ -22,6 +22,8 @@ final class PlayerLoads {
         final String displayComponent;
         /** Only touched by the task the load currently runs on. */
         int attempt;
+        /** Whether the lookup is in the version 2 statistics already. Touched like {@link #attempt}. */
+        boolean counted;
         /** Whether a task is working on it right now, rather than waiting for its turn or a retry. */
         private boolean running;
         private volatile boolean interrupted;
@@ -94,6 +96,21 @@ final class PlayerLoads {
     /** The load is through without anything to show; the claim stays, so the player is not asked for again. */
     synchronized void settle(Load load) {
         this.loads.remove(load.uuid, load);
+    }
+
+    /**
+     * Drops the loads that wait for a retry, for a new world: whoever is in it is claimed again and
+     * starts afresh, and nobody else is worth asking for. Claims without a load stay, so NPCs are
+     * not asked for again.
+     */
+    synchronized void dropWaiting() {
+        this.loads.values().removeIf(load -> {
+            if (load.running) {
+                return false;
+            }
+            this.claimed.remove(load.uuid);
+            return true;
+        });
     }
 
     /**

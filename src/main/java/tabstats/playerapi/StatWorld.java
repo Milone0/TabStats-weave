@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class StatWorld {
     /** Once more players than this are cached, the ones no longer around are dropped. */
     protected static final int MAX_CACHED_PLAYERS = 500;
-    /** Attempts 0 to 8 - after that a player is shown without stats. */
+    /** Failed attempts 0 to 8 - after that a player is shown without stats. A throttle is no failure. */
     private static final int MAX_API_RETRIES = 8;
     /** Spreads the retries that wait for the same throttle to lift, so they do not all fire at once. */
     private static final long THROTTLE_JITTER_MS = 500L;
@@ -81,6 +81,7 @@ public class StatWorld {
     public void startNewWorld() {
         this.worldJoinedAt = System.currentTimeMillis();
         this.refreshed.clear();
+        this.loads.dropWaiting();
         // Names picked up from chat belong to the lobby just left
         clearChatRevealed();
     }
@@ -247,7 +248,8 @@ public class StatWorld {
         }
 
         boolean versionTwo = uuid.version() == 2;
-        if (versionTwo && load.attempt == 0) {
+        if (versionTwo && !load.counted) {
+            load.counted = true;
             this.v2Lookups.incrementAndGet();
         }
 
@@ -268,12 +270,12 @@ public class StatWorld {
         } catch (ApiThrottleException ex) {
             // Requests are paused for everyone; come back once the pause is over
             long jitter = ThreadLocalRandom.current().nextLong(THROTTLE_JITTER_MS);
-            retryLater(load, ex.getRetryAfterMs() + jitter);
+            waitOut(load, ex.getRetryAfterMs() + jitter);
         } catch (PlayerCooldownException ex) {
             // Only this player has to wait; everyone else is still asked for right away
             Log.info(playerName + " was asked for too recently for Hypixel - retrying in "
                     + (ex.getRetryAfterMs() / 1000L) + "s");
-            retryLater(load, ex.getRetryAfterMs());
+            waitOut(load, ex.getRetryAfterMs());
         } catch (NotCachedException ex) {
             if (load.isInterrupted()) {
                 // Perhaps no longer the source that is asked
@@ -300,13 +302,26 @@ public class StatWorld {
         }
     }
 
-    private void retryLater(Load load, long delayMs) {
+    /** Tries again after a failure, up to {@link #MAX_API_RETRIES} times. */
+    void retryLater(Load load, long delayMs) {
         if (load.attempt >= MAX_API_RETRIES && !load.isInterrupted()) {
             Log.warn("Giving up on the stats of " + load.playerName + " after " + (load.attempt + 1) + " attempts");
             giveUp(load);
             return;
         }
 
+        resume(load, delayMs, load.attempt + 1);
+    }
+
+    /**
+     * Tries again once the pause an API asked for is over. That is no failed attempt, so it can go
+     * on for as long as the world lasts: {@link #startNewWorld} drops the loads still waiting.
+     */
+    void waitOut(Load load, long delayMs) {
+        resume(load, delayMs, load.attempt);
+    }
+
+    private void resume(Load load, long delayMs, int nextAttempt) {
         if (this.loads.pause(load)) {
             // The source or a key changed meanwhile, so whatever there was to wait for may be gone
             load.attempt = 0;
@@ -314,7 +329,7 @@ public class StatWorld {
             return;
         }
 
-        load.attempt++;
+        load.attempt = nextAttempt;
         schedule(load, delayMs);
     }
 
