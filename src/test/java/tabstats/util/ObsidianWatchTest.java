@@ -61,22 +61,21 @@ class ObsidianWatchTest {
 
     @Test
     void aBlockTheServerRepeatsIsNotANewOne() {
-        assertTrue(this.watch.changed("a", true, false));
-        assertFalse(this.watch.changed("a", true, false));
-        assertFalse(this.watch.changed("b", true, true), "there before it came into view");
+        assertTrue(this.watch.changed("a", true));
+        assertFalse(this.watch.changed("a", true));
     }
 
     @Test
     void aBlockBrokenAndPlacedAgainIsNew() {
-        assertTrue(this.watch.changed("a", true, false));
-        assertFalse(this.watch.changed("a", false, true));
-        assertTrue(this.watch.changed("a", true, false));
+        assertTrue(this.watch.changed("a", true));
+        assertFalse(this.watch.changed("a", false));
+        assertTrue(this.watch.changed("a", true));
     }
 
     @Test
     void anotherWorldHasOtherBlocks() {
-        assertTrue(this.watch.changed("a", true, false));
+        assertTrue(this.watch.changed("a", true));
         this.watch.forgetBlocks();
-        assertTrue(this.watch.changed("a", true, false));
+        assertTrue(this.watch.changed("a", true));
     }
 }

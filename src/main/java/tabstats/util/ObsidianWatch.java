@@ -52,17 +52,18 @@ public final class ObsidianWatch {
      * Takes one block change as the server announces it. The server also repeats a block that did
      * not change, when somebody clicks it or fails to break it, and that is no news.
      *
-     * @param position    where it is; anything with equals
-     * @param obsidian    whether it is obsidian now
-     * @param wasObsidian whether the client already has it as obsidian, e.g. from before it came into view
-     * @return whether obsidian was placed there just now
+     * @param position where it is; anything with equals
+     * @param obsidian whether it is obsidian now
+     * @return whether no earlier change told of obsidian there. It was placed just now, unless the
+     *         client's world has it already, from before it came into view - which only the client
+     *         thread can tell
      */
-    public boolean changed(Object position, boolean obsidian, boolean wasObsidian) {
+    public boolean changed(Object position, boolean obsidian) {
         if (!obsidian) {
             this.standing.remove(position);
             return false;
         }
-        return this.standing.add(position) && !wasObsidian;
+        return this.standing.add(position);
     }
 
     /** Forgets every block, as for a new world. Network thread, like {@link #changed}. */

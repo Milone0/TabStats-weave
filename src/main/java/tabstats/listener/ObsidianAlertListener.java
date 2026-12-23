@@ -55,7 +55,7 @@ public class ObsidianAlertListener {
         }
     }
 
-    /** The blocks of a packet where obsidian was placed. Called for every packet, so the blocks stay up to date. */
+    /** The blocks of a packet that are obsidian and were not known to be. Called for every packet, so the blocks stay up to date. */
     private List<BlockPos> obsidianIn(Packet<?> packet) {
         if (packet instanceof S01PacketJoinGame || packet instanceof S07PacketRespawn) {
             this.watch.forgetBlocks();
@@ -65,12 +65,12 @@ public class ObsidianAlertListener {
         List<BlockPos> found = new ArrayList<>();
         if (packet instanceof S23PacketBlockChange) {
             S23PacketBlockChange change = (S23PacketBlockChange) packet;
-            if (isPlaced(change.getBlockPosition(), change.getBlockState())) {
+            if (this.watch.changed(change.getBlockPosition(), isObsidian(change.getBlockState()))) {
                 found.add(change.getBlockPosition());
             }
         } else if (packet instanceof S22PacketMultiBlockChange) {
             for (S22PacketMultiBlockChange.BlockUpdateData change : ((S22PacketMultiBlockChange) packet).getChangedBlocks()) {
-                if (isPlaced(change.getPos(), change.getBlockState())) {
+                if (this.watch.changed(change.getPos(), isObsidian(change.getBlockState()))) {
                     found.add(change.getPos());
                 }
             }
@@ -78,17 +78,14 @@ public class ObsidianAlertListener {
         return found;
     }
 
-    private boolean isPlaced(BlockPos pos, IBlockState state) {
-        boolean obsidian = isObsidian(state);
-        // The world still has the block as it was: packets are applied later, on the client thread
-        World world = obsidian ? Minecraft.getMinecraft().theWorld : null;
-        return this.watch.changed(pos, obsidian, world != null && isObsidian(world.getBlockState(pos)));
-    }
-
     private static boolean isObsidian(IBlockState state) {
         return state != null && state.getBlock() == Blocks.obsidian;
     }
 
+    /**
+     * Runs on the client thread, queued ahead of the packet itself: the world still has the blocks as
+     * they were, with every chunk that came before.
+     */
     private void handlePlaced(List<BlockPos> placed) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld != this.lastWorld) {
@@ -108,6 +105,11 @@ public class ObsidianAlertListener {
         }
 
         for (BlockPos pos : placed) {
+            if (isObsidian(mc.theWorld.getBlockState(pos))) {
+                // There from before it came into view, and only sent again
+                continue;
+            }
+
             String team = this.watch.placed(candidates(mc, pos), ownTeam, System.currentTimeMillis());
             if (team != null) {
                 String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : GameTeams.colored(team);

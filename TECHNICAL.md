@@ -558,7 +558,8 @@ needs the game is handed to the client thread. `ObsidianWatch` decides what is n
 
 - The server also re-sends a block that did not change, when somebody clicks it. So a block counts
   only if it was not known as obsidian yet, neither from an earlier packet nor in the client's
-  world, which still has the old block at that point. Broken and placed again counts as new.
+  world. The world is asked on the client thread, in a task queued ahead of the packet itself, so it
+  still has the old block at that point. Broken and placed again counts as new.
 - The packet does not say who placed it. The guess is whoever is within 7 blocks, players with
   obsidian in hand first, then the nearest. With nobody near it says `Someone`.
 - The player's own team is never reported. Any other is reported once, then not again until it has

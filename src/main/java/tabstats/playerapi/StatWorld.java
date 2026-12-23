@@ -211,14 +211,24 @@ public class StatWorld {
      * retry that is waiting out a throttle never ties up a pool thread.
      */
     private void schedule(Load load, long delayMs) {
-        Handler.schedule(() -> {
-            if (this.loads.begin(load)) {
-                loadStats(load);
-            }
-        }, delayMs);
+        Handler.schedule(() -> run(load), delayMs);
     }
 
-    private void loadStats(Load load) {
+    void run(Load load) {
+        if (!this.loads.begin(load)) {
+            return;
+        }
+
+        try {
+            loadStats(load);
+        } catch (RuntimeException | Error ex) {
+            // Nothing else ends the load then, and the player would show as loading for good
+            giveUp(load);
+            throw ex;
+        }
+    }
+
+    void loadStats(Load load) {
         UUID uuid = load.uuid;
         String playerName = load.playerName;
         String displayComponent = load.displayComponent;

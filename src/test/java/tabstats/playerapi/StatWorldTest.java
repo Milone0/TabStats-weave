@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatWorldTest {
@@ -108,6 +109,42 @@ class StatWorldTest {
         assertTrue(this.world.isLoading(HANS));
         assertFalse(load.isInterrupted());
         assertTrue(this.world.isLoading(KLAUS));
+    }
+
+    /** A world in which every load ends in an Error. */
+    private static StatWorld failingWorld() {
+        return new StatWorld() {
+            @Override
+            void loadStats(PlayerLoads.Load load) {
+                throw new StackOverflowError();
+            }
+        };
+    }
+
+    @Test
+    void anErrorEndsTheLoad() {
+        StatWorld failing = failingWorld();
+        assertTrue(failing.loads.claim(HANS));
+        PlayerLoads.Load load = failing.loads.open(HANS, "Hans", null);
+
+        assertThrows(StackOverflowError.class, () -> failing.run(load), "still reaches the log");
+
+        assertFalse(failing.isLoading(HANS));
+        assertFalse(failing.getPlayerByUUID(HANS).hasGameData());
+    }
+
+    @Test
+    void anErrorInAReloadKeepsTheOldStats() {
+        StatWorld failing = failingWorld();
+        HPlayer old = new HPlayer(HANS, "Hans");
+        failing.addPlayer(HANS, old);
+        assertTrue(failing.loads.claim(HANS));
+        PlayerLoads.Load load = failing.loads.open(HANS, "Hans", null);
+
+        assertThrows(StackOverflowError.class, () -> failing.run(load));
+
+        assertFalse(failing.isLoading(HANS));
+        assertSame(old, failing.getPlayerByUUID(HANS));
     }
 
     @Test
