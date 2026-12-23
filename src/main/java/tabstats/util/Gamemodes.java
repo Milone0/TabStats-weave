@@ -14,6 +14,8 @@ import java.util.Locale;
 public final class Gamemodes {
 
     public static final String BEDWARS = "BEDWARS";
+    public static final String SKYWARS = "SKYWARS";
+    public static final String DUELS = "DUELS";
 
     private Gamemodes() {
     }
@@ -34,7 +36,7 @@ public final class Gamemodes {
         }
 
         String normalized = stripped.replace(" ", "").toUpperCase(Locale.ROOT);
-        if (BEDWARS.equals(normalized) || "DUELS".equals(normalized) || "SKYWARS".equals(normalized)) {
+        if (BEDWARS.equals(normalized) || DUELS.equals(normalized) || SKYWARS.equals(normalized)) {
             return normalized;
         }
 

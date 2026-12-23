@@ -34,8 +34,8 @@ import java.util.function.Supplier;
 /**
  * Writes the stats of named players into the chat, for one gamemode.
  *
- * <p>One instance stands for one command: {@code /bw} is this class pointed at BEDWARS, and a
- * {@code /sk} for SKYWARS is the same class pointed at the other gamemode. Which stats are shown,
+ * <p>One instance stands for one command: {@code /bw} is this class pointed at BEDWARS,
+ * {@code /sw} at SKYWARS and {@code /duels} at DUELS. Which stats are shown,
  * and in which order, is whatever the mod is set to show in the tab list for that gamemode -
  * unless the command names stats of its own, which then win and appear in the order they were
  * typed, even if the tab list has them switched off.
@@ -49,6 +49,8 @@ import java.util.function.Supplier;
  *   /bw session reset     starts that count from zero again
  *   /bw shout [...]       the tab list into the chat, for the team - see {@link Shouter}
  * </pre>
+ *
+ * "session" and "shout" exist for Bed Wars only.
  */
 public class GameStatsCommand extends Command {
     /** A party can hold far more players than is worth spending API calls on in one go. */
@@ -82,7 +84,7 @@ public class GameStatsCommand extends Command {
      */
     @Override
     public void execute(String[] args) {
-        if (args.length > 1 && isShoutToken(args[1])) {
+        if (args.length > 1 && hasShout() && isShoutToken(args[1])) {
             Shouter.run(this.gamemode, Arrays.copyOfRange(args, 2, args.length), false, false);
             return;
         }
@@ -177,14 +179,14 @@ public class GameStatsCommand extends Command {
             if (hasSession() && "session".startsWith(current)) {
                 suggestions.add("session");
             }
-            if ("shout".startsWith(current)) {
+            if (hasShout() && "shout".startsWith(current)) {
                 suggestions.add("shout");
             }
         } else if (args.length == 2 && hasSession() && "session".equalsIgnoreCase(args[0])) {
             if ("reset".startsWith(current)) {
                 suggestions.add("reset");
             }
-        } else if (isShoutToken(args[0])) {
+        } else if (hasShout() && isShoutToken(args[0])) {
             List<String> words = new ArrayList<>();
             words.add("all");
             words.addAll(GameTeams.words());
@@ -207,6 +209,11 @@ public class GameStatsCommand extends Command {
 
     /** Only Bed Wars games are counted. */
     private boolean hasSession() {
+        return Gamemodes.BEDWARS.equals(this.gamemode);
+    }
+
+    /** What counts as good, and the teams, are set up for Bed Wars. */
+    private boolean hasShout() {
         return Gamemodes.BEDWARS.equals(this.gamemode);
     }
 
@@ -435,9 +442,11 @@ public class GameStatsCommand extends Command {
         if (hasSession()) {
             lines.add(ChatColor.GRAY + "  " + name + " session [reset]" + ChatColor.DARK_GRAY + " - your own stats since you started Minecraft");
         }
-        lines.add(ChatColor.GRAY + "  " + name + " shout [all | <team> ... | <player> ...]"
-                + ChatColor.DARK_GRAY + " - the tab list into your chat");
-        lines.add(ChatColor.GRAY + "  /shout " + name + " shout ..." + ChatColor.DARK_GRAY + " - the same, to everyone");
+        if (hasShout()) {
+            lines.add(ChatColor.GRAY + "  " + name + " shout [all | <team> ... | <player> ...]"
+                    + ChatColor.DARK_GRAY + " - the tab list into your chat");
+            lines.add(ChatColor.GRAY + "  /shout " + name + " shout ..." + ChatColor.DARK_GRAY + " - the same, to everyone");
+        }
         lines.add(ChatColor.GRAY + "  Stats: " + ChatColor.DARK_GRAY + join(knownStats()));
         sendLines(lines);
     }

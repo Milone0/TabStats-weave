@@ -591,7 +591,10 @@ public void onStartGame(StartGameEvent.Post event) {
             new ChatListener(), new AutoShoutListener(), new BedAlertListener(),
             new ObsidianAlertListener());
     this.applyModEnabled(ModConfig.getInstance().isModEnabled());
-    CommandBus.register(new TabStatsCommand(), new GameStatsCommand("bw", Gamemodes.BEDWARS, "BW"));
+    CommandBus.register(new TabStatsCommand(),
+            new GameStatsCommand("bw", Gamemodes.BEDWARS, "BW"),
+            new GameStatsCommand("sw", Gamemodes.SKYWARS, "SW"),
+            new GameStatsCommand("duels", Gamemodes.DUELS, "Duels"));
 }
 ```
 

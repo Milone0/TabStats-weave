@@ -126,6 +126,8 @@ wheel while Tab is held.
 | `/bw <player> [player ...]` | Bedwars stats of those players in your chat |
 | `/bw <player> ... <stat> ...` | only those stats, in the order you typed them, e.g. `/bw Hans Klaus fkdr wlr` |
 | `/bw p [stat ...]` | everyone in your party |
+| `/sw ...` | the same three for Skywars, e.g. `/sw Hans kdr` |
+| `/duels ...` | the same three for Duels, e.g. `/duels p wlr` |
 | `/bw session` | your own wins, kills, finals and beds since you started Minecraft |
 | `/bw session reset` | starts that count from zero again |
 | `/bw shout` | *sends* the good players of the other teams into the chat you are in (team chat in a game, party chat after `/chat p`). What counts as good is set under *Shout Settings...* |
@@ -134,7 +136,8 @@ wheel while Tab is held.
 | `/bw shout Hans Klaus` | the same, for those players; works outside a game too |
 | `/shout /bw shout ...` | the same, to everyone in the game, packed into one message. `/shout` works once a minute |
 
-`/bw` on its own lists the commands and all stat names.
+`/bw`, `/sw` or `/duels` on its own lists its commands and all its stat names. `session` and
+`shout` are Bedwars only.
 
 ### Menu (`/ts`)
 
