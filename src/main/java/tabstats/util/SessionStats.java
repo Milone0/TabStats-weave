@@ -4,11 +4,13 @@ import net.minecraft.client.Minecraft;
 
 import java.lang.ref.WeakReference;
 import java.util.Locale;
+import java.util.function.ObjLongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * The player's own Bed Wars results since Minecraft was started or the last reset, for {@code /bw session}.
+ * Each one is also passed on to {@link BedwarsHistory}, which a reset leaves alone.
  *
  * <p>Counted from the game's chat lines rather than from the stats API: Bordic, the default source,
  * is up to a day old, and would show nothing of what was just played.
@@ -16,7 +18,8 @@ import java.util.regex.Pattern;
  * <p>Fed every chat line of a Bed Wars server, in order, on the client thread.
  */
 public final class SessionStats {
-    private static final SessionStats INSTANCE = new SessionStats(System.currentTimeMillis());
+    private static final SessionStats INSTANCE = new SessionStats(System.currentTimeMillis(),
+            (result, now) -> BedwarsHistory.get().add(account(), result, now));
 
     private static final String FINAL_KILL = "FINAL KILL!";
     private static final String BED_DESTRUCTION = "BED DESTRUCTION > ";
@@ -36,18 +39,11 @@ public final class SessionStats {
     /** A banner arrives in one burst; one still open after this long has lost its closing bar. */
     private static final long BANNER_MS = 3_000L;
 
+    private final ObjLongConsumer<BedwarsResult> history;
+    private final BedwarsCounts counts = new BedwarsCounts();
     private long startedAt;
     private WeakReference<Object> world = new WeakReference<>(null);
     private String nick;
-
-    private int wins;
-    private int losses;
-    private int kills;
-    private int deaths;
-    private int finalKills;
-    private int finalDeaths;
-    private int bedsBroken;
-    private int bedsLost;
 
     /** Whether the player is in a game whose result is still open, and since when. */
     private boolean playing;
@@ -62,25 +58,25 @@ public final class SessionStats {
     private long bannerSince;
     private boolean ownNameInBanner;
 
-    SessionStats(long now) {
+    /** @param history is told every result as it is counted, and when that was */
+    SessionStats(long now, ObjLongConsumer<BedwarsResult> history) {
         this.startedAt = now;
+        this.history = history;
     }
 
     public static SessionStats get() {
         return INSTANCE;
     }
 
+    /** The UUID of the account in use: unlike the name, neither a nick nor a rename changes it. */
+    public static String account() {
+        return Minecraft.getMinecraft().getSession().getPlayerID();
+    }
+
     /** Counts from zero again. A game being played goes on, and its result counts for the new session. */
     public void reset(long now) {
         this.startedAt = now;
-        this.wins = 0;
-        this.losses = 0;
-        this.kills = 0;
-        this.deaths = 0;
-        this.finalKills = 0;
-        this.finalDeaths = 0;
-        this.bedsBroken = 0;
-        this.bedsLost = 0;
+        this.counts.clear();
     }
 
     /** Leaving after the final death gives the game up: its result will not be seen any more. */
@@ -93,7 +89,7 @@ public final class SessionStats {
         this.bedWarsBanner = false;
         this.respawnIn = 0;
         if (this.finalDied) {
-            finish(false);
+            finish(false, now);
         } else if (now - this.playingSince > START_GRACE_MS) {
             this.playing = false;
         }
@@ -155,7 +151,7 @@ public final class SessionStats {
 
         int seconds = Integer.parseInt(respawn.group(1));
         if (this.respawnIn == 0 || seconds > this.respawnIn) {
-            this.deaths++;
+            count(BedwarsResult.DEATH, now);
             play(now);
         }
         this.respawnIn = seconds;
@@ -165,7 +161,7 @@ public final class SessionStats {
     private void offerKill(String line, String ownName, long now) {
         Matcher kill = KILL.matcher(line.replace("§r", "").trim());
         if (kill.find() && !isOwn(kill.group(1), ownName) && isOwn(kill.group(2), ownName)) {
-            this.kills++;
+            count(BedwarsResult.KILL, now);
             play(now);
         }
     }
@@ -173,21 +169,21 @@ public final class SessionStats {
     private void offerFinalKill(String text, String ownName, long now) {
         Matcher victim = VICTIM.matcher(text);
         if (victim.find() && isOwn(victim.group(1), ownName)) {
-            this.finalDeaths++;
+            count(BedwarsResult.FINAL_DEATH, now);
             play(now);
             this.finalDied = true;
         } else if (namesOwn(text, ownName)) {
-            this.finalKills++;
+            count(BedwarsResult.FINAL_KILL, now);
             play(now);
         }
     }
 
     private void offerBed(String text, String ownName, long now) {
         if (text.startsWith("Your ")) {
-            this.bedsLost++;
+            count(BedwarsResult.BED_LOST, now);
             play(now);
         } else if (namesOwn(text, ownName)) {
-            this.bedsBroken++;
+            count(BedwarsResult.BED_BROKEN, now);
             play(now);
         }
     }
@@ -209,7 +205,7 @@ public final class SessionStats {
             this.bedWarsBanner = false;
             /* A spectator sees the summary as well, and has not lost anything. */
             if (this.ownNameInBanner || this.playing) {
-                finish(this.ownNameInBanner);
+                finish(this.ownNameInBanner, now);
             }
         } else if (namesOwn(text, ownName)) {
             this.ownNameInBanner = true;
@@ -220,6 +216,11 @@ public final class SessionStats {
         }
     }
 
+    private void count(BedwarsResult result, long now) {
+        this.counts.add(result, 1);
+        this.history.accept(result, now);
+    }
+
     private void play(long now) {
         if (!this.playing) {
             this.playing = true;
@@ -227,12 +228,8 @@ public final class SessionStats {
         }
     }
 
-    private void finish(boolean won) {
-        if (won) {
-            this.wins++;
-        } else {
-            this.losses++;
-        }
+    private void finish(boolean won, long now) {
+        count(won ? BedwarsResult.WIN : BedwarsResult.LOSS, now);
         this.playing = false;
         this.finalDied = false;
     }
@@ -268,37 +265,7 @@ public final class SessionStats {
         return minutes < 60L ? minutes + "m" : (minutes / 60L) + "h " + (minutes % 60L) + "m";
     }
 
-    public int getWins() {
-        return this.wins;
-    }
-
-    public int getLosses() {
-        return this.losses;
-    }
-
-    /** Kills that were not final, the way Hypixel counts them. */
-    public int getKills() {
-        return this.kills;
-    }
-
-    /** Deaths that were not final. */
-    public int getDeaths() {
-        return this.deaths;
-    }
-
-    public int getFinalKills() {
-        return this.finalKills;
-    }
-
-    public int getFinalDeaths() {
-        return this.finalDeaths;
-    }
-
-    public int getBedsBroken() {
-        return this.bedsBroken;
-    }
-
-    public int getBedsLost() {
-        return this.bedsLost;
+    public BedwarsCounts getCounts() {
+        return this.counts;
     }
 }

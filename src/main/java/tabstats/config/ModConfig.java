@@ -679,7 +679,7 @@ public class ModConfig {
      * crash half way leaves the old file as it was - never an empty one, as writing straight into
      * the file did.
      */
-    static void writeAtomically(File file, String content) throws IOException {
+    public static void writeAtomically(File file, String content) throws IOException {
         Path target = file.toPath();
         Path temp = target.resolveSibling(target.getFileName() + ".tmp");
         try {

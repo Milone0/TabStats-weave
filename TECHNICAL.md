@@ -553,6 +553,13 @@ followed, since the lines then name the nick. A nick from before the start is no
 The line formats were taken from the parsers and tests of Prism and BedWar, not from a game of our
 own.
 
+`/bw weekly` and `/bw monthly` add up the same results from `BedwarsHistory`, which `SessionStats`
+tells each one as it counts it. A snapshot of the API's totals was no option: with Bordic both ends
+would be up to a day off. `bedwars-history.json`, next to `config.json`, holds the counts by account
+UUID and local day; the week starts on Monday. Results are written 5 s after they happen, or when the
+game closes, on top of what the file holds by then. A file that is not valid JSON is moved to
+`bedwars-history.json.unreadable`.
+
 ### Game Info: bed and obsidian alerts
 
 Both are switched in `GameInfoGui` (`/tabstats` -> *Game Info...*, `BedAlert` and `ObsidianAlert`

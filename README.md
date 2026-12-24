@@ -132,14 +132,16 @@ wheel while Tab is held.
 | `/duels ...` | the same three for Duels, e.g. `/duels p wlr` |
 | `/bw session` | your own wins, kills, finals and beds since you started Minecraft |
 | `/bw session reset` | starts that count from zero again |
+| `/bw weekly` | the same stats since Monday, over every start of Minecraft |
+| `/bw monthly` | the same since the 1st of the month |
 | `/bw shout` | *sends* the good players of the other teams into the chat you are in (team chat in a game, party chat after `/chat p`). What counts as good is set under *Shout Settings...* |
 | `/bw shout all` (or `.`) | the same, for everyone in the game |
 | `/bw shout red blue` | the same, for those teams |
 | `/bw shout Hans Klaus` | the same, for those players; works outside a game too |
 | `/shout /bw shout ...` | the same, to everyone in the game, packed into one message. `/shout` works once a minute |
 
-`/bw`, `/sw` or `/duels` on its own lists its commands and all its stat names. `session` and
-`shout` are Bedwars only.
+`/bw`, `/sw` or `/duels` on its own lists its commands and all its stat names. `session`,
+`weekly`, `monthly` and `shout` are Bedwars only.
 
 ### Menu (`/ts`)
 
@@ -180,6 +182,9 @@ button beside it turns it on or off, and whatever is on is written green.
 - `/bw session` counts what the game writes in chat, so it is live and needs no key. It starts at
   zero with every start of Minecraft. If you were already nicked before that, nick yourself again,
   or your kills, finals and wins are missed.
+- `/bw weekly` and `/bw monthly` add up the same counts, saved per account and day in
+  `tabstats\bedwars-history.json`. Only games played with the mod on this computer are in there, and
+  only from the version on that brought these commands. `/bw session reset` leaves them alone.
 - `SEEN` helps to spot snipers: `×3` means this is the third game with that player, no matter
   in which gamemodes. It shows from `×2` on and stands out from `×3` on. Your friends and party get
   a number as well. Nicked players are counted by their nick, so a new nick starts over. The count
