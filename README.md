@@ -139,9 +139,10 @@ wheel while Tab is held.
 | `/bw shout red blue` | the same, for those teams |
 | `/bw shout Hans Klaus` | the same, for those players; works outside a game too |
 | `/shout /bw shout ...` | the same, to everyone in the game, packed into one message. `/shout` works once a minute |
+| `/sw session`, `weekly`, `monthly`, `shout` | the same for Skywars: wins and kills, without finals and beds |
+| `/duels session`, `weekly`, `monthly`, `shout` | the same for Duels, all modes together |
 
-`/bw`, `/sw` or `/duels` on its own lists its commands and all its stat names. `session`,
-`weekly`, `monthly` and `shout` are Bedwars only.
+`/bw`, `/sw` or `/duels` on its own lists its commands and all its stat names.
 
 ### Menu (`/ts`)
 
@@ -159,8 +160,9 @@ wheel while Tab is held.
   off by default; Hypixel shows everyone with a ping of 1) and **SEEN** (how many
   games you shared with a player since you started Minecraft, off by default). **Sort teams**
   sorts each team by one of the columns, highest first, instead of by name.
-- **Shout Settings...**: what counts as a good player for `/bw shout`. It can also shout at
-  the start of every game by itself, 4 players at most. In Solo it only does so with
+- **Shout Settings...**: what counts as a good player for `/bw shout`, `/sw shout` and
+  `/duels shout`; **For: ...** switches between their rules. It can also shout at the start of
+  every Bedwars game by itself, 4 players at most. In Solo it only does so with
   **In Solo** switched on (off by default), since everyone in the game would read it.
   **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones;
   *Which tags...* picks the tags that count.
@@ -179,12 +181,15 @@ button beside it turns it on or off, and whatever is on is written green.
   and the mod does not ask again until the next game.
 - In a pre-game lobby, players who write in chat are added to the tab with their stats. In
   Bed Wars, a line above the tab counts the full parties that joined after you.
-- `/bw session` counts what the game writes in chat, so it is live and needs no key. It starts at
+- `/bw session`, like `/sw session` and `/duels session`, counts what the game writes in chat, so it is live and needs no key. It starts at
   zero with every start of Minecraft. If you were already nicked before that, nick yourself again,
   or your kills, finals and wins are missed.
 - `/bw weekly` and `/bw monthly` add up the same counts, saved per account and day in
-  `tabstats\bedwars-history.json`. Only games played with the mod on this computer are in there, and
+  `tabstats\bedwars-history.json`; Skywars and Duels have a file each. Only games played with the mod on this computer are in there, and
   only from the version on that brought these commands. `/bw session reset` leaves them alone.
+- In Skywars, leaving after your death counts as a loss. Leaving a Skywars or Duels game before that
+  counts as nothing, although Hypixel may count a loss. Duels started with `/duel` are left out, since
+  Hypixel does not count them either.
 - `SEEN` helps to spot snipers: `×3` means this is the third game with that player, no matter
   in which gamemodes. It shows from `×2` on and stands out from `×3` on. Your friends and party get
   a number as well. Nicked players are counted by their nick, so a new nick starts over. The count

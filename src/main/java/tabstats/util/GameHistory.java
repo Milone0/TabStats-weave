@@ -1,12 +1,10 @@
 package tabstats.util;
 
 import com.google.gson.JsonParseException;
-import com.google.gson.reflect.TypeToken;
 import tabstats.config.ModConfig;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -15,18 +13,21 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
+import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
 /**
- * What {@link SessionStats} counted, kept per account and day in {@code bedwars-history.json}, for
- * {@code /bw weekly} and {@code /bw monthly}. Days are those of the computer's time zone.
+ * What {@link SessionStats} counted in one gamemode, kept per account and day in a file like
+ * {@code bedwars-history.json}, for {@code /bw weekly}, {@code /bw monthly} and the same of the other
+ * gamemodes. Days are those of the computer's time zone.
  *
  * <p>Only what is not saved yet is held in memory. A save adds that to the file as it is by then,
  * so two games running at once do not undo each other's counts.
  */
-public final class BedwarsHistory {
+public final class GameHistory {
     public enum Period {
         WEEK,
         MONTH;
@@ -40,7 +41,7 @@ public final class BedwarsHistory {
     }
 
     public static final class Total {
-        private final BedwarsCounts counts = new BedwarsCounts();
+        private final GameCounts counts = new GameCounts();
         private final LocalDate since;
         private final boolean complete;
 
@@ -49,7 +50,7 @@ public final class BedwarsHistory {
             this.complete = complete;
         }
 
-        public BedwarsCounts getCounts() {
+        public GameCounts getCounts() {
             return this.counts;
         }
 
@@ -64,46 +65,54 @@ public final class BedwarsHistory {
         }
     }
 
-    private static final String FILENAME = "bedwars-history.json";
+    private static final String FILENAME_END = "-history.json";
     private static final String UNREADABLE_SUFFIX = ".unreadable";
     /** A fight brings many results at once, which then share one write. */
     private static final long SAVE_DELAY_MS = 5_000L;
-    /** Account, then day (2026-12-24), then the name of the result. */
-    private static final Type FORMAT =
-            new TypeToken<TreeMap<String, TreeMap<String, TreeMap<String, Integer>>>>() { }.getType();
 
-    private static BedwarsHistory instance;
+    /** Day (2026-12-24), then the name of the result, to how often it happened. */
+    private static final class Days extends TreeMap<String, TreeMap<String, Integer>> {
+    }
+
+    /** What the file holds: the days of each account. */
+    private static final class Accounts extends TreeMap<String, Days> {
+    }
+
+    private static final Map<String, GameHistory> BY_GAMEMODE = new HashMap<>();
 
     private final File file;
     private final Consumer<Runnable> later;
 
     /** Guards the two fields below, and is never held while the file is read or written. */
     private final Object pendingLock = new Object();
-    private TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> pending = new TreeMap<>();
+    private Accounts pending = new Accounts();
     private boolean saveScheduled;
 
     /** @param later runs a save after a while, away from the client thread */
-    BedwarsHistory(File file, Consumer<Runnable> later) {
+    GameHistory(File file, Consumer<Runnable> later) {
         this.file = file;
         this.later = later;
     }
 
-    public static synchronized BedwarsHistory get() {
-        if (instance == null) {
-            BedwarsHistory history = new BedwarsHistory(
-                    new File(ModConfig.getInstance().getFile().getAbsoluteFile().getParentFile(), FILENAME),
+    /** @param gamemode one of the names in {@link Gamemodes} */
+    public static synchronized GameHistory of(String gamemode) {
+        GameHistory history = BY_GAMEMODE.get(gamemode);
+        if (history == null) {
+            history = new GameHistory(
+                    new File(ModConfig.getInstance().getFile().getAbsoluteFile().getParentFile(),
+                            gamemode.toLowerCase(Locale.ROOT) + FILENAME_END),
                     save -> Handler.schedule(save, SAVE_DELAY_MS));
             /* The game may be closed before the delay is over. */
             Runtime.getRuntime().addShutdownHook(new Thread(history::save, "TabStats-History"));
-            instance = history;
+            BY_GAMEMODE.put(gamemode, history);
         }
-        return instance;
+        return history;
     }
 
     /** Does not touch the file, so it is fine on the client thread. */
-    public void add(String account, BedwarsResult result, long now) {
+    public void add(String account, GameResult result, int count, long now) {
         synchronized (this.pendingLock) {
-            add(this.pending, account, dayOf(now).toString(), result.name(), 1);
+            add(this.pending, account, dayOf(now).toString(), result.name(), count);
             if (this.saveScheduled) {
                 return;
             }
@@ -114,12 +123,12 @@ public final class BedwarsHistory {
 
     /** Reads the file, so not for the client thread. */
     public synchronized Total total(String account, Period period, long now) throws IOException {
-        TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> all = read();
+        Accounts all = read();
         synchronized (this.pendingLock) {
             addAll(all, this.pending);
         }
 
-        TreeMap<String, TreeMap<String, Integer>> days = all.getOrDefault(account, new TreeMap<>());
+        Days days = all.getOrDefault(account, new Days());
         LocalDate today = dayOf(now);
         LocalDate from = period.firstDay(today);
         /* An account without any history starts being counted today. */
@@ -128,7 +137,7 @@ public final class BedwarsHistory {
 
         Total total = new Total(complete ? from : firstCounted, complete);
         for (Map<String, Integer> day : days.tailMap(from.toString(), true).values()) {
-            for (BedwarsResult result : BedwarsResult.values()) {
+            for (GameResult result : GameResult.values()) {
                 total.counts.add(result, day.getOrDefault(result.name(), 0));
             }
         }
@@ -136,10 +145,10 @@ public final class BedwarsHistory {
     }
 
     synchronized void save() {
-        TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> unsaved;
+        Accounts unsaved;
         synchronized (this.pendingLock) {
             unsaved = this.pending;
-            this.pending = new TreeMap<>();
+            this.pending = new Accounts();
             this.saveScheduled = false;
         }
         if (unsaved.isEmpty()) {
@@ -147,7 +156,7 @@ public final class BedwarsHistory {
         }
 
         try {
-            TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> all = read();
+            Accounts all = read();
             addAll(all, unsaved);
             Files.createDirectories(this.file.getAbsoluteFile().getParentFile().toPath());
             ModConfig.writeAtomically(this.file, Handler.getGson().toJson(all));
@@ -156,37 +165,35 @@ public final class BedwarsHistory {
             synchronized (this.pendingLock) {
                 addAll(this.pending, unsaved);
             }
-            Log.warn("Could not save the Bed Wars history to " + this.file, ex);
+            Log.warn("Could not save the stats history to " + this.file, ex);
         }
     }
 
-    private TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> read() throws IOException {
+    private Accounts read() throws IOException {
         if (!this.file.exists()) {
-            return new TreeMap<>();
+            return new Accounts();
         }
 
         String text = new String(Files.readAllBytes(this.file.toPath()), StandardCharsets.UTF_8);
         try {
-            TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> all = Handler.getGson().fromJson(text, FORMAT);
-            return all == null ? new TreeMap<>() : all;
+            Accounts all = Handler.getGson().fromJson(text, Accounts.class);
+            return all == null ? new Accounts() : all;
         } catch (JsonParseException ex) {
             /* Moved aside rather than written over: it may still be mended by hand. */
             File aside = new File(this.file.getPath() + UNREADABLE_SUFFIX);
             Files.move(this.file.toPath(), aside.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            Log.warn("The Bed Wars history is not valid JSON and starts over. The old one is kept as " + aside, ex);
-            return new TreeMap<>();
+            Log.warn("The stats history is not valid JSON and starts over. The old one is kept as " + aside, ex);
+            return new Accounts();
         }
     }
 
-    private static void addAll(TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> target,
-                               TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> source) {
+    private static void addAll(Accounts target, Accounts source) {
         source.forEach((account, days) -> days.forEach((day, results) -> results.forEach((result, count) ->
                 add(target, account, day, result, count))));
     }
 
-    private static void add(TreeMap<String, TreeMap<String, TreeMap<String, Integer>>> target,
-                            String account, String day, String result, int count) {
-        target.computeIfAbsent(account, key -> new TreeMap<>())
+    private static void add(Accounts target, String account, String day, String result, int count) {
+        target.computeIfAbsent(account, key -> new Days())
                 .computeIfAbsent(day, key -> new TreeMap<>())
                 .merge(result, count, Integer::sum);
     }

@@ -44,10 +44,17 @@ class ShoutRequestTest {
 
     @Test
     void theShoutFormIsRecognised() {
-        assertArrayEquals(new String[0], ShoutRequest.fromShoutCommand("/shout /bw shout"));
-        assertArrayEquals(new String[]{"red"}, ShoutRequest.fromShoutCommand("  /SHOUT /bw Shout red "));
+        assertArrayEquals(new String[0], ShoutRequest.fromShoutCommand("/shout /bw shout").words);
+        assertArrayEquals(new String[]{"red"}, ShoutRequest.fromShoutCommand("  /SHOUT /bw Shout red ").words);
+        assertArrayEquals(new String[]{"all"}, ShoutRequest.fromShoutCommand("/shout /sw shout all").words);
+        assertEquals("BEDWARS", ShoutRequest.fromShoutCommand(" /shout /BW shout").gamemode);
+        assertEquals("SKYWARS", ShoutRequest.fromShoutCommand("/shout /sw shout all").gamemode);
+        assertEquals("DUELS", ShoutRequest.fromShoutCommand("/shout /duels shout").gamemode);
         assertNull(ShoutRequest.fromShoutCommand("/shout hello everyone"));
         assertNull(ShoutRequest.fromShoutCommand("/bw shout"));
         assertNull(ShoutRequest.fromShoutCommand("/shout /bw"));
+        assertNull(ShoutRequest.fromShoutCommand("/shout bw shout"));
+        assertNull(ShoutRequest.fromShoutCommand("/shout /mw shout"));
+        assertNull(ShoutRequest.fromShoutCommand(null));
     }
 }

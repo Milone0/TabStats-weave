@@ -1,0 +1,73 @@
+package tabstats.util;
+
+/** Counts the player's own SkyWars results: one life a game, so the first death is the only one. */
+final class SkywarsSession extends SessionStats {
+    /** Whether the banner being read named the player as a winner. */
+    private boolean won;
+
+    SkywarsSession(long now, Sink history) {
+        super(Gamemodes.SKYWARS, now, history);
+    }
+
+    @Override
+    void leaveWorld() {
+        this.won = false;
+    }
+
+    @Override
+    public void offer(String line, String ownName, long now) {
+        if (offerBar(line, now)) {
+            this.won = false;
+            return;
+        }
+
+        String text = clean(line);
+        if (text.equals("Cages opened! FIGHT!")) {
+            startGame(now);
+            return;
+        }
+
+        /* "Winners - [MVP+] Hans, Klaus", then "1st Killer - Hans - 5" */
+        if (inBanner(now)) {
+            if (text.startsWith("Winner")) {
+                this.won |= namesOwn(text, ownName);
+                return;
+            }
+            if (text.startsWith("1st Killer")) {
+                /* A spectator sees the summary as well, and has not lost anything. */
+                if (isPlaying()) {
+                    finish(this.won, now);
+                }
+                return;
+            }
+        }
+
+        if (!isPlaying()) {
+            return;
+        }
+
+        if (text.startsWith("You won! ")) {
+            finish(true, now);
+        } else if (text.startsWith("You died! ")) {
+            die(now);
+        } else {
+            KillLine kill = KillLine.parse(text);
+            if (kill == null) {
+                return;
+            }
+            if (isOwn(kill.victim, ownName)) {
+                die(now);
+            } else if (isOwn(kill.lastWord, ownName)) {
+                count(GameResult.KILL, now);
+            }
+        }
+    }
+
+    /** The team can still win; leaving from here on is a loss. */
+    private void die(long now) {
+        if (!isOut()) {
+            count(GameResult.DEATH, now);
+            setOut();
+        }
+    }
+}

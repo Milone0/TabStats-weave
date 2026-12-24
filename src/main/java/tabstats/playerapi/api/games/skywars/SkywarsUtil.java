@@ -8,7 +8,7 @@ public abstract class SkywarsUtil extends HGameBase {
         super(playerName, playerUUID);
     }
 
-    public ChatColor getKdrColor(double kdr) {
+    public static ChatColor getKdrColor(double kdr) {
         if (kdr < 1) return ChatColor.GRAY;
         if (kdr < 2) return ChatColor.WHITE;
         if (kdr < 3) return ChatColor.GOLD;
@@ -19,7 +19,7 @@ public abstract class SkywarsUtil extends HGameBase {
         return ChatColor.DARK_PURPLE;
     }
 
-    public ChatColor getWlrColor(double wlr) {
+    public static ChatColor getWlrColor(double wlr) {
         if (wlr < 1) return ChatColor.GRAY;
         if (wlr < 2) return ChatColor.WHITE;
         if (wlr < 3) return ChatColor.GOLD;

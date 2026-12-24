@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -65,7 +64,7 @@ public final class Shouter {
         boolean inGame = Gamemodes.isIn(gamemode);
         boolean namesOnly = !request.getNames().isEmpty() && !request.isEveryone() && request.getTeams().isEmpty();
         if (!inGame && !namesOnly) {
-            info(ChatColor.RED + "You are not in a " + pretty(gamemode) + " game.");
+            info(ChatColor.RED + "You are not in a " + Gamemodes.pretty(gamemode) + " game.");
             return;
         }
 
@@ -78,7 +77,7 @@ public final class Shouter {
                 info(ChatColor.GRAY + "Auto shout reports tagged players only, but no blacklist is on - see /tabstats -> Blacklists.");
                 return;
             }
-            pickGood(snapshot, picked, taggedOnly(auto));
+            pickGood(gamemode, snapshot, picked, taggedOnly(auto));
         } else {
             if (snapshot != null) {
                 for (ShoutPlayer player : snapshot.getPlayers()) {
@@ -109,7 +108,7 @@ public final class Shouter {
         return auto && ModConfig.getInstance().getShoutSettings().isAutoTaggedOnly();
     }
 
-    private static void pickGood(TabSnapshot snapshot, List<ShoutPlayer> picked, boolean taggedOnly) {
+    private static void pickGood(String gamemode, TabSnapshot snapshot, List<ShoutPlayer> picked, boolean taggedOnly) {
         ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
         String ownTeam = snapshot.getOwnTeam();
         for (ShoutPlayer player : snapshot.getPlayers()) {
@@ -122,7 +121,7 @@ public final class Shouter {
             }
 
             if (taggedOnly ? settings.hasAutoTag(player.getTagKinds())
-                    : settings.isGood(player.getNumbers(), player.isFlagged())) {
+                    : settings.isGood(gamemode, player.getNumbers(), player.isFlagged())) {
                 picked.add(player);
             }
         }
@@ -244,12 +243,5 @@ public final class Shouter {
 
     private static void info(String message) {
         OwnChat.tell(message);
-    }
-
-    private static String pretty(String gamemode) {
-        if (Gamemodes.BEDWARS.equals(gamemode)) {
-            return "Bed Wars";
-        }
-        return gamemode.charAt(0) + gamemode.substring(1).toLowerCase(Locale.ROOT);
     }
 }

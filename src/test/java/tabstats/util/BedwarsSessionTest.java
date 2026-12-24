@@ -1,19 +1,24 @@
 package tabstats.util;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static tabstats.util.SessionLines.BAR;
 
-class SessionStatsTest {
-    private static final String BAR = "§a§l▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
+class BedwarsSessionTest {
     private static final long LATER = 600_000L;
 
-    private final SessionStats stats = new SessionStats(0L, (result, now) -> { });
+    private final SessionStats stats = new BedwarsSession(0L, (result, count, now) -> { });
+
+    /** The nick is the player's, not the session's, so it would outlive the test. */
+    @AfterEach
+    void dropTheNick() {
+        SessionStats.offerNick("Your nick has been reset!");
+    }
 
     private void feed(String... lines) {
-        for (String line : lines) {
-            this.stats.offer(line, "Me", 0L);
-        }
+        SessionLines.feed(this.stats, 0L, lines);
     }
 
     private void start() {
@@ -26,8 +31,8 @@ class SessionStatsTest {
     }
 
     private void assertGames(int wins, int losses) {
-        assertEquals(wins, this.stats.getCounts().get(BedwarsResult.WIN), "wins");
-        assertEquals(losses, this.stats.getCounts().get(BedwarsResult.LOSS), "losses");
+        assertEquals(wins, this.stats.getCounts().get(GameResult.WIN), "wins");
+        assertEquals(losses, this.stats.getCounts().get(GameResult.LOSS), "losses");
     }
 
     @Test
@@ -37,20 +42,20 @@ class SessionStatsTest {
                 "Hans was killed by Klaus. FINAL KILL!",
                 "Hans was killed by Me2. FINAL KILL!",
                 "§cHans §7was killed by §aMe§7.");
-        assertEquals(2, this.stats.getCounts().get(BedwarsResult.FINAL_KILL));
-        assertEquals(0, this.stats.getCounts().get(BedwarsResult.FINAL_DEATH));
+        assertEquals(2, this.stats.getCounts().get(GameResult.FINAL_KILL));
+        assertEquals(0, this.stats.getCounts().get(GameResult.FINAL_DEATH));
 
         feed("Me was killed by Hans. FINAL KILL!");
-        assertEquals(2, this.stats.getCounts().get(BedwarsResult.FINAL_KILL));
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.FINAL_DEATH));
+        assertEquals(2, this.stats.getCounts().get(GameResult.FINAL_KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.FINAL_DEATH));
     }
 
     @Test
     void ignoresLinesWrittenByPlayers() {
         feed("§c[RED] §7Hans§7: Klaus was killed by Me. FINAL KILL!",
                 "Me: BED DESTRUCTION > Your Bed was destroyed by Hans!");
-        assertEquals(0, this.stats.getCounts().get(BedwarsResult.FINAL_KILL));
-        assertEquals(0, this.stats.getCounts().get(BedwarsResult.BED_LOST));
+        assertEquals(0, this.stats.getCounts().get(GameResult.FINAL_KILL));
+        assertEquals(0, this.stats.getCounts().get(GameResult.BED_LOST));
     }
 
     @Test
@@ -59,7 +64,7 @@ class SessionStatsTest {
                 "§cHans §7was filled full of lead by §aMe§7.",
                 "§cHans §7was §aMe§7's kill #1,234.",
                 "§cHans§7 lost a drinking contest with §aMe§7.");
-        assertEquals(4, this.stats.getCounts().get(BedwarsResult.KILL));
+        assertEquals(4, this.stats.getCounts().get(GameResult.KILL));
 
         feed("§cHans §7was killed by §9Klaus§7.",
                 "§aMe §7was killed by §cHans§7.",
@@ -67,8 +72,8 @@ class SessionStatsTest {
                 "§cHans §7was killed by §aMe§7. §b§lFINAL KILL!",
                 "§eThe party was transferred to §b[MVP§c+§b] Me §eby §7Hans",
                 "§c[RED] §7Hans§7: §7killed by §aMe");
-        assertEquals(4, this.stats.getCounts().get(BedwarsResult.KILL));
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.FINAL_KILL));
+        assertEquals(4, this.stats.getCounts().get(GameResult.KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.FINAL_KILL));
     }
 
     @Test
@@ -76,18 +81,18 @@ class SessionStatsTest {
         feed("§aMe §7fell into the void.",
                 "§eYou will respawn in §c5 §eseconds!", "§eYou will respawn in §c4 §eseconds!",
                 "§eYou will respawn in §c1 §esecond!", "§eYou have respawned!");
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.DEATH));
+        assertEquals(1, this.stats.getCounts().get(GameResult.DEATH));
 
         feed("You will respawn in 4 seconds!", "You will respawn in 3 seconds!");
-        assertEquals(2, this.stats.getCounts().get(BedwarsResult.DEATH));
+        assertEquals(2, this.stats.getCounts().get(GameResult.DEATH));
 
         // The line that ends a countdown went missing
         feed("You will respawn in 5 seconds!");
-        assertEquals(3, this.stats.getCounts().get(BedwarsResult.DEATH));
+        assertEquals(3, this.stats.getCounts().get(GameResult.DEATH));
 
         feed("Me was killed by Hans. FINAL KILL!");
-        assertEquals(3, this.stats.getCounts().get(BedwarsResult.DEATH));
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.FINAL_DEATH));
+        assertEquals(3, this.stats.getCounts().get(GameResult.DEATH));
+        assertEquals(1, this.stats.getCounts().get(GameResult.FINAL_DEATH));
     }
 
     @Test
@@ -96,7 +101,7 @@ class SessionStatsTest {
         feed("§cHans §7was killed by §aMe§7.", "You will respawn in 5 seconds!",
                 "Hans was killed by Me. FINAL KILL!", "BED DESTRUCTION > Your Bed was destroyed by Hans!");
         this.stats.reset(60_000L);
-        assertEquals(0, this.stats.getCounts().get(BedwarsResult.KILL) + this.stats.getCounts().get(BedwarsResult.DEATH) + this.stats.getCounts().get(BedwarsResult.FINAL_KILL) + this.stats.getCounts().get(BedwarsResult.BED_LOST));
+        assertEquals(0, this.stats.getCounts().get(GameResult.KILL) + this.stats.getCounts().get(GameResult.DEATH) + this.stats.getCounts().get(GameResult.FINAL_KILL) + this.stats.getCounts().get(GameResult.BED_LOST));
         assertEquals("1m", this.stats.duration(120_000L));
 
         end("          Red - Klaus");
@@ -108,8 +113,8 @@ class SessionStatsTest {
         feed("§f§lBED DESTRUCTION > §9Blue Bed §7was destroyed by §cMe§7!",
                 "BED DESTRUCTION > Red Bed was destroyed by Hans!",
                 "BED DESTRUCTION > Your Bed was destroyed by Hans!");
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.BED_BROKEN));
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.BED_LOST));
+        assertEquals(1, this.stats.getCounts().get(GameResult.BED_BROKEN));
+        assertEquals(1, this.stats.getCounts().get(GameResult.BED_LOST));
     }
 
     @Test
@@ -130,8 +135,8 @@ class SessionStatsTest {
         start();
         feed(BAR, "§cHans §7was killed by §aMe§7.", "You will respawn in 5 seconds!");
         end("          §dPink §7- §7Me");
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.KILL));
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.DEATH));
+        assertEquals(1, this.stats.getCounts().get(GameResult.KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.DEATH));
         assertGames(1, 0);
     }
 
@@ -139,7 +144,7 @@ class SessionStatsTest {
     void aBannerWithoutItsClosingBarEndsByItself() {
         feed(BAR, "              Bed Wars");
         this.stats.offer("§cHans §7was killed by §aMe§7.", "Me", 5_000L);
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.KILL));
     }
 
     @Test
@@ -182,11 +187,11 @@ class SessionStatsTest {
 
     @Test
     void followsTheNick() {
-        this.stats.offerNick("§aYou are now nicked as Sneaky!");
+        SessionStats.offerNick("§aYou are now nicked as Sneaky!");
         feed("Hans was killed by Sneaky. FINAL KILL!");
-        this.stats.offerNick("§aYour nick has been reset!");
+        SessionStats.offerNick("§aYour nick has been reset!");
         feed("Hans was killed by Sneaky. FINAL KILL!");
-        assertEquals(1, this.stats.getCounts().get(BedwarsResult.FINAL_KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.FINAL_KILL));
     }
 
     @Test

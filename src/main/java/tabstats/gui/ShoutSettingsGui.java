@@ -6,14 +6,18 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
+import tabstats.config.StatColumnLayout;
 import tabstats.util.ChatColor;
+import tabstats.util.Gamemodes;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * Settings for {@code /bw shout}: whether it runs by itself at the start of a game, and the rules
- * that make a player "good" - a minimum per stat, an empty field meaning no rule for that stat.
+ * Settings for {@code /bw shout} and the same of the other gamemodes: whether it runs by itself at the start of a game, and the rules
+ * that make a player "good" - a minimum per stat, an empty field meaning no rule for that stat. The
+ * button after the last field goes through the gamemodes, which have rules of their own.
  * Everything is saved when the screen is left.
  */
 public class ShoutSettingsGui extends GuiScreen {
@@ -25,6 +29,7 @@ public class ShoutSettingsGui extends GuiScreen {
     private static final int ID_AUTO_SOLO = 6;
     private static final int ID_AUTO_WHO = 7;
     private static final int ID_AUTO_TAGS = 8;
+    private static final int ID_GAMEMODE = 9;
 
     private static final int WIDTH = 220;
     private static final int ROW_HEIGHT = 20;
@@ -34,6 +39,8 @@ public class ShoutSettingsGui extends GuiScreen {
     private static final int RULE_GAP = 10;
     private static final int RULE_STRIDE = 22;
     private static final int RULE_COLUMNS = 2;
+    /** Enough for Bed Wars, which has the most rules, and the gamemode button in the last place. */
+    private static final int RULE_ROWS = 4;
 
     private final GuiScreen parent;
     private final List<GuiTextField> fields = new ArrayList<>();
@@ -44,7 +51,10 @@ public class ShoutSettingsGui extends GuiScreen {
     private GuiButton ownTeamButton;
     private GuiButton matchButton;
     private GuiButton flaggedButton;
+    private GuiButton gamemodeButton;
     private GuiButton doneButton;
+    /** Whose rules are shown. */
+    private String gamemode = Gamemodes.BEDWARS;
     /** Where Done goes below the rules, and where without them. */
     private int doneY;
     private int doneYWithoutRules;
@@ -68,8 +78,7 @@ public class ShoutSettingsGui extends GuiScreen {
         this.fields.clear();
         this.labelPositions.clear();
 
-        int ruleRows = (ShoutSettings.RULE_STATS.length + RULE_COLUMNS - 1) / RULE_COLUMNS;
-        int blockHeight = 4 * ROW_STRIDE + 14 + ruleRows * RULE_STRIDE + 8 + ROW_HEIGHT;
+        int blockHeight = 4 * ROW_STRIDE + 14 + RULE_ROWS * RULE_STRIDE + 8 + ROW_HEIGHT;
         int top = Math.max(30, (this.height - blockHeight) / 2);
         int left = this.width / 2 - WIDTH / 2;
 
@@ -94,8 +103,8 @@ public class ShoutSettingsGui extends GuiScreen {
         this.hintY = top + ROW_STRIDE * 4 + 2;
         int rulesTop = this.hintY + 12;
         int columnWidth = (WIDTH - RULE_GAP) / RULE_COLUMNS;
-        for (int i = 0; i < ShoutSettings.RULE_STATS.length; i++) {
-            String stat = ShoutSettings.RULE_STATS[i];
+        String[] stats = ShoutSettings.ruleStats(this.gamemode);
+        for (int i = 0; i < stats.length; i++) {
             int x = left + (i % RULE_COLUMNS) * (columnWidth + RULE_GAP);
             int y = rulesTop + (i / RULE_COLUMNS) * RULE_STRIDE;
 
@@ -103,7 +112,7 @@ public class ShoutSettingsGui extends GuiScreen {
                     columnWidth - LABEL_WIDTH, ROW_HEIGHT - 2);
             field.setMaxStringLength(8);
             if (before.isEmpty()) {
-                field.setText(format(settings.getMinimum(stat)));
+                field.setText(format(settings.getMinimum(this.gamemode, stats[i])));
             } else {
                 TextFields.carryOver(before.get(i), field);
             }
@@ -111,7 +120,12 @@ public class ShoutSettingsGui extends GuiScreen {
             this.labelPositions.add(new int[]{x, y + 5});
         }
 
-        this.doneY = rulesTop + ruleRows * RULE_STRIDE + 8;
+        this.gamemodeButton = new GuiButton(ID_GAMEMODE, left + columnWidth + RULE_GAP,
+                rulesTop + (RULE_ROWS - 1) * RULE_STRIDE - 1, columnWidth, ROW_HEIGHT,
+                "For: " + ChatColor.YELLOW + Gamemodes.pretty(this.gamemode));
+        this.buttonList.add(this.gamemodeButton);
+
+        this.doneY = rulesTop + RULE_ROWS * RULE_STRIDE + 8;
         this.doneYWithoutRules = top + ROW_STRIDE * 3 + 8;
         this.doneButton = new GuiButton(ID_DONE, left, this.doneY, WIDTH, ROW_HEIGHT, "Done");
         this.buttonList.add(this.doneButton);
@@ -152,6 +166,13 @@ public class ShoutSettingsGui extends GuiScreen {
                 settings.setAlwaysShowFlagged(!settings.isAlwaysShowFlagged());
                 button.displayString = flaggedLabel(settings);
                 break;
+            case ID_GAMEMODE:
+                storeMinimums();
+                List<String> gamemodes = Arrays.asList(StatColumnLayout.GAMEMODES);
+                this.gamemode = gamemodes.get((gamemodes.indexOf(this.gamemode) + 1) % gamemodes.size());
+                this.fields.clear();
+                initGui();
+                return;
             case ID_DONE:
                 close();
                 return;
@@ -180,6 +201,7 @@ public class ShoutSettingsGui extends GuiScreen {
         boolean hidden = rulesHidden();
         this.matchButton.visible = !hidden;
         this.flaggedButton.visible = !hidden;
+        this.gamemodeButton.visible = !hidden;
         this.ownTeamButton.setWidth(hidden ? WIDTH : (WIDTH - ROW_GAP) / 2);
         this.doneButton.yPosition = hidden ? this.doneYWithoutRules : this.doneY;
         if (hidden) {
@@ -239,12 +261,14 @@ public class ShoutSettingsGui extends GuiScreen {
     }
 
     private void drawRules() {
-        drawCenteredString(this.fontRendererObj, ChatColor.GRAY + "A good player reaches at least (empty = no rule):",
+        drawCenteredString(this.fontRendererObj, ChatColor.GRAY + "A good " + Gamemodes.pretty(this.gamemode)
+                        + " player reaches at least (empty = no rule):",
                 this.width / 2, this.hintY, 0xFFFFFF);
 
+        String[] stats = ShoutSettings.ruleStats(this.gamemode);
         for (int i = 0; i < this.fields.size(); i++) {
             int[] position = this.labelPositions.get(i);
-            drawString(this.fontRendererObj, ShoutSettings.RULE_STATS[i], position[0], position[1], 0xAAAAAA);
+            drawString(this.fontRendererObj, stats[i], position[0], position[1], 0xAAAAAA);
             this.fields.get(i).drawTextBox();
         }
     }
@@ -252,16 +276,17 @@ public class ShoutSettingsGui extends GuiScreen {
     /** Takes over the minimums typed in; a field that does not read as a number keeps the old rule. */
     private void storeMinimums() {
         ShoutSettings settings = settings();
+        String[] stats = ShoutSettings.ruleStats(this.gamemode);
         for (int i = 0; i < this.fields.size(); i++) {
             String text = this.fields.get(i).getText().trim();
-            String stat = ShoutSettings.RULE_STATS[i];
+            String stat = stats[i];
             if (text.isEmpty()) {
-                settings.setMinimum(stat, null);
+                settings.setMinimum(this.gamemode, stat, null);
                 continue;
             }
 
             try {
-                settings.setMinimum(stat, Double.parseDouble(text));
+                settings.setMinimum(this.gamemode, stat, Double.parseDouble(text));
             } catch (NumberFormatException ignored) {
                 // "1.2.3" and the like - the rule stays as it was
             }

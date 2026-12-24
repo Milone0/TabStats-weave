@@ -13,7 +13,7 @@ public abstract class DuelsUtil extends HGameBase {
         super(playerName, playerUUID);
     }
 
-    public ChatColor getWlrColor(double wlr) {
+    public static ChatColor getWlrColor(double wlr) {
         if (wlr < 2) return ChatColor.GRAY;
         if (wlr < 4) return ChatColor.WHITE;
         if (wlr < 6) return ChatColor.GOLD;

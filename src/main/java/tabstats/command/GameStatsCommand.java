@@ -9,14 +9,16 @@ import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.PlayerLookup;
 import tabstats.playerapi.api.games.HGameBase;
 import tabstats.playerapi.api.games.bedwars.BedwarsUtil;
+import tabstats.playerapi.api.games.duels.DuelsUtil;
+import tabstats.playerapi.api.games.skywars.SkywarsUtil;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatString;
 import tabstats.shout.Shouter;
 import tabstats.util.GameTeams;
 import tabstats.util.OwnChat;
-import tabstats.util.BedwarsCounts;
-import tabstats.util.BedwarsHistory;
-import tabstats.util.BedwarsResult;
+import tabstats.util.GameCounts;
+import tabstats.util.GameHistory;
+import tabstats.util.GameResult;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
 import tabstats.util.Handler;
@@ -58,7 +60,7 @@ import java.util.function.Supplier;
  *   /bw shout [...]       the tab list into the chat, for the team - see {@link Shouter}
  * </pre>
  *
- * "session", "weekly", "monthly" and "shout" exist for Bed Wars only.
+ * {@code /sw} and {@code /duels} have the same.
  */
 public class GameStatsCommand extends Command {
     /** A party can hold far more players than is worth spending API calls on in one go. */
@@ -69,13 +71,12 @@ public class GameStatsCommand extends Command {
     private final String tag;
 
     /**
-     * @param name the command name, without the slash
-     * @param gamemode one of {@link StatColumnLayout#GAMEMODES}
+     * @param name the command name, without the slash, one that {@link Gamemodes#fromCommand} knows
      * @param tag the short label the chat output is prefixed with
      */
-    public GameStatsCommand(String name, String gamemode, String tag, String... aliases) {
+    public GameStatsCommand(String name, String tag, String... aliases) {
         super(name, aliases);
-        this.gamemode = gamemode;
+        this.gamemode = Gamemodes.fromCommand(name);
         this.tag = tag;
     }
 
@@ -93,24 +94,23 @@ public class GameStatsCommand extends Command {
      */
     @Override
     public void execute(String[] args) {
-        if (args.length > 1 && hasShout() && isShoutToken(args[1])) {
+        if (args.length > 1 && isShoutToken(args[1])) {
             Shouter.run(this.gamemode, Arrays.copyOfRange(args, 2, args.length), false, false);
             return;
         }
 
-        if (args.length > 1 && hasSession() && "session".equalsIgnoreCase(args[1])) {
-            runSession(String.join(" ", Arrays.copyOfRange(args, 2, args.length)).trim());
+        if (args.length > 1 && "session".equalsIgnoreCase(args[1])) {
+            runSession(rest(args));
             return;
         }
 
-        BedwarsHistory.Period period = args.length > 1 && hasSession() ? periodOf(args[1]) : null;
+        GameHistory.Period period = args.length > 1 ? periodOf(args[1]) : null;
         if (period != null) {
             /* Like behind "session", anything more is a typo. */
-            if (String.join("", Arrays.copyOfRange(args, 2, args.length)).trim().isEmpty()) {
+            if (rest(args).isEmpty()) {
                 printPeriod(period);
             } else {
-                sendLines(singleLine(ChatColor.RED + "Usage: " + ChatColor.WHITE + "/" + getName() + " "
-                        + args[1].toLowerCase(Locale.ROOT)));
+                sendUsageError(args[1].toLowerCase(Locale.ROOT));
             }
             return;
         }
@@ -191,59 +191,28 @@ public class GameStatsCommand extends Command {
         }
 
         String current = args[args.length - 1].toLowerCase(Locale.ROOT);
-        List<String> suggestions = new ArrayList<>();
-
+        List<String> words = new ArrayList<>();
         if (args.length == 1) {
-            if ("p".startsWith(current)) {
-                suggestions.add("p");
-            }
-            if (hasSession() && "session".startsWith(current)) {
-                suggestions.add("session");
-            }
-            if (hasSession() && "weekly".startsWith(current)) {
-                suggestions.add("weekly");
-            }
-            if (hasSession() && "monthly".startsWith(current)) {
-                suggestions.add("monthly");
-            }
-            if (hasShout() && "shout".startsWith(current)) {
-                suggestions.add("shout");
-            }
-        } else if (args.length == 2 && hasSession() && "session".equalsIgnoreCase(args[0])) {
-            if ("reset".startsWith(current)) {
-                suggestions.add("reset");
-            }
-        } else if (hasSession() && periodOf(args[0]) != null) {
+            words.addAll(Arrays.asList("p", "session", "weekly", "monthly", "shout"));
+        } else if (args.length == 2 && "session".equalsIgnoreCase(args[0])) {
+            words.add("reset");
+        } else if (periodOf(args[0]) != null) {
             return null;
-        } else if (hasShout() && isShoutToken(args[0])) {
-            List<String> words = new ArrayList<>();
+        } else if (isShoutToken(args[0])) {
             words.add("all");
             words.addAll(GameTeams.words());
-            for (String word : words) {
-                if (word.startsWith(current)) {
-                    suggestions.add(word);
-                }
-            }
         } else {
-            for (String stat : knownStats()) {
-                String lower = stat.toLowerCase(Locale.ROOT);
-                if (lower.startsWith(current)) {
-                    suggestions.add(lower);
-                }
-            }
+            words.addAll(knownStats());
         }
 
+        List<String> suggestions = new ArrayList<>();
+        for (String word : words) {
+            String lower = word.toLowerCase(Locale.ROOT);
+            if (lower.startsWith(current)) {
+                suggestions.add(lower);
+            }
+        }
         return suggestions.isEmpty() ? null : suggestions.toArray(new String[0]);
-    }
-
-    /** Only Bed Wars games are counted. */
-    private boolean hasSession() {
-        return Gamemodes.BEDWARS.equals(this.gamemode);
-    }
-
-    /** What counts as good, and the teams, are set up for Bed Wars. */
-    private boolean hasShout() {
-        return Gamemodes.BEDWARS.equals(this.gamemode);
     }
 
     /** Anything unknown behind "session" is a typo, not the name of a player to look up. */
@@ -251,83 +220,106 @@ public class GameStatsCommand extends Command {
         if (rest.isEmpty()) {
             printSession();
         } else if ("reset".equalsIgnoreCase(rest)) {
-            Handler.onClientThread(() -> SessionStats.get().reset(System.currentTimeMillis()));
+            Handler.onClientThread(() -> SessionStats.of(this.gamemode).reset(System.currentTimeMillis()));
             sendLines(singleLine(ChatColor.GREEN + "Your session starts over."));
         } else {
-            sendLines(singleLine(ChatColor.RED + "Usage: " + ChatColor.WHITE + "/" + getName() + " session [reset]"));
+            sendUsageError("session [reset]");
         }
+    }
+
+    /** What was typed behind the subcommand, as one string. */
+    private static String rest(String[] args) {
+        return String.join(" ", Arrays.copyOfRange(args, 2, args.length)).trim();
+    }
+
+    private void sendUsageError(String usage) {
+        sendLines(singleLine(ChatColor.RED + "Usage: " + ChatColor.WHITE + "/" + getName() + " " + usage));
     }
 
     private void printSession() {
         sendOnClientThread(() -> {
             long now = System.currentTimeMillis();
-            SessionStats session = SessionStats.get();
+            SessionStats session = SessionStats.of(this.gamemode);
             /* The game just left may not have been followed by a chat line yet. */
             session.enterWorld(Minecraft.getMinecraft().theWorld, now);
 
-            List<String> lines = singleLine(ChatColor.WHITE + "Your session" + ChatColor.DARK_GRAY
-                    + " (" + session.duration(now) + ")");
-            lines.addAll(countLines(session.getCounts()));
-            return lines;
+            return ownStats("session", session.duration(now), session.getCounts());
         });
     }
 
-    private static BedwarsHistory.Period periodOf(String token) {
+    private static GameHistory.Period periodOf(String token) {
         if ("weekly".equalsIgnoreCase(token)) {
-            return BedwarsHistory.Period.WEEK;
+            return GameHistory.Period.WEEK;
         }
-        return "monthly".equalsIgnoreCase(token) ? BedwarsHistory.Period.MONTH : null;
+        return "monthly".equalsIgnoreCase(token) ? GameHistory.Period.MONTH : null;
     }
 
-    private void printPeriod(BedwarsHistory.Period period) {
+    private void printPeriod(GameHistory.Period period) {
         Handler.onClientThread(() -> {
             long now = System.currentTimeMillis();
             /* As for the session: a game just given up counts before its loss shows in chat. */
-            SessionStats.get().enterWorld(Minecraft.getMinecraft().theWorld, now);
+            SessionStats.of(this.gamemode).enterWorld(Minecraft.getMinecraft().theWorld, now);
             String account = SessionStats.account();
             Handler.asExecutor(() -> sendLines(periodLines(period, account, now)));
         });
     }
 
-    private List<String> periodLines(BedwarsHistory.Period period, String account, long now) {
-        BedwarsHistory.Total total;
+    private List<String> periodLines(GameHistory.Period period, String account, long now) {
+        GameHistory.Total total;
         try {
-            total = BedwarsHistory.get().total(account, period, now);
+            total = GameHistory.of(this.gamemode).total(account, period, now);
         } catch (IOException ex) {
-            Log.warn("Could not read the Bed Wars history", ex);
+            Log.warn("Could not read the stats history", ex);
             return singleLine(ChatColor.RED + "Could not read your saved stats.");
         }
 
         String since = DAY.format(total.getSince());
-        List<String> lines = singleLine(ChatColor.WHITE
-                + (period == BedwarsHistory.Period.WEEK ? "Your week" : "Your month") + ChatColor.DARK_GRAY
-                + (total.isComplete() ? " (since " + since + ")" : " (only counted since " + since + ")"));
-        lines.addAll(countLines(total.getCounts()));
+        return ownStats(period == GameHistory.Period.WEEK ? "week" : "month",
+                (total.isComplete() ? "since " : "only counted since ") + since, total.getCounts());
+    }
+
+    /** @param note what stands in brackets behind the heading: the time the counts cover */
+    private List<String> ownStats(String what, String note, GameCounts counts) {
+        int wins = counts.get(GameResult.WIN);
+        int losses = counts.get(GameResult.LOSS);
+        int kills = counts.get(GameResult.KILL);
+        int deaths = counts.get(GameResult.DEATH);
+        double wlr = HGameBase.ratio(wins, losses);
+        double kdr = HGameBase.ratio(kills, deaths);
+
+        List<String> lines = singleLine(ChatColor.WHITE + "Your " + Gamemodes.pretty(this.gamemode) + " " + what
+                + ChatColor.DARK_GRAY + " (" + note + ")");
+        lines.add(sessionLine("Wins", wins, "Losses", losses, "WLR", wlrColor(wlr), wlr));
+        lines.add(sessionLine("Kills", kills, "Deaths", deaths, "KDR", kdrColor(kdr), kdr));
+        if (Gamemodes.BEDWARS.equals(this.gamemode)) {
+            int finalKills = counts.get(GameResult.FINAL_KILL);
+            int finalDeaths = counts.get(GameResult.FINAL_DEATH);
+            int bedsBroken = counts.get(GameResult.BED_BROKEN);
+            int bedsLost = counts.get(GameResult.BED_LOST);
+            double fkdr = HGameBase.ratio(finalKills, finalDeaths);
+            double bblr = HGameBase.ratio(bedsBroken, bedsLost);
+            lines.add(sessionLine("Finals", finalKills, "Final deaths", finalDeaths,
+                    "FKDR", BedwarsUtil.getFkdrColor(fkdr), fkdr));
+            lines.add(sessionLine("Beds broken", bedsBroken, "Beds lost", bedsLost,
+                    "BBLR", BedwarsUtil.getBblrColor(bblr), bblr));
+        }
         return lines;
     }
 
-    private static List<String> countLines(BedwarsCounts counts) {
-        int wins = counts.get(BedwarsResult.WIN);
-        int losses = counts.get(BedwarsResult.LOSS);
-        int kills = counts.get(BedwarsResult.KILL);
-        int deaths = counts.get(BedwarsResult.DEATH);
-        int finalKills = counts.get(BedwarsResult.FINAL_KILL);
-        int finalDeaths = counts.get(BedwarsResult.FINAL_DEATH);
-        int bedsBroken = counts.get(BedwarsResult.BED_BROKEN);
-        int bedsLost = counts.get(BedwarsResult.BED_LOST);
+    private ChatColor wlrColor(double wlr) {
+        switch (this.gamemode) {
+            case Gamemodes.SKYWARS:
+                return SkywarsUtil.getWlrColor(wlr);
+            case Gamemodes.DUELS:
+                return DuelsUtil.getWlrColor(wlr);
+            default:
+                return BedwarsUtil.getWlrColor(wlr);
+        }
+    }
 
-        double wlr = HGameBase.ratio(wins, losses);
-        double kdr = HGameBase.ratio(kills, deaths);
-        double fkdr = HGameBase.ratio(finalKills, finalDeaths);
-        double bblr = HGameBase.ratio(bedsBroken, bedsLost);
-
-        return Arrays.asList(
-                sessionLine("Wins", wins, "Losses", losses, "WLR", BedwarsUtil.getWlrColor(wlr), wlr),
-                sessionLine("Kills", kills, "Deaths", deaths, "KDR", BedwarsUtil.getWlrColor(kdr), kdr),
-                sessionLine("Finals", finalKills, "Final deaths", finalDeaths,
-                        "FKDR", BedwarsUtil.getFkdrColor(fkdr), fkdr),
-                sessionLine("Beds broken", bedsBroken, "Beds lost", bedsLost,
-                        "BBLR", BedwarsUtil.getBblrColor(bblr), bblr));
+    /** Only SkyWars has a KDR column with colours of its own. */
+    private ChatColor kdrColor(double kdr) {
+        return Gamemodes.SKYWARS.equals(this.gamemode) ? SkywarsUtil.getKdrColor(kdr) : wlrColor(kdr);
     }
 
     private static String sessionLine(String good, int goodCount, String bad, int badCount,
@@ -497,16 +489,12 @@ public class GameStatsCommand extends Command {
         lines.add(ChatColor.GOLD + "[" + this.tag + "] " + ChatColor.GRAY + "Usage:");
         lines.add(ChatColor.GRAY + "  " + name + " <player> [player ...] [stat ...]");
         lines.add(ChatColor.GRAY + "  " + name + " p" + ChatColor.DARK_GRAY + " - everyone in your party");
-        if (hasSession()) {
-            lines.add(ChatColor.GRAY + "  " + name + " session [reset]" + ChatColor.DARK_GRAY + " - your own stats since you started Minecraft");
-            lines.add(ChatColor.GRAY + "  " + name + " weekly" + ChatColor.DARK_GRAY + " - your own stats since Monday");
-            lines.add(ChatColor.GRAY + "  " + name + " monthly" + ChatColor.DARK_GRAY + " - your own stats since the 1st");
-        }
-        if (hasShout()) {
-            lines.add(ChatColor.GRAY + "  " + name + " shout [all | <team> ... | <player> ...]"
-                    + ChatColor.DARK_GRAY + " - the tab list into your chat");
-            lines.add(ChatColor.GRAY + "  /shout " + name + " shout ..." + ChatColor.DARK_GRAY + " - the same, to everyone");
-        }
+        lines.add(ChatColor.GRAY + "  " + name + " session [reset]" + ChatColor.DARK_GRAY + " - your own stats since you started Minecraft");
+        lines.add(ChatColor.GRAY + "  " + name + " weekly" + ChatColor.DARK_GRAY + " - your own stats since Monday");
+        lines.add(ChatColor.GRAY + "  " + name + " monthly" + ChatColor.DARK_GRAY + " - your own stats since the 1st");
+        lines.add(ChatColor.GRAY + "  " + name + " shout [all | <team> ... | <player> ...]"
+                + ChatColor.DARK_GRAY + " - the tab list into your chat");
+        lines.add(ChatColor.GRAY + "  /shout " + name + " shout ..." + ChatColor.DARK_GRAY + " - the same, to everyone");
         lines.add(ChatColor.GRAY + "  Stats: " + ChatColor.DARK_GRAY + join(knownStats()));
         sendLines(lines);
     }

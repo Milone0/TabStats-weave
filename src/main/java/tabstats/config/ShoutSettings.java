@@ -3,6 +3,7 @@ package tabstats.config;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import tabstats.util.Gamemodes;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,17 +13,24 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * How {@code /bw shout} decides who is worth telling the team about, and whether it runs on its
+ * How {@code /bw shout}, {@code /sw shout} and {@code /duels shout} decide who is worth telling the team about, and whether it runs on its
  * own when a game starts.
  *
  * <p>A player is "good" when they reach the minimum of at least one rule - or of every rule, when
  * {@link #isMatchAll()} is set. A stat without a minimum is no rule at all, and with no rules left
  * everyone counts as good. Nicked and blacklist-tagged players can be let through regardless, since
- * a nick hides exactly the stats the rules would look at.
+ * a nick hides exactly the stats the rules would look at. Each gamemode has minimums of its own; the
+ * rest holds for all, and auto shout runs in Bed Wars only.
  */
 public final class ShoutSettings {
-    /** The stats a minimum can be set for, in the order the settings screen lists them. */
-    public static final String[] RULE_STATS = {"STAR", "FKDR", "WLR", "WS", "FINALS", "WINS", "BBLR"};
+    /** The stats a minimum can be set for in each gamemode, in the order the settings screen lists them. */
+    private static final Map<String, String[]> RULE_STATS = new LinkedHashMap<>();
+
+    static {
+        RULE_STATS.put(Gamemodes.BEDWARS, new String[]{"STAR", "FKDR", "WLR", "WS", "FINALS", "WINS", "BBLR"});
+        RULE_STATS.put(Gamemodes.SKYWARS, new String[]{"STAR", "KDR", "WLR", "KILLS", "WINS"});
+        RULE_STATS.put(Gamemodes.DUELS, new String[]{"WLR", "WS", "BWS", "KILLS", "WINS"});
+    }
 
     private static final String AUTO_SHOUT = "AutoShout";
     private static final String AUTO_SHOUT_IN_SOLO = "AutoShoutInSolo";
@@ -31,6 +39,7 @@ public final class ShoutSettings {
     private static final String INCLUDE_OWN_TEAM = "IncludeOwnTeam";
     private static final String MATCH_ALL = "MatchAll";
     private static final String ALWAYS_SHOW_FLAGGED = "AlwaysShowFlagged";
+    /** Bed Wars' minimums, from when there were no others; the other gamemodes' names follow it. */
     private static final String MINIMUMS = "Minimums";
 
     private boolean autoShout;
@@ -42,17 +51,26 @@ public final class ShoutSettings {
     private boolean includeOwnTeam;
     private boolean matchAll;
     private boolean alwaysShowFlagged = true;
-    /** Stat key to minimum. A stat that is missing here is not a rule. */
-    private final Map<String, Double> minimums = new LinkedHashMap<>();
+    /** Gamemode to stat key to minimum. A stat that is missing here is not a rule. */
+    private final Map<String, Map<String, Double>> minimums = new LinkedHashMap<>();
 
     public ShoutSettings() {
-        resetMinimums();
+        for (String gamemode : RULE_STATS.keySet()) {
+            this.minimums.put(gamemode, new LinkedHashMap<>());
+        }
+        setMinimum(Gamemodes.BEDWARS, "STAR", 400.0);
+        setMinimum(Gamemodes.BEDWARS, "FKDR", 3.0);
+        setMinimum(Gamemodes.SKYWARS, "STAR", 15.0);
+        setMinimum(Gamemodes.SKYWARS, "KDR", 3.0);
+        setMinimum(Gamemodes.DUELS, "WLR", 3.0);
     }
 
-    private void resetMinimums() {
-        this.minimums.clear();
-        this.minimums.put("STAR", 400.0);
-        this.minimums.put("FKDR", 3.0);
+    public static String[] ruleStats(String gamemode) {
+        return RULE_STATS.get(gamemode).clone();
+    }
+
+    private static String minimumsName(String gamemode) {
+        return Gamemodes.BEDWARS.equals(gamemode) ? MINIMUMS : MINIMUMS + Gamemodes.pretty(gamemode);
     }
 
     public synchronized boolean isAutoShout() {
@@ -128,17 +146,17 @@ public final class ShoutSettings {
     }
 
     /** The minimum for a stat, or null when that stat is no rule. */
-    public synchronized Double getMinimum(String stat) {
-        return this.minimums.get(key(stat));
+    public synchronized Double getMinimum(String gamemode, String stat) {
+        return this.minimums.get(gamemode).get(key(stat));
     }
 
     /** Sets a minimum; null, or a value below zero, removes the rule. */
-    public synchronized void setMinimum(String stat, Double minimum) {
+    public synchronized void setMinimum(String gamemode, String stat, Double minimum) {
         String key = key(stat);
         if (minimum == null || minimum < 0 || minimum.isNaN() || minimum.isInfinite()) {
-            this.minimums.remove(key);
+            this.minimums.get(gamemode).remove(key);
         } else {
-            this.minimums.put(key, minimum);
+            this.minimums.get(gamemode).put(key, minimum);
         }
     }
 
@@ -147,16 +165,17 @@ public final class ShoutSettings {
      *                number for is simply absent
      * @param flagged nicked, or tagged by a blacklist
      */
-    public synchronized boolean isGood(Map<String, Double> values, boolean flagged) {
+    public synchronized boolean isGood(String gamemode, Map<String, Double> values, boolean flagged) {
         if (flagged && this.alwaysShowFlagged) {
             return true;
         }
 
-        if (this.minimums.isEmpty()) {
+        Map<String, Double> rules = this.minimums.get(gamemode);
+        if (rules.isEmpty()) {
             return true;
         }
 
-        for (Map.Entry<String, Double> rule : this.minimums.entrySet()) {
+        for (Map.Entry<String, Double> rule : rules.entrySet()) {
             Double value = values == null ? null : values.get(rule.getKey());
             boolean reached = value != null && value >= rule.getValue();
             if (reached && !this.matchAll) {
@@ -184,7 +203,9 @@ public final class ShoutSettings {
         out.put(INCLUDE_OWN_TEAM, this.includeOwnTeam);
         out.put(MATCH_ALL, this.matchAll);
         out.put(ALWAYS_SHOW_FLAGGED, this.alwaysShowFlagged);
-        out.put(MINIMUMS, new LinkedHashMap<>(this.minimums));
+        for (Map.Entry<String, Map<String, Double>> entry : this.minimums.entrySet()) {
+            out.put(minimumsName(entry.getKey()), new LinkedHashMap<>(entry.getValue()));
+        }
         return out;
     }
 
@@ -205,12 +226,17 @@ public final class ShoutSettings {
         this.matchAll = bool(object, MATCH_ALL, this.matchAll);
         this.alwaysShowFlagged = bool(object, ALWAYS_SHOW_FLAGGED, this.alwaysShowFlagged);
 
-        JsonElement stored = object.get(MINIMUMS);
+        for (String gamemode : this.minimums.keySet()) {
+            loadMinimums(gamemode, object.get(minimumsName(gamemode)));
+        }
+    }
+
+    private void loadMinimums(String gamemode, JsonElement stored) {
         if (stored == null || !stored.isJsonObject()) {
             return;
         }
 
-        this.minimums.clear();
+        this.minimums.get(gamemode).clear();
         for (Map.Entry<String, JsonElement> entry : stored.getAsJsonObject().entrySet()) {
             JsonElement value = entry.getValue();
             if (value == null || !value.isJsonPrimitive()) {
@@ -218,7 +244,7 @@ public final class ShoutSettings {
             }
 
             try {
-                setMinimum(entry.getKey(), value.getAsDouble());
+                setMinimum(gamemode, entry.getKey(), value.getAsDouble());
             } catch (RuntimeException ignored) {
                 // not a number - that rule is dropped
             }

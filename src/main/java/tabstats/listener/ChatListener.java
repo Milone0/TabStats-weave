@@ -22,6 +22,8 @@ import tabstats.util.SessionStats;
 import tabstats.util.SummaryBanner;
 import tabstats.util.TabList;
 
+import java.util.List;
+
 /**
  * Feeds names written in chat into the stat world, so players that a pre-game lobby keeps hidden
  * show up in the tab list as soon as they say anything.
@@ -29,8 +31,8 @@ import tabstats.util.TabList;
 public class ChatListener {
     /** Spots the game summary that ends the waiting phase, telling it apart from other banners. */
     private final SummaryBanner banner = new SummaryBanner();
-    /** Held from the start, so that the session begins with the game and not with the first chat line. */
-    private final SessionStats session = SessionStats.get();
+    /** Held from the start, so that the sessions begin with the game and not with the first chat line. */
+    private final List<SessionStats> sessions = SessionStats.all();
 
     /**
      * An exception thrown from here makes the client drop the chat line, so a bug in TabStats
@@ -140,11 +142,15 @@ public class ChatListener {
         }
 
         long now = System.currentTimeMillis();
-        this.session.enterWorld(mc.theWorld, now);
-        this.session.offerNick(line);
-        /* Mega Walls has final kills too. */
-        if (Gamemodes.BEDWARS.equals(Gamemodes.resolveCurrent())) {
-            this.session.offer(line, mc.thePlayer.getName(), now);
+        SessionStats.offerNick(line);
+        for (SessionStats session : this.sessions) {
+            session.enterWorld(mc.theWorld, now);
+        }
+
+        /* Only the gamemode's own lines: Mega Walls has final kills too. */
+        SessionStats current = SessionStats.of(Gamemodes.resolveCurrent());
+        if (current != null) {
+            current.offer(line, mc.thePlayer.getName(), now);
         }
     }
 
@@ -152,13 +158,13 @@ public class ChatListener {
     @SubscribeEvent
     public void onChatSent(ChatEvent.Sent event) {
         /*
-         * "/shout /bw shout ..." reaches the command bus as a /shout, which is not ours - so it is
+         * "/shout /bw shout ..." - or /sw, or /duels - reaches the command bus as a /shout, which is not ours - so it is
          * caught here, before the server could shout the literal text.
          */
-        String[] shoutWords = HypixelServer.isOnHypixel() ? ShoutRequest.fromShoutCommand(event.getMessage()) : null;
-        if (shoutWords != null) {
+        ShoutRequest.ToEveryone shout = HypixelServer.isOnHypixel() ? ShoutRequest.fromShoutCommand(event.getMessage()) : null;
+        if (shout != null) {
             event.setCancelled(true);
-            Shouter.run(Gamemodes.BEDWARS, shoutWords, true, false);
+            Shouter.run(shout.gamemode, shout.words, true, false);
             return;
         }
 

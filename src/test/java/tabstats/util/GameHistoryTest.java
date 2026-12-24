@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class BedwarsHistoryTest {
+class GameHistoryTest {
     /** A Thursday; its week began on Monday the 21st. */
     private static final String TODAY = "2026-12-24";
 
@@ -27,7 +27,7 @@ class BedwarsHistoryTest {
 
     private final List<Runnable> scheduled = new ArrayList<>();
     private File file;
-    private BedwarsHistory history;
+    private GameHistory history;
 
     @BeforeEach
     void open() {
@@ -35,8 +35,8 @@ class BedwarsHistoryTest {
         this.history = reopened();
     }
 
-    private BedwarsHistory reopened() {
-        return new BedwarsHistory(this.file, this.scheduled::add);
+    private GameHistory reopened() {
+        return new GameHistory(this.file, this.scheduled::add);
     }
 
     private static long noon(String day) {
@@ -44,15 +44,15 @@ class BedwarsHistoryTest {
     }
 
     private void win(String day) {
-        this.history.add("me", BedwarsResult.WIN, noon(day));
+        this.history.add("me", GameResult.WIN, 1, noon(day));
     }
 
-    private static BedwarsHistory.Total total(BedwarsHistory history, BedwarsHistory.Period period) throws IOException {
+    private static GameHistory.Total total(GameHistory history, GameHistory.Period period) throws IOException {
         return history.total("me", period, noon(TODAY));
     }
 
-    private static int wins(BedwarsHistory history, BedwarsHistory.Period period) throws IOException {
-        return total(history, period).getCounts().get(BedwarsResult.WIN);
+    private static int wins(GameHistory history, GameHistory.Period period) throws IOException {
+        return total(history, period).getCounts().get(GameResult.WIN);
     }
 
     @Test
@@ -62,22 +62,22 @@ class BedwarsHistoryTest {
         win("2026-12-20");
         win("2026-12-21");
         win(TODAY);
-        assertEquals(2, wins(this.history, BedwarsHistory.Period.WEEK));
-        assertEquals(4, wins(this.history, BedwarsHistory.Period.MONTH));
-        assertEquals(LocalDate.parse("2026-12-21"), total(this.history, BedwarsHistory.Period.WEEK).getSince());
-        assertTrue(total(this.history, BedwarsHistory.Period.MONTH).isComplete());
+        assertEquals(2, wins(this.history, GameHistory.Period.WEEK));
+        assertEquals(4, wins(this.history, GameHistory.Period.MONTH));
+        assertEquals(LocalDate.parse("2026-12-21"), total(this.history, GameHistory.Period.WEEK).getSince());
+        assertTrue(total(this.history, GameHistory.Period.MONTH).isComplete());
     }
 
     @Test
     void aWeekCanReachIntoThePreviousMonth() {
         assertEquals(LocalDate.parse("2026-11-30"),
-                BedwarsHistory.Period.WEEK.firstDay(LocalDate.parse("2026-12-02")));
+                GameHistory.Period.WEEK.firstDay(LocalDate.parse("2026-12-02")));
     }
 
     @Test
     void saysWhenCountingBeganInsideThePeriod() throws IOException {
         win("2026-12-22");
-        BedwarsHistory.Total week = total(this.history, BedwarsHistory.Period.WEEK);
+        GameHistory.Total week = total(this.history, GameHistory.Period.WEEK);
         assertFalse(week.isComplete());
         assertEquals(LocalDate.parse("2026-12-22"), week.getSince());
     }
@@ -89,23 +89,23 @@ class BedwarsHistoryTest {
         assertEquals(1, this.scheduled.size());
         this.scheduled.get(0).run();
         this.history.save();
-        assertEquals(2, wins(this.history, BedwarsHistory.Period.WEEK));
-        assertEquals(2, wins(reopened(), BedwarsHistory.Period.WEEK));
+        assertEquals(2, wins(this.history, GameHistory.Period.WEEK));
+        assertEquals(2, wins(reopened(), GameHistory.Period.WEEK));
 
         win(TODAY);
         assertEquals(2, this.scheduled.size());
-        assertEquals(3, wins(this.history, BedwarsHistory.Period.WEEK));
+        assertEquals(3, wins(this.history, GameHistory.Period.WEEK));
     }
 
     @Test
     void twoGamesAtOnceKeepEachOthersCounts() throws IOException {
-        BedwarsHistory other = reopened();
+        GameHistory other = reopened();
         win(TODAY);
-        other.add("me", BedwarsResult.WIN, noon(TODAY));
-        other.add("alt", BedwarsResult.WIN, noon(TODAY));
+        other.add("me", GameResult.WIN, 1, noon(TODAY));
+        other.add("alt", GameResult.WIN, 1, noon(TODAY));
         this.history.save();
         other.save();
-        assertEquals(2, wins(reopened(), BedwarsHistory.Period.WEEK));
+        assertEquals(2, wins(reopened(), GameHistory.Period.WEEK));
     }
 
     @Test
@@ -113,7 +113,7 @@ class BedwarsHistoryTest {
         Files.write(this.file.toPath(), "{broken".getBytes(StandardCharsets.UTF_8));
         win(TODAY);
         this.history.save();
-        assertEquals(1, wins(reopened(), BedwarsHistory.Period.WEEK));
+        assertEquals(1, wins(reopened(), GameHistory.Period.WEEK));
         assertTrue(new File(this.file.getPath() + ".unreadable").exists());
     }
 
@@ -125,15 +125,15 @@ class BedwarsHistoryTest {
         this.history.save();
         assertTrue(this.file.delete());
         this.history.save();
-        assertEquals(1, wins(reopened(), BedwarsHistory.Period.WEEK));
+        assertEquals(1, wins(reopened(), GameHistory.Period.WEEK));
     }
 
     @Test
     void theSessionPassesItsResultsOnAndAResetLeavesThemAlone() throws IOException {
-        SessionStats session = new SessionStats(0L, (result, now) -> this.history.add("me", result, now));
+        SessionStats session = new BedwarsSession(0L, (result, count, now) -> this.history.add("me", result, count, now));
         session.offer("Hans was killed by Me. FINAL KILL!", "Me", noon(TODAY));
         session.reset(noon(TODAY));
-        assertEquals(0, session.getCounts().get(BedwarsResult.FINAL_KILL));
-        assertEquals(1, total(this.history, BedwarsHistory.Period.WEEK).getCounts().get(BedwarsResult.FINAL_KILL));
+        assertEquals(0, session.getCounts().get(GameResult.FINAL_KILL));
+        assertEquals(1, total(this.history, GameHistory.Period.WEEK).getCounts().get(GameResult.FINAL_KILL));
     }
 }

@@ -20,6 +20,32 @@ public final class Gamemodes {
     private Gamemodes() {
     }
 
+    /** The gamemode a command is about, by its name without the slash, or null when it is not one of ours. */
+    public static String fromCommand(String name) {
+        switch (name.toLowerCase(Locale.ROOT)) {
+            case "bw":
+                return BEDWARS;
+            case "sw":
+                return SKYWARS;
+            case "duels":
+                return DUELS;
+            default:
+                return null;
+        }
+    }
+
+    /** The gamemode's name the way Hypixel writes it. */
+    public static String pretty(String gamemode) {
+        switch (gamemode) {
+            case BEDWARS:
+                return "Bed Wars";
+            case SKYWARS:
+                return "SkyWars";
+            default:
+                return "Duels";
+        }
+    }
+
     public static String resolve(Scoreboard scoreboard) {
         if (scoreboard == null) {
             return null;

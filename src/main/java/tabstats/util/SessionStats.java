@@ -3,69 +3,96 @@ package tabstats.util;
 import net.minecraft.client.Minecraft;
 
 import java.lang.ref.WeakReference;
-import java.util.Locale;
-import java.util.function.ObjLongConsumer;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The player's own Bed Wars results since Minecraft was started or the last reset, for {@code /bw session}.
- * Each one is also passed on to {@link BedwarsHistory}, which a reset leaves alone.
+ * The player's own results in one gamemode since Minecraft was started or the last reset, for
+ * {@code /bw session}, {@code /sw session} and {@code /duels session}. Each one is also passed on to
+ * the gamemode's {@link GameHistory}, which a reset leaves alone.
  *
  * <p>Counted from the game's chat lines rather than from the stats API: Bordic, the default source,
- * is up to a day old, and would show nothing of what was just played.
+ * is up to a day old, and would show nothing of what was just played. What the lines look like is
+ * up to the gamemode, and so to the subclass.
  *
- * <p>Fed every chat line of a Bed Wars server, in order, on the client thread.
+ * <p>Fed every chat line of a server of that gamemode, in order, on the client thread.
  */
-public final class SessionStats {
-    private static final SessionStats INSTANCE = new SessionStats(System.currentTimeMillis(),
-            (result, now) -> BedwarsHistory.get().add(account(), result, now));
+public abstract class SessionStats {
+    /** Is told every result as it is counted, and when that was. A negative count takes results back. */
+    interface Sink {
+        void add(GameResult result, int count, long now);
+    }
 
-    private static final String FINAL_KILL = "FINAL KILL!";
-    private static final String BED_DESTRUCTION = "BED DESTRUCTION > ";
-    /** The victim opens a kill line: "Hans was killed by Klaus.", "Hans's ..." */
-    private static final Pattern VICTIM = Pattern.compile("^(\\w+)[' ]");
-    /**
-     * A kill, by its colours: the victim in their team's colour, then gray text, then the killer in
-     * theirs. What the text says is up to the killer's cosmetics. Matched without the §r codes.
-     */
-    private static final Pattern KILL =
-            Pattern.compile("^(?:§[0-9a-fk-o])+(\\w+)(?:'s)?\\s*§7.*§[0-9a-f](\\w+)");
-    /** Follows every death that is not final, whatever killed the player; counts down to 1. */
-    private static final Pattern RESPAWN = Pattern.compile("^You will respawn in (\\d+) seconds?!$");
     private static final Pattern NICKED = Pattern.compile("^You are now nicked as (\\w+)!$");
-    /** A world change this soon after the start banner may be the move into the game itself. */
+    /** A world change this soon after the start of a game may be the move into the game itself. */
     private static final long START_GRACE_MS = 10_000L;
     /** A banner arrives in one burst; one still open after this long has lost its closing bar. */
-    private static final long BANNER_MS = 3_000L;
+    static final long BANNER_MS = 3_000L;
 
-    private final ObjLongConsumer<BedwarsResult> history;
-    private final BedwarsCounts counts = new BedwarsCounts();
+    private static final List<SessionStats> ALL = createAll(System.currentTimeMillis());
+
+    /** The nick the player was seen taking, or null. */
+    private static String nick;
+
+    private final String gamemode;
+    private final Sink history;
+    private final GameCounts counts = new GameCounts();
+    /** What the game being played, or the last one, has brought so far. */
+    private final GameCounts game = new GameCounts();
     private long startedAt;
     private WeakReference<Object> world = new WeakReference<>(null);
-    private String nick;
 
     /** Whether the player is in a game whose result is still open, and since when. */
     private boolean playing;
     private long playingSince;
-    private boolean finalDied;
+    /** Whether the player is out for good, so that leaving now is a loss. */
+    private boolean out;
 
-    /** The seconds the running respawn countdown last showed, 0 when none is running. */
-    private int respawnIn;
+    /** When the last bar of a banner was seen. */
+    private long barAt = Long.MIN_VALUE / 2;
 
-    /** Whether a banner headed "Bed Wars" is being read, and since when. */
-    private boolean bedWarsBanner;
-    private long bannerSince;
-    private boolean ownNameInBanner;
-
-    /** @param history is told every result as it is counted, and when that was */
-    SessionStats(long now, ObjLongConsumer<BedwarsResult> history) {
+    SessionStats(String gamemode, long now, Sink history) {
+        this.gamemode = gamemode;
         this.startedAt = now;
         this.history = history;
     }
 
-    public static SessionStats get() {
-        return INSTANCE;
+    private static List<SessionStats> createAll(long now) {
+        return Collections.unmodifiableList(Arrays.asList(
+                new BedwarsSession(now, saved(Gamemodes.BEDWARS)),
+                new SkywarsSession(now, saved(Gamemodes.SKYWARS)),
+                new DuelsSession(now, saved(Gamemodes.DUELS))));
+    }
+
+    private static Sink saved(String gamemode) {
+        return (result, count, now) -> GameHistory.of(gamemode).add(account(), result, count, now);
+    }
+
+    public static List<SessionStats> all() {
+        return ALL;
+    }
+
+    /** The session of a gamemode, or null when none is counted for it. */
+    public static SessionStats of(String gamemode) {
+        for (SessionStats session : ALL) {
+            if (session.gamemode.equals(gamemode)) {
+                return session;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @param line    a chat line, with its colour codes
+     * @param ownName the player's real name
+     */
+    public abstract void offer(String line, String ownName, long now);
+
+    /** The world changed: what was being read or counted down belongs to the old one. */
+    void leaveWorld() {
     }
 
     /** The UUID of the account in use: unlike the name, neither a nick nor a rename changes it. */
@@ -79,16 +106,15 @@ public final class SessionStats {
         this.counts.clear();
     }
 
-    /** Leaving after the final death gives the game up: its result will not be seen any more. */
+    /** Leaving once out for good gives the game up: its result will not be seen any more. */
     public void enterWorld(Object current, long now) {
         if (current == null || current == this.world.get()) {
             return;
         }
 
         this.world = new WeakReference<>(current);
-        this.bedWarsBanner = false;
-        this.respawnIn = 0;
-        if (this.finalDied) {
+        leaveWorld();
+        if (this.out) {
             finish(false, now);
         } else if (now - this.playingSince > START_GRACE_MS) {
             this.playing = false;
@@ -96,156 +122,84 @@ public final class SessionStats {
     }
 
     /** Follows /nick, since a nicked player's lines name the nick. Offer lines from anywhere on Hypixel. */
-    public void offerNick(String line) {
+    public static void offerNick(String line) {
         String text = clean(line);
         Matcher nicked = NICKED.matcher(text);
         if (nicked.matches()) {
-            this.nick = nicked.group(1);
+            nick = nicked.group(1);
         } else if (text.startsWith("Your nick has been reset")) {
-            this.nick = null;
+            nick = null;
         }
     }
 
-    /**
-     * @param line    a chat line, with its colour codes
-     * @param ownName the player's real name
-     */
-    public void offer(String line, String ownName, long now) {
-        if (ChatNameParser.isBannerBar(line)) {
-            /*
-             * Opening or closing, the heading decides what follows. Counting the bars in pairs
-             * would leave everything after a single one inside out.
-             */
-            this.bedWarsBanner = false;
-            return;
-        }
-
-        String text = clean(line);
-        /* Somebody writing in chat: "Hans: Klaus was killed by Peter. FINAL KILL!" */
-        if (text.isEmpty() || text.contains(": ")) {
-            return;
-        }
-
-        if (text.endsWith(FINAL_KILL)) {
-            offerFinalKill(text, ownName, now);
-        } else if (text.startsWith(BED_DESTRUCTION)) {
-            offerBed(text.substring(BED_DESTRUCTION.length()), ownName, now);
-        } else if (text.startsWith("Bed Wars") || inBedWarsBanner(now)) {
-            offerBannerLine(text, ownName, now);
-        } else if (!offerRespawn(text, now)) {
-            offerKill(line, ownName, now);
-        }
-    }
-
-    /** A death shows as the start of a countdown: the first line of one, or a number that went up again. */
-    private boolean offerRespawn(String text, long now) {
-        if (text.startsWith("You have respawned")) {
-            this.respawnIn = 0;
-            return true;
-        }
-
-        Matcher respawn = RESPAWN.matcher(text);
-        if (!respawn.matches()) {
-            return false;
-        }
-
-        int seconds = Integer.parseInt(respawn.group(1));
-        if (this.respawnIn == 0 || seconds > this.respawnIn) {
-            count(BedwarsResult.DEATH, now);
-            play(now);
-        }
-        this.respawnIn = seconds;
-        return true;
-    }
-
-    private void offerKill(String line, String ownName, long now) {
-        Matcher kill = KILL.matcher(line.replace("§r", "").trim());
-        if (kill.find() && !isOwn(kill.group(1), ownName) && isOwn(kill.group(2), ownName)) {
-            count(BedwarsResult.KILL, now);
-            play(now);
-        }
-    }
-
-    private void offerFinalKill(String text, String ownName, long now) {
-        Matcher victim = VICTIM.matcher(text);
-        if (victim.find() && isOwn(victim.group(1), ownName)) {
-            count(BedwarsResult.FINAL_DEATH, now);
-            play(now);
-            this.finalDied = true;
-        } else if (namesOwn(text, ownName)) {
-            count(BedwarsResult.FINAL_KILL, now);
-            play(now);
-        }
-    }
-
-    private void offerBed(String text, String ownName, long now) {
-        if (text.startsWith("Your ")) {
-            count(BedwarsResult.BED_LOST, now);
-            play(now);
-        } else if (namesOwn(text, ownName)) {
-            count(BedwarsResult.BED_BROKEN, now);
-            play(now);
-        }
-    }
-
-    private boolean inBedWarsBanner(long now) {
-        return this.bedWarsBanner && now - this.bannerSince <= BANNER_MS;
-    }
-
-    /**
-     * Start and end of a game are both a banner headed "Bed Wars". The one at the end names the
-     * winning team's players above the line of the "1st Killer".
-     */
-    private void offerBannerLine(String text, String ownName, long now) {
-        if (text.startsWith("Bed Wars")) {
-            this.bedWarsBanner = true;
-            this.bannerSince = now;
-            this.ownNameInBanner = false;
-        } else if (text.startsWith("1st Killer")) {
-            this.bedWarsBanner = false;
-            /* A spectator sees the summary as well, and has not lost anything. */
-            if (this.ownNameInBanner || this.playing) {
-                finish(this.ownNameInBanner, now);
-            }
-        } else if (namesOwn(text, ownName)) {
-            this.ownNameInBanner = true;
-        } else if (text.toLowerCase(Locale.ROOT).startsWith("protect your bed")) {
-            this.finalDied = false;
-            this.playing = false;
-            play(now);
-        }
-    }
-
-    private void count(BedwarsResult result, long now) {
+    /** Counts one result, which also shows that a game is being played. */
+    void count(GameResult result, long now) {
+        play(now);
         this.counts.add(result, 1);
-        this.history.accept(result, now);
+        this.game.add(result, 1);
+        this.history.add(result, 1, now);
+    }
+
+    /** A new game has begun, whatever became of the last one. */
+    void startGame(long now) {
+        this.out = false;
+        this.playing = false;
+        play(now);
     }
 
     private void play(long now) {
         if (!this.playing) {
             this.playing = true;
             this.playingSince = now;
+            this.game.clear();
         }
     }
 
-    private void finish(boolean won, long now) {
-        count(won ? BedwarsResult.WIN : BedwarsResult.LOSS, now);
+    boolean isPlaying() {
+        return this.playing;
+    }
+
+    void setOut() {
+        this.out = true;
+    }
+
+    boolean isOut() {
+        return this.out;
+    }
+
+    void finish(boolean won, long now) {
+        count(won ? GameResult.WIN : GameResult.LOSS, now);
         this.playing = false;
-        this.finalDied = false;
+        this.out = false;
+    }
+
+    /** Takes back what the last game brought, because it does not count for the player's stats. */
+    void undoGame(long now) {
+        for (GameResult result : GameResult.values()) {
+            int count = this.game.get(result);
+            if (count > 0) {
+                /* A reset during the game has cleared part of it from the session already. */
+                this.counts.add(result, -Math.min(count, this.counts.get(result)));
+                this.history.add(result, -count, now);
+            }
+        }
+        this.game.clear();
+        this.playing = false;
+        this.out = false;
     }
 
     /** Whether a name is that of the player at the keyboard, nick included. False outside a world. */
     public static boolean isSelf(String name) {
         Minecraft mc = Minecraft.getMinecraft();
-        return name != null && mc.thePlayer != null && INSTANCE.isOwn(name, mc.thePlayer.getName());
+        return name != null && mc.thePlayer != null && isOwn(name, mc.thePlayer.getName());
     }
 
     /** Whether a name is the player's own: the real one, or the nick they were seen taking. */
-    private boolean isOwn(String name, String ownName) {
-        return name.equalsIgnoreCase(ownName) || name.equalsIgnoreCase(this.nick);
+    static boolean isOwn(String name, String ownName) {
+        return name.equalsIgnoreCase(ownName) || name.equalsIgnoreCase(nick);
     }
 
-    private boolean namesOwn(String text, String ownName) {
+    static boolean namesOwn(String text, String ownName) {
         for (String word : text.split("\\W+")) {
             if (isOwn(word, ownName)) {
                 return true;
@@ -254,7 +208,20 @@ public final class SessionStats {
         return false;
     }
 
-    private static String clean(String line) {
+    /** Whether the line is a banner's bar; those after it are then {@link #inBanner}. */
+    boolean offerBar(String line, long now) {
+        if (!ChatNameParser.isBannerBar(line)) {
+            return false;
+        }
+        this.barAt = now;
+        return true;
+    }
+
+    boolean inBanner(long now) {
+        return now - this.barAt <= BANNER_MS;
+    }
+
+    static String clean(String line) {
         String stripped = ChatColor.stripColor(line);
         return stripped == null ? "" : stripped.trim();
     }
@@ -265,7 +232,7 @@ public final class SessionStats {
         return minutes < 60L ? minutes + "m" : (minutes / 60L) + "h " + (minutes % 60L) + "m";
     }
 
-    public BedwarsCounts getCounts() {
+    public GameCounts getCounts() {
         return this.counts;
     }
 }

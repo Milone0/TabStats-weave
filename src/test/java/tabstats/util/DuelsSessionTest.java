@@ -1,0 +1,100 @@
+package tabstats.util;
+
+import org.junit.jupiter.api.Test;
+
+import static tabstats.util.SessionLines.BAR;
+import static tabstats.util.SessionLines.assertCounts;
+
+class DuelsSessionTest {
+    /** What reached the history, which a session reset must not change. */
+    private final GameCounts history = new GameCounts();
+    private final SessionStats stats = new DuelsSession(0L, (result, count, now) -> this.history.add(result, count));
+
+    private void feed(String... lines) {
+        SessionLines.feed(this.stats, 0L, lines);
+    }
+
+    private void start() {
+        feed(BAR, "§f§l                 Sumo Duel", "      §e§lEliminate your opponents!", "",
+                "        §f§lOpponent: §b[MVP§c+§b] Hans", BAR);
+    }
+
+    private void end(String result) {
+        feed(BAR, "              §f§lSumo Duel §7- §a§l00:23", "", result, "", BAR);
+    }
+
+    @Test
+    void theWinnerStandsInFront() {
+        start();
+        feed("§cHans §7was killed by §aMe§7.");
+        end("       §7Me§e§l WINNER!  §b[MVP§c+§b] Hans");
+        feed("YOU WON! Want to play again? CLICK HERE! ");
+        assertCounts(this.stats.getCounts(), 1, 0, 1, 0);
+
+        start();
+        feed("Me was knocked into the void by Hans.");
+        end("       §b[MVP§c+§b] Hans§e§l WINNER!  §7Me");
+        assertCounts(this.stats.getCounts(), 1, 1, 1, 1);
+    }
+
+    @Test
+    void withoutTheOwnNameTheLineAfterTheBannerDecides() {
+        start();
+        end("       Red Team WINNER!  Blue Team");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        feed("YOU WON! Want to play again? CLICK HERE! ");
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 0);
+
+        start();
+        end("       WINNER! Hans  Me");
+        feed("You lost! Want to play again? Click here!");
+        assertCounts(this.stats.getCounts(), 1, 1, 0, 0);
+    }
+
+    @Test
+    void theTeamCanWinAfterTheOwnDeath() {
+        start();
+        feed("Me was killed by Hans.", "You died! Want to play again? Click here!");
+        end("       Me, Klaus WINNER!  Hans, Peter");
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 1);
+    }
+
+    @Test
+    void aModeWithRespawnsCountsEveryDeath() {
+        start();
+        feed("Me was killed by Hans.", "Me fell into the void.", "Hans was killed by Me.", "Me scored a goal! (1-0)", "Me scored!");
+        assertCounts(this.stats.getCounts(), 0, 0, 1, 2);
+    }
+
+    @Test
+    void aPrivateDuelIsTakenBack() {
+        start();
+        feed("Hans was killed by Me.");
+        end("       Me WINNER!  Hans");
+        start();
+        feed("Me was killed by Hans.");
+        this.stats.reset(0L);
+        feed("Hans was killed by Me.");
+        end("       Me WINNER!  Hans");
+        feed("§eYour stats did not change because you /duel'ed your opponent!");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        assertCounts(this.history, 1, 0, 1, 0);
+    }
+
+    @Test
+    void chatAndSpectatingCountNothing() {
+        feed("Hans was killed by Me.");
+        end("       Me WINNER!  Hans");
+        start();
+        feed("§7Hans§7: Me WINNER!  Klaus", "Hans: YOU WON! ");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+
+    @Test
+    void leavingBeforeTheEndCountsAsNothing() {
+        start();
+        this.stats.enterWorld(new Object(), 600_000L);
+        end("       Hans WINNER!  Me");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+}

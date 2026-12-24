@@ -516,6 +516,10 @@ the words behind it: teams, names, `all`, or nothing for the players the rules i
 call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
 puts it together. A named player whose lookup failed is left out, and only the player is told why.
 
+`/sw shout` and `/duels shout` do the same with minimums of their own. They read teams off the tab
+prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
+them players are listed without a team, teammates included.
+
 `AutoShoutListener` runs the same thing once per Bed Wars game. The game has started when the tab
 shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
 everyone's stats. What it adds to a shout by hand:
@@ -529,11 +533,11 @@ everyone's stats. What it adds to a shout by hand:
 
 All of it is stored under `Shout` in `config.json`: `AutoShout`, `AutoShoutInSolo`,
 `AutoShoutTaggedOnly`, `AutoShoutTags`, `IncludeOwnTeam`, `MatchAll`, `AlwaysShowFlagged`,
-`Minimums`.
+`Minimums` (Bed Wars), `MinimumsSkyWars`, `MinimumsDuels`.
 
 ### Session stats
 
-`/bw session` prints what `SessionStats` counted from the chat since Minecraft was started. The
+`/bw session` prints what `BedwarsSession` counted from the chat since Minecraft was started. The
 stats API is no help here: Bordic is up to a day old. `ChatListener` feeds it every line while the
 sidebar says Bed Wars:
 
@@ -553,12 +557,27 @@ followed, since the lines then name the nick. A nick from before the start is no
 The line formats were taken from the parsers and tests of Prism and BedWar, not from a game of our
 own.
 
-`/bw weekly` and `/bw monthly` add up the same results from `BedwarsHistory`, which `SessionStats`
+`SkywarsSession` and `DuelsSession` do the same for their sidebar title; what all three share is in
+`SessionStats`. Both count only between the start and the end of a game, and tell a death by its shape
+(`KillLine`): the victim opens the line and the killer ends it, whatever the cosmetic says in between.
+
+- SkyWars starts with `Cages opened! FIGHT!`. The end banner has `Winners - [MVP+] Hans, Klaus` above
+  `1st Killer`; `You won! Want to play again?` counts as well. There is one death a game, and leaving
+  after it is a loss.
+- Duels starts with a banner naming `Opponent: Hans`. It ends with `Hans WINNER!  Klaus`, the winner in
+  front. How a team game fills that line is not known; if the player is not named in it, `YOU WON!` or
+  `You lost!` decides, and without either the game counts as nothing. `Your stats did not change
+  because you /duel'ed your opponent!` takes the game back.
+
+These formats come from the tests of Prism, from AutoGG's patterns and from forum posts. **None has been
+checked in a game of our own.**
+
+`/bw weekly` and `/bw monthly` add up the same results from `GameHistory`, which `SessionStats`
 tells each one as it counts it. A snapshot of the API's totals was no option: with Bordic both ends
-would be up to a day off. `bedwars-history.json`, next to `config.json`, holds the counts by account
+would be up to a day off. `bedwars-history.json` (`skywars-`, `duels-`), next to `config.json`, holds the counts by account
 UUID and local day; the week starts on Monday. Results are written 5 s after they happen, or when the
 game closes, on top of what the file holds by then. A file that is not valid JSON is moved to
-`bedwars-history.json.unreadable`.
+`bedwars-history.json.unreadable`, and the same goes for the other two.
 
 ### Game Info: bed and obsidian alerts
 
@@ -627,9 +646,9 @@ public void onStartGame(StartGameEvent.Post event) {
             new ObsidianAlertListener(), new EncounterListener());
     this.applyModEnabled(ModConfig.getInstance().isModEnabled());
     CommandBus.register(new TabStatsCommand(),
-            new GameStatsCommand("bw", Gamemodes.BEDWARS, "BW"),
-            new GameStatsCommand("sw", Gamemodes.SKYWARS, "SW"),
-            new GameStatsCommand("duels", Gamemodes.DUELS, "Duels"));
+            new GameStatsCommand("bw", "BW"),
+            new GameStatsCommand("sw", "SW"),
+            new GameStatsCommand("duels", "Duels"));
 }
 ```
 

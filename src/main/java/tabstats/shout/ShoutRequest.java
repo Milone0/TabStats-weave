@@ -1,17 +1,19 @@
 package tabstats.shout;
 
 import tabstats.util.GameTeams;
+import tabstats.util.Gamemodes;
 import tabstats.util.PlayerNames;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
- * What one {@code /bw shout} asks for, read from the words after "shout".
+ * What one {@code /bw shout} asks for, read from the words after "shout". {@code /sw shout} and
+ * {@code /duels shout} read the same.
  *
  * <pre>
  *   /bw shout              the good players of every team (see ShoutSettings)
@@ -73,28 +75,31 @@ public final class ShoutRequest {
         return new ShoutRequest(everyone, Collections.unmodifiableSet(teams), Collections.unmodifiableList(names), null);
     }
 
+    /** A {@code /shout /bw shout ...}: whose tab to shout, and the words after "shout". */
+    public static final class ToEveryone {
+        public final String gamemode;
+        public final String[] words;
+
+        private ToEveryone(String gamemode, String[] words) {
+            this.gamemode = gamemode;
+            this.words = words;
+        }
+    }
+
     /**
-     * The words after {@code /shout /bw shout}, or null when the message is something else - the
-     * form that sends the result to everyone in the game rather than to the current chat.
+     * Reads a {@code /shout /bw shout}, {@code /sw} and {@code /duels} alike, or returns null when the
+     * message is something else - the form that sends the result to everyone in the game rather than
+     * to the current chat.
      */
-    public static String[] fromShoutCommand(String message) {
-        if (message == null) {
+    public static ToEveryone fromShoutCommand(String message) {
+        String[] words = message == null ? new String[0] : message.trim().split("\\s+");
+        if (words.length < 3 || !"/shout".equalsIgnoreCase(words[0]) || !words[1].startsWith("/")
+                || !"shout".equalsIgnoreCase(words[2])) {
             return null;
         }
 
-        String[] words = message.trim().split("\\s+");
-        if (words.length < 3) {
-            return null;
-        }
-
-        if (!"/shout".equalsIgnoreCase(words[0]) || !"/bw".equalsIgnoreCase(words[1])
-                || !"shout".equals(words[2].toLowerCase(Locale.ROOT))) {
-            return null;
-        }
-
-        String[] rest = new String[words.length - 3];
-        System.arraycopy(words, 3, rest, 0, rest.length);
-        return rest;
+        String gamemode = Gamemodes.fromCommand(words[1].substring(1));
+        return gamemode == null ? null : new ToEveryone(gamemode, Arrays.copyOfRange(words, 3, words.length));
     }
 
     /** Everyone in the game, no filter. */
