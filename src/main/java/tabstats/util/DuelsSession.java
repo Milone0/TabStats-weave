@@ -27,7 +27,7 @@ final class DuelsSession extends SessionStats {
         }
 
         if (text.startsWith("Your stats did not change because you /duel")) {
-            undoGame(now);
+            undoGame();
             return;
         }
 

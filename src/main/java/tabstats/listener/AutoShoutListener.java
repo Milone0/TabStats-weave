@@ -30,6 +30,7 @@ public class AutoShoutListener {
     /** Lets the start banner and the first chat of the game go by. */
     private static final long MIN_WAIT_MS = 3_000L;
     private static final long MAX_WAIT_MS = 12_000L;
+    private static final long MAX_GAME_MS = 60L * 60L * 1000L;
     /** A snapshot walks the whole tab list, which every tick would be wasted on. */
     private static final int CHECK_EVERY_TICKS = 10;
 
@@ -37,6 +38,9 @@ public class AutoShoutListener {
     private boolean doneThisWorld;
     private long teamsSeenAt;
     private int ticks;
+    /** The server of the last game that was seen to, and when: coming back into it is not a new game. */
+    private String lastServer;
+    private long lastServerAt;
 
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
@@ -76,10 +80,22 @@ public class AutoShoutListener {
         }
 
         this.doneThisWorld = true;
+        String server = HypixelLocation.server();
+        boolean cameBack = isSameGame(server, this.lastServer, now - this.lastServerAt);
+        this.lastServer = server;
+        this.lastServerAt = now;
+        if (cameBack) {
+            return;
+        }
         if (!settings.isAutoShoutInSolo() && isSolo(HypixelLocation.teamSize(), teamOfEachPlayer(snapshot))) {
             return;
         }
         Shouter.run(Gamemodes.BEDWARS, new String[0], false, true);
+    }
+
+    /** Hypixel uses the name of a server again for a later game, so it only counts for as long as a game may last. */
+    static boolean isSameGame(String server, String lastServer, long sinceLast) {
+        return server != null && server.equals(lastServer) && sinceLast < MAX_GAME_MS;
     }
 
     private static List<String> teamOfEachPlayer(TabSnapshot snapshot) {

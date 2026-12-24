@@ -134,4 +134,20 @@ class HypixelLocationTest {
         answer(GAME);
         assertEquals(1, HypixelLocation.teamSize());
     }
+
+    @Test
+    void aGameThatDoesNotNameItsModeYetIsAskedAgain() {
+        HypixelLocation.reset();
+        HypixelLocation.noteRequest(1L);
+        HypixelLocation.handleChatMessage("{\"server\":\"mini1A\",\"gametype\":\"BEDWARS\"}");
+        assertTrue(HypixelLocation.lacksMode());
+        assertEquals("mini1A", HypixelLocation.server());
+
+        HypixelLocation.handleChatMessage("{\"server\":\"mini1A\",\"gametype\":\"BEDWARS\",\"mode\":\"BEDWARS_EIGHT_TWO\"}");
+        assertFalse(HypixelLocation.lacksMode());
+
+        HypixelLocation.handleChatMessage("{\"server\":\"dyn1\",\"gametype\":\"BEDWARS\",\"lobbyname\":\"bedwarslobby1\"}");
+        assertFalse(HypixelLocation.lacksMode(), "a lobby has none");
+        HypixelLocation.reset();
+    }
 }

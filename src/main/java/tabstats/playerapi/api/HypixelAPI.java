@@ -5,6 +5,7 @@ import tabstats.config.StatsSource;
 import tabstats.util.Handler;
 import tabstats.playerapi.exception.*;
 import tabstats.util.Log;
+import com.google.common.base.Throwables;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.apache.http.client.methods.HttpGet;
@@ -14,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 
 public class HypixelAPI {
     private static final String PLAYER_ENDPOINT = "https://api.hypixel.net/v2/player?uuid=%s";
@@ -34,6 +36,8 @@ public class HypixelAPI {
     private static volatile String lastRejectedKey;
     /** Until when Hypixel refuses a player it just handed out, or just refused. */
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
+    /** The requests under way, by key and player. */
+    private static final SharedCalls<String, JsonObject> CALLS = new SharedCalls<>();
 
     /**
      * Asks Hypixel whether it takes a key, with one player request - the same kind the mod makes
@@ -121,6 +125,39 @@ public class HypixelAPI {
             return new BordicStatsAPI().getWholeObject(uuid);
         }
 
+        JsonObject whole = askOnce(apiKey, uuid);
+        if (whole != null) {
+            return whole;
+        }
+
+        if (!apiKey.equals(lastRejectedKey)) {
+            lastRejectedKey = apiKey;
+            Handler.onClientThread(() -> dropRejectedKey(apiKey));
+        }
+        return new BordicStatsAPI().getWholeObject(uuid);
+    }
+
+    /**
+     * {@link #ask}, but the tab and a chat command wanting the same player at the same moment share
+     * one request: Hypixel would refuse the second.
+     */
+    private static JsonObject askOnce(String apiKey, UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
+        try {
+            return CALLS.get(apiKey + ' ' + uuid, () -> ask(apiKey, uuid));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ApiRequestException("Interrupted while waiting for the Hypixel API");
+        } catch (ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            Throwables.propagateIfInstanceOf(cause, PlayerNullException.class);
+            Throwables.propagateIfInstanceOf(cause, ApiRequestException.class);
+            Throwables.propagateIfInstanceOf(cause, BadJsonException.class);
+            throw Throwables.propagate(cause);
+        }
+    }
+
+    /** One request for a player; null when Hypixel rejected the key. */
+    private static JsonObject ask(String apiKey, UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
         // Asking anyway would only use up a request
         long cooldown = cooldownLeft(uuid, System.currentTimeMillis());
         if (cooldown > 0L) {
@@ -144,29 +181,33 @@ public class HypixelAPI {
             throw new ApiRequestException("Could not reach the Hypixel API: " + ex);
         }
 
-        JsonObject whole;
         try {
-            whole = interpret(apiKey, response.status, response.headerNumber("RateLimit-Remaining"),
+            JsonObject whole = interpret(apiKey, response.status, response.headerNumber("RateLimit-Remaining"),
                     response.headerSecondsAsMs("RateLimit-Reset"), response.headerSecondsAsMs("Retry-After"), response.json());
+            if (whole != null) {
+                startCooldown(uuid, System.currentTimeMillis());
+            }
+            return whole;
         } catch (PlayerCooldownException ex) {
             startCooldown(uuid, System.currentTimeMillis());
             throw ex;
         }
-        if (whole != null) {
-            startCooldown(uuid, System.currentTimeMillis());
-            return whole;
+    }
+
+    /**
+     * Switches to Bordic after Hypixel rejected a key: developer keys expire after a few days, and
+     * older stats beat an empty tab. Not when another key was set since the request went out - the
+     * rejection is about the old one. Client thread.
+     */
+    static void dropRejectedKey(String rejected) {
+        ModConfig config = ModConfig.getInstance();
+        if (!rejected.equals(config.getApiKey().trim())) {
+            return;
         }
 
-        if (!apiKey.equals(lastRejectedKey)) {
-            lastRejectedKey = apiKey;
-            Log.warn("Hypixel rejected the API key - switching the stats source to Bordic; set a new key under /tabstats -> Stats Source");
-            // Developer keys expire after a few days; older stats beat an empty tab
-            Handler.onClientThread(() -> {
-                ModConfig.getInstance().setStatsSource(StatsSource.BORDIC);
-                ModConfig.getInstance().save();
-            });
-        }
-        return new BordicStatsAPI().getWholeObject(uuid);
+        Log.warn("Hypixel rejected the API key - switching the stats source to Bordic; set a new key under /tabstats -> Stats Source");
+        config.setStatsSource(StatsSource.BORDIC);
+        config.save();
     }
 
     /**

@@ -22,6 +22,9 @@ public final class ShoutText {
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
+    /** The gap in front of a stat, {@code " FKDR:3.45"} - and not one inside a value of several words. */
+    private static final Pattern STAT_AHEAD = Pattern.compile(" [A-Z_]+:");
+
     private static final String PLAYER_SEPARATOR = " | ";
 
     private ShoutText() {
@@ -137,10 +140,25 @@ public final class ShoutText {
         return merged;
     }
 
+    /**
+     * Shortened by whole stats: half a number would read as another number, {@code WINS:12} for
+     * 1234. Only a text without a gap to cut at is cut in the middle.
+     */
     private static String cut(String text, int limit) {
-        if (text == null) {
+        if (text == null || limit <= 0) {
             return "";
         }
-        return text.length() <= limit ? text : text.substring(0, Math.max(0, limit)).trim();
+        if (text.length() <= limit) {
+            return text;
+        }
+
+        int lastGap = -1;
+        for (int gap = text.lastIndexOf(' ', limit); gap > 0; gap = text.lastIndexOf(' ', gap - 1)) {
+            if (STAT_AHEAD.matcher(text).region(gap, text.length()).lookingAt()) {
+                return text.substring(0, gap).trim();
+            }
+            lastGap = Math.max(lastGap, gap);
+        }
+        return text.substring(0, lastGap > 0 ? lastGap : limit).trim();
     }
 }

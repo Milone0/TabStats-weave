@@ -269,13 +269,22 @@ public class BordicStatsAPI {
         return pause(BLOCKED_PAUSE_MS, "refused the request (HTTP 403, likely a Cloudflare block)");
     }
 
-    /** Closes the gate for everyone, logging only when it was open. */
-    private static ApiThrottleException pause(long millis, String reason) {
-        if (System.currentTimeMillis() >= notBefore) {
+    /**
+     * Closes the gate for everyone, logging only when it was open. A longer pause already running
+     * stays: the answer to a request sent before it must not cut it short.
+     */
+    static synchronized ApiThrottleException pause(long millis, String reason) {
+        long now = System.currentTimeMillis();
+        if (now >= notBefore) {
             Log.warn("bordic.xyz " + reason + " - pausing stat lookups for " + (millis / 1000L) + "s");
         }
-        notBefore = System.currentTimeMillis() + millis;
-        return new ApiThrottleException(false, millis);
+        notBefore = Math.max(notBefore, now + millis);
+        return new ApiThrottleException(false, notBefore - now);
+    }
+
+    /** Lifts any pause, so one test does not leave the next waiting. */
+    static void openGate() {
+        notBefore = 0L;
     }
 
     private static Map<String, BordicBatcher.Outcome> allFailed(List<String> ids, Exception error) {
@@ -289,7 +298,8 @@ public class BordicStatsAPI {
     /**
      * Reads a batch answer: an object keyed by UUID, each value answered like a single lookup. A
      * wrapping {"players": {...}} and UUIDs with dashes or in capitals are taken as well. A player
-     * the answer leaves out is not cached.
+     * the answer leaves out is not cached - unless the answer is an error for all of them, which is
+     * worth asking again.
      */
     static Map<String, BordicBatcher.Outcome> parseBatch(String body, List<String> ids) {
         JsonObject root = Json.parseObject(body);
@@ -298,6 +308,11 @@ public class BordicStatsAPI {
         }
 
         JsonElement players = root.get("players");
+        if (isFalse(root.get("success")) && (players == null || !players.isJsonObject())) {
+            // The request as a whole failed, which says nothing about who is in the cache
+            return allFailed(ids, new ApiRequestException("bordic.xyz could not answer: " + root.get("cause")));
+        }
+
         JsonObject byUuid = players != null && players.isJsonObject() ? players.getAsJsonObject() : root;
 
         Map<String, JsonElement> normalized = new LinkedHashMap<>();
@@ -320,6 +335,10 @@ public class BordicStatsAPI {
             }
         }
         return results;
+    }
+
+    private static boolean isFalse(JsonElement element) {
+        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isBoolean() && !element.getAsBoolean();
     }
 
     /**

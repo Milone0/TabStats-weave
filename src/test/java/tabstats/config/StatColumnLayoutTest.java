@@ -224,6 +224,8 @@ class StatColumnLayoutTest {
     void sortingStartsByNameAndCyclesThroughTheNumberColumnsOnly() {
         StatColumnLayout layout = new StatColumnLayout();
         assertNull(layout.getSortKey("BEDWARS"));
+        // Hidden, PING and SEEN would have nothing to sort by
+        layout.getColumns("BEDWARS").forEach(column -> column.setEnabled(true));
 
         List<String> seen = new ArrayList<>();
         for (int i = 0; i < BEDWARS_DEFAULTS.size(); i++) {
@@ -266,6 +268,33 @@ class StatColumnLayoutTest {
 
         layout.resetToDefaults("BEDWARS");
 
+        assertNull(layout.getSortKey("BEDWARS"));
+    }
+
+    @Test
+    void aHiddenLiveColumnIsNothingToSortBy() {
+        StatColumnLayout layout = new StatColumnLayout();
+        java.util.Set<String> offered = new java.util.HashSet<>();
+        for (layout.cycleSort("BEDWARS"); layout.getSortKey("BEDWARS") != null; layout.cycleSort("BEDWARS")) {
+            assertTrue(offered.add(layout.getSortKey("BEDWARS")));
+        }
+        assertTrue(offered.contains(StatColumnLayout.HP));
+        assertFalse(offered.contains(StatColumnLayout.PING), "hidden by default");
+        assertFalse(offered.contains(StatColumnLayout.SEEN));
+    }
+
+    @Test
+    void hidingTheLiveColumnTheTabIsSortedByGoesBackToTheName() {
+        StatColumnLayout layout = new StatColumnLayout();
+        while (!StatColumnLayout.HP.equals(layout.getSortKey("BEDWARS"))) {
+            layout.cycleSort("BEDWARS");
+        }
+        java.util.List<StatColumnLayout.Column> columns = layout.getColumns("BEDWARS");
+        for (int i = 0; i < columns.size(); i++) {
+            if (columns.get(i).getKey().equals(StatColumnLayout.HP)) {
+                layout.toggle("BEDWARS", i);
+            }
+        }
         assertNull(layout.getSortKey("BEDWARS"));
     }
 }

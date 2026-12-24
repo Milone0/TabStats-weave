@@ -258,7 +258,7 @@ under `TabSort` in `config.json`. `TabRows.sortWithinTeams` sorts each team by i
 first; the teams keep their order and the spectators stay last. The number is read from the
 shown value by `StatFormatting.number`, so `[123✫]` is 123 and `~85` is 85. A row without one -
 still loading, a failed lookup, a nick, a winstreak shown as `-` - goes to the bottom of its
-team.
+team. A live column (below) is offered only while it is shown, as it holds no values otherwise.
 
 `HP`, `PING` and `SEEN` are *live* columns (`StatColumnLayout.isLive`): every gamemode's layout
 has them, so they move and toggle like the rest, but no game class produces them. `LiveStats` adds
@@ -281,7 +281,7 @@ a looked-up player is usually not in the same game.
   together and this one included, from the second on: `×2` gray, `×3` gold, `×5` and up red.
   `Encounters` holds it and `EncounterListener` feeds it from the tab list, also while the column
   is off, which it is by default. A game counts from 5 seconds after its start banner
-  (`SummaryBanner`, end banners excluded), once per world, so a pre-game lobby that is left again
+  (`SummaryBanner`, end banners and whatever banner follows one excluded), once per world, so a pre-game lobby that is left again
   does not count, nor does coming back into a running game. In a pre-game lobby (`LobbyParties.isWaiting`,
   so once a join line was seen) everyone already shows the count the coming game would make,
   whether revealed by chat or listed in the tab. Real accounts go by their v4 UUID;
@@ -470,8 +470,8 @@ carries the name they play under - the nick, for a nicked one - while a stranger
 tab list gives a nicked party member no usable entry in the pre-game lobby (logged 2026-11-30: only
 the player's own entry had a valid name), so before this they never showed. `LobbyParties` already
 recognises the join group that contains the player's own line; it now hands the other names of that
-group to `WorldLoader.revealOwnParty`, which reveals them exactly like a name from chat - a Mojang
-404 becomes a `[NICKED]` row. Two guards keep strangers out: nothing is handed out before `/locraw`
+group to `WorldLoader.revealOwnParty`, which reveals them like a name from chat - a Mojang
+404 becomes a `[NICKED]` row. As the line comes only once, a failed name lookup is repeated. Two guards keep strangers out: nothing is handed out before `/locraw`
 has given the team size, and a group bigger than one team is split before anything comes out.
 Strangers can arrive in the same moment (logged 2026-12-05: `LtSfGpQWP` right after a party of four,
 which hid the party's nick). A party's join lines follow each other, and its members who are not
@@ -489,7 +489,8 @@ The join lines that name nobody still give parties away. `LobbyParties` reads th
 It rests on one observation, taken from ~500 logged lobbies: a party is moved in as one, so
 its join lines arrive together. Consecutive join lines one second apart were no more frequent
 than two or five seconds apart, while the same second was eight times as frequent - so join
-lines within `BURST_GAP_MS` (500 ms) form one group, which holds as many full parties as the
+lines within `BURST_GAP_MS` (500 ms) of each other - by when they arrived (`ChatArrivals`), not when a
+hanging client got to them - form one group, which holds as many full parties as the
 team size fits into it.
 
 Leaving is harder. A stranger's quit line carries a *new* made-up name, not the one they joined
@@ -521,7 +522,8 @@ puts it together. A player whose lookup failed is left out, named or not, and on
 prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
 them players are listed without a team, teammates included.
 
-`AutoShoutListener` runs the same thing once per Bed Wars game. The game has started when the tab
+`AutoShoutListener` runs the same thing once per Bed Wars game, coming back into it (the same server
+name in `/locraw`) included. The game has started when the tab
 shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
 everyone's stats. What it adds to a shout by hand:
 
@@ -562,6 +564,7 @@ own.
 `SkywarsSession` and `DuelsSession` do the same for their sidebar title; what all three share is in
 `SessionStats`. Both count only between the start and the end of a game, and tell a death by its shape
 (`KillLine`): the victim opens the line and the killer ends it, whatever the cosmetic says in between.
+Lines known to have that shape without a death (`gifted`, `found`, `scored`) are left out.
 
 - SkyWars starts with `Cages opened! FIGHT!`. The end banner has `Winners - [MVP+] Hans, Klaus` above
   `1st Killer`; `You won! Want to play again?` counts as well. There is one death a game, and leaving
@@ -569,7 +572,7 @@ own.
 - Duels starts with a banner naming `Opponent: Hans`. It ends with `Hans WINNER!  Klaus`, the winner in
   front. How a team game fills that line is not known; if the player is not named in it, `YOU WON!` or
   `You lost!` decides, and without either the game counts as nothing. `Your stats did not change
-  because you /duel'ed your opponent!` takes the game back.
+  because you /duel'ed your opponent!` takes the game back, each result from the day it was counted on.
 
 These formats come from the tests of Prism, from AutoGG's patterns and from forum posts. **None has been
 checked in a game of our own.**
@@ -578,7 +581,8 @@ checked in a game of our own.**
 tells each one as it counts it. A snapshot of the API's totals was no option: with Bordic both ends
 would be up to a day off. `bedwars-history.json` (`skywars-`, `duels-`), next to `config.json`, holds the counts by account
 UUID and local day; the week starts on Monday. Results are written 5 s after they happen, or when the
-game closes, on top of what the file holds by then. A file that is not valid JSON is moved to
+game closes, on top of what the file holds by then. From reading to writing a save holds a lock on
+`bedwars-history.json.lock`, so two clients at once lose nothing. A file that is not valid JSON is moved to
 `bedwars-history.json.unreadable`, and the same goes for the other two.
 
 ### Game Info: bed and obsidian alerts
@@ -590,7 +594,8 @@ nothing. Teams come from `GameTeams`, which reads them off the tab list's prefix
 **Bed Alert** (`BedAlertListener`) warns, with a sound, when an enemy comes within 30 blocks of
 the player's bed, and again only after they were 36 blocks away (`ApproachTracker`). The bed is
 the one nearest to the spawn, looked for during the first 10 s of the game (`BedWatch`), also while
-the alert is off, so that it can be switched on at any time. Once it is broken
+the alert is off, so that it can be switched on at any time. If the whole mod was off then, there is
+no alert in that game: the nearest bed may be anybody's by now. Once it is broken
 the alert is done for that game. A bed whose chunk the client does not have right now does not
 count as broken.
 
@@ -602,7 +607,8 @@ needs the game is handed to the client thread. `ObsidianWatch` decides what is n
 - The server also re-sends a block that did not change, when somebody clicks it. So a block counts
   only if it was not known as obsidian yet, neither from an earlier packet nor in the client's
   world. The world is asked on the client thread, in a task queued ahead of the packet itself, so it
-  still has the old block at that point. Broken and placed again counts as new.
+  still has the old block at that point. Broken and placed again counts as new. What is known of a
+  chunk is dropped when it is sent or unloaded (`S21`, `S26`), as changes in between go unheard.
 - The packet does not say who placed it. The guess is whoever is within 7 blocks, players with
   obsidian in hand first, then the nearest. With nobody near it says `Someone`.
 - The player's own team is never reported. Any other is reported once, then not again until it has
@@ -727,7 +733,9 @@ lock and as soon as there is a player to tell. Every save first takes over keys 
 by hand, except for those set in the menu since. Of the other settings it writes only those changed in
 the menu since the last save and leaves the rest as the file has them (`ModConfig.merged`), so a hand edit
 or a second game running at the same time is not undone. Such an edit takes effect with the next start. A file that can be read but is no valid JSON is
-another matter: its keys are picked out and a copy is kept as `config.json.broken`.
+another matter: its keys are picked out and a copy is kept as `config.json.broken`. Everything else is then at its
+default, Bordic and no blacklists included. The file is created readable by the user only, and a save
+keeps whatever permissions it has.
 
 **The Windows installer** (`installer/Install-TabStats.bat`) is a batch file that runs the
 PowerShell script below its `#ps-start` line. It writes `profiles.jvm_arguments` through
@@ -747,8 +755,9 @@ checked by SHA-256; the TabStats jar comes from the latest GitHub release, check
 two to install - Enter takes the release, so an old jar left in the downloads folder does not
 downgrade anyone by accident. Without such a jar, or with `TABSTATS_NO_PAUSE` set, it asks
 nothing; if GitHub cannot be reached it takes the local jar and says so. The chosen jar is copied
-first, then every other TabStats jar in `~/.weave/mods/1.8.9` and `~/.weave/mods` is removed, as
-Weave loads both. Releases carry only the jar: the README links the installer
+first as `*.jar.new`, then every TabStats jar in `~/.weave/mods/1.8.9` and `~/.weave/mods` is renamed
+to `*.jar.old` and removed once the new one is in place, as Weave loads both folders. If an old jar
+cannot be renamed, everything is put back. Releases carry only the jar: the README links the installer
 straight from `main` (`raw/main/installer/Install-TabStats.bat`), so one link always serves
 the newest installer. `.gitattributes` keeps `*.bat` byte-for-byte (`-text`), so that download
 has the CRLF line endings it was tested with.
@@ -777,9 +786,9 @@ with no sharing allowed). `Updater` asks `api.github.com/repos/Milone0/TabStats-
 skips because it only reads `*.jar`. Before anything is replaced it must match the asset's `size` and the
 `sha256` in its `digest`, and it must open as a zip with `weave.mod.json` and
 `tabstats/TabStats.class` in it. `ModJars.replace` then renames it to its `.jar` name in the
-folder the running version came from, and deletes every other `TabStats-*.jar` in
-`mods/1.8.9` and `mods`. If one of those cannot be deleted, the new jar is deleted again, so
-Weave never finds two copies. The new version loads on the next start. Nothing checks for
+folder the running version came from. Before that, every other `TabStats-*.jar` in `mods/1.8.9`
+and `mods` is renamed to `*.jar.old`, and deleted once the new one is in place. If one of them
+cannot be renamed, all get their names back, so Weave never finds two copies, or none. The new version loads on the next start. Nothing checks for
 updates without a command.
 
 **Version numbers** are the port's own and say nothing about upstream's. A release with a new

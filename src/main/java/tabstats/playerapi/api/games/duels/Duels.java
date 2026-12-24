@@ -56,13 +56,8 @@ public class Duels extends DuelsUtil {
         return this.getWSColor(winstreak.getValue()).toString() + winstreak.getValue();
     }
 
-    private String buildTitle(JsonObject duelJson) {
-        try {
-            String title = string(duelJson, "active_cosmetictitle");
-            String formatted = this.getFormattedTitle(title == null ? "" : title, duelJson);
-            return formatted == null ? "N/A" : formatted;
-        } catch (RuntimeException ignored) {
-            return "N/A";
-        }
+    private static String buildTitle(JsonObject duelJson) {
+        String title = string(duelJson, "active_cosmetictitle");
+        return getFormattedTitle(title == null ? "" : title);
     }
 }

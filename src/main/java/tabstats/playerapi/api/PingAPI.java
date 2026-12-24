@@ -60,11 +60,14 @@ public class PingAPI {
     /**
      * Reads {@code {"success":true,"data":[{"timestamp":..,"avg":..}, ...]}} and returns the average
      * of the entry with the latest timestamp, whatever order the days come in.
+     *
+     * @throws ApiRequestException when the body is no answer at all, an error page say: that is worth
+     *         asking again, unlike an answer that there is nothing
      */
-    static int parseAveragePing(String body) {
+    static int parseAveragePing(String body) throws ApiRequestException {
         JsonObject json = Json.parseObject(body);
         if (json == null) {
-            return NO_DATA;
+            throw new ApiRequestException("bordic.xyz ping API answered with no JSON object");
         }
 
         if (!json.has("success") || !json.get("success").isJsonPrimitive() || !json.get("success").getAsBoolean()

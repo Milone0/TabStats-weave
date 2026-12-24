@@ -107,4 +107,27 @@ class EncountersTest {
 
         assertEquals(0, this.encounters.gamesWith(NPC, "Shop", true));
     }
+
+    @Test
+    void aBannerAboutRewardsAfterTheResultStartsNoGame() {
+        play(HANS, "Hans", START);
+        // Back into the running game, to see its end
+        this.encounters.gameEnded();
+        this.encounters.gameStarted(START + 6 * MINUTE);
+        meet(HANS, "Hans", START + 7 * MINUTE);
+        assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
+
+        play(HANS, "Hans", START + 10 * MINUTE);
+        assertEquals(2, this.encounters.gamesWith(HANS, "Hans", false), "the next world has games again");
+    }
+
+    @Test
+    void leavingRightAfterTheBannerDoesNotCountTheNextLobby() {
+        this.encounters.enterWorld(new Object(), START - MINUTE);
+        this.encounters.gameStarted(START);
+        this.encounters.enterWorld(new Object(), START + 2_000L);
+        this.encounters.waiting();
+        meet(HANS, "Hans", START + 20_000L);
+        assertEquals(0, this.encounters.gamesWith(HANS, "Hans", false));
+    }
 }

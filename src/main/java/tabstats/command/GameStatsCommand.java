@@ -421,8 +421,12 @@ public class GameStatsCommand extends Command {
         for (String key : statKeys) {
             Stat stat = StatFormatting.find(available, key);
             String value = StatFormatting.valueOf(stat);
-            /* A stat that was asked for by name is shown either way, empty or not. */
-            picked.add(value.trim().isEmpty() ? new StatString(key, ChatColor.GRAY + "-") : stat);
+            /*
+             * A stat that was asked for by name is shown either way. One that is there but empty is a
+             * tag the blacklists have not answered for yet, which must not read as "no tag".
+             */
+            picked.add(!value.trim().isEmpty() ? stat
+                    : new StatString(key, ChatColor.GRAY + (stat == null ? "-" : "...")));
         }
 
         return picked;

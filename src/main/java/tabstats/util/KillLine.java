@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  */
 final class KillLine {
     private static final Pattern SHAPE = Pattern.compile(
-            "^(?:\\[[^\\]]*\\] )?(\\w{1,16}) (?!has |have |joined|left|scored|reconnected|disconnected\\.)(?:.*\\W)?(\\w+)[.!]?$");
+            "^(?:\\[[^\\]]*\\] )?(\\w{1,16}) (?!(?:\\([^)]*\\) )?(?:has |have |joined|left|scored|gifted|found|reconnected|disconnected\\.))(?:.*\\W)?(\\w+)[.!]?$");
     /** Words a server message starts with where a name would be. */
     private static final Pattern NOT_A_NAME = Pattern.compile("^(?:You|Your|The|Winners?|Party|Guild|Friend)$");
 

@@ -1,18 +1,29 @@
 package tabstats.playerapi.api;
 
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.gson.JsonObject;
 import org.apache.http.Header;
 import org.apache.http.HttpEntity;
+import org.apache.http.HttpRequest;
+import org.apache.http.HttpResponse;
+import org.apache.http.ProtocolException;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.DefaultRedirectStrategy;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
-import org.apache.http.util.EntityUtils;
+import org.apache.http.protocol.HttpContext;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The one HTTP client every API talks through. The timeouts matter more than anything else here:
@@ -20,6 +31,14 @@ import java.nio.charset.StandardCharsets;
  */
 public final class Http {
     private static final int TIMEOUT_MS = 5_000;
+    /** How long an answer may take as a whole: the timeout above starts over with every byte that arrives. */
+    private static final long DEADLINE_MS = 30_000L;
+    /** Far above any real answer, a batch of a hundred players included. */
+    private static final int MAX_BODY_BYTES = 64 * 1024 * 1024;
+    /** The headers the APIs take a key in. */
+    private static final String[] KEY_HEADERS = {"API-Key", "X-API-Key"};
+    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
+            new ThreadFactoryBuilder().setNameFormat("TabStats-Watchdog").setDaemon(true).build());
 
     public static final CloseableHttpClient CLIENT;
 
@@ -35,10 +54,27 @@ public final class Http {
                         .setSocketTimeout(TIMEOUT_MS)
                         .setConnectionRequestTimeout(TIMEOUT_MS)
                         .build())
+                .setRedirectStrategy(new DefaultRedirectStrategy() {
+                    /** A redirect takes every header along, and so would hand the key to whoever it points at. */
+                    @Override
+                    public boolean isRedirected(HttpRequest request, HttpResponse response, HttpContext context)
+                            throws ProtocolException {
+                        return !carriesKey(request) && super.isRedirected(request, response, context);
+                    }
+                })
                 .build();
     }
 
     private Http() {
+    }
+
+    private static boolean carriesKey(HttpRequest request) {
+        for (String header : KEY_HEADERS) {
+            if (request.containsHeader(header)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -46,15 +82,39 @@ public final class Http {
      * means differs from API to API, so that is left to the caller. Blocks; run it off the
      * client thread.
      *
-     * @throws IOException when there was no answer, or it broke off
+     * @throws IOException when there was no answer, it broke off, or it was too long or too slow
      */
     public static Response execute(HttpUriRequest request) throws IOException {
+        return execute(request, DEADLINE_MS, MAX_BODY_BYTES);
+    }
+
+    static Response execute(HttpUriRequest request, long deadlineMs, int maxBytes) throws IOException {
+        ScheduledFuture<?> deadline = WATCHDOG.schedule(request::abort, deadlineMs, TimeUnit.MILLISECONDS);
         try (CloseableHttpResponse response = CLIENT.execute(request)) {
-            HttpEntity entity = response.getEntity();
-            byte[] body = entity == null ? null : EntityUtils.toByteArray(entity);
             return new Response(response.getStatusLine().getStatusCode(),
-                    body == null ? "" : new String(body, StandardCharsets.UTF_8), response.getAllHeaders());
+                    read(response.getEntity(), maxBytes), response.getAllHeaders());
+        } finally {
+            deadline.cancel(false);
         }
+    }
+
+    private static String read(HttpEntity entity, int maxBytes) throws IOException {
+        InputStream in = entity == null ? null : entity.getContent();
+        if (in == null) {
+            return "";
+        }
+
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
+            if (body.size() + read > maxBytes) {
+                // Not closed, which would read it to its end: closing the response drops the connection
+                throw new IOException("Answer longer than " + maxBytes + " bytes");
+            }
+            body.write(buffer, 0, read);
+        }
+        in.close();
+        return new String(body.toByteArray(), StandardCharsets.UTF_8);
     }
 
     /** An answer read to its end, so there is nothing left to close. */

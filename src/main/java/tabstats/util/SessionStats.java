@@ -3,6 +3,7 @@ package tabstats.util;
 import net.minecraft.client.Minecraft;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -21,9 +22,19 @@ import java.util.regex.Pattern;
  * <p>Fed every chat line of a server of that gamemode, in order, on the client thread.
  */
 public abstract class SessionStats {
-    /** Is told every result as it is counted, and when that was. A negative count takes results back. */
+    /** Is told every result as it is counted, and when that was. A negative count takes back results of that time. */
     interface Sink {
         void add(GameResult result, int count, long now);
+    }
+
+    private static final class Counted {
+        private final GameResult result;
+        private final long at;
+
+        private Counted(GameResult result, long at) {
+            this.result = result;
+            this.at = at;
+        }
     }
 
     private static final Pattern NICKED = Pattern.compile("^You are now nicked as (\\w+)!$");
@@ -40,8 +51,8 @@ public abstract class SessionStats {
     private final String gamemode;
     private final Sink history;
     private final GameCounts counts = new GameCounts();
-    /** What the game being played, or the last one, has brought so far. */
-    private final GameCounts game = new GameCounts();
+    /** What the game being played, or the last one, has brought so far, and when: a game may go on past midnight. */
+    private final List<Counted> game = new ArrayList<>();
     private long startedAt;
     private WeakReference<Object> world = new WeakReference<>(null);
 
@@ -143,7 +154,7 @@ public abstract class SessionStats {
     void count(GameResult result, long now) {
         play(now);
         this.counts.add(result, 1);
-        this.game.add(result, 1);
+        this.game.add(new Counted(result, now));
         this.history.add(result, 1, now);
     }
 
@@ -181,14 +192,13 @@ public abstract class SessionStats {
     }
 
     /** Takes back what the last game brought, because it does not count for the player's stats. */
-    void undoGame(long now) {
-        for (GameResult result : GameResult.values()) {
-            int count = this.game.get(result);
-            if (count > 0) {
-                /* A reset during the game has cleared part of it from the session already. */
-                this.counts.add(result, -Math.min(count, this.counts.get(result)));
-                this.history.add(result, -count, now);
+    void undoGame() {
+        for (Counted counted : this.game) {
+            /* A reset during the game has cleared part of it from the session already. */
+            if (this.counts.get(counted.result) > 0) {
+                this.counts.add(counted.result, -1);
             }
+            this.history.add(counted.result, -1, counted.at);
         }
         this.game.clear();
         this.playing = false;

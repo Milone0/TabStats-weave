@@ -57,6 +57,14 @@ public final class BedWatch<P> {
         this.bed = nearest.get();
     }
 
+    /**
+     * The mod is off while a game is on. By the time it is back the player may be anywhere, so the
+     * search is over; a bed found before that is still the right one.
+     */
+    public void missed() {
+        this.done |= this.bed == null;
+    }
+
     /** Another world, so another game. */
     public void reset() {
         this.bed = null;

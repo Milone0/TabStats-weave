@@ -1,5 +1,10 @@
 package tabstats.playerapi.api;
 
+import tabstats.config.TestConfig;
+import tabstats.config.StatsSource;
+import tabstats.config.ModConfig;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Path;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
@@ -170,5 +175,20 @@ class HypixelAPITest {
         assertThrows(ApiThrottleException.class, () -> interpret(429, 0L, 5_000L, NONE, json(KEY_THROTTLE)));
 
         assertTrue(HypixelAPI.millisUntilAllowed(KEY) > 200_000L);
+    }
+
+    @Test
+    void aLateRejectionOfAnOldKeyLeavesTheNewOneAlone(@TempDir Path folder) {
+        try (TestConfig ignored = new TestConfig(folder.resolve("config.json").toFile())) {
+            ModConfig config = ModConfig.getInstance();
+            config.setApiKey("new-key");
+            config.setStatsSource(StatsSource.HYPIXEL);
+
+            HypixelAPI.dropRejectedKey("old-key");
+            assertEquals(StatsSource.HYPIXEL, config.getStatsSource());
+
+            HypixelAPI.dropRejectedKey("new-key");
+            assertEquals(StatsSource.BORDIC, config.getStatsSource());
+        }
     }
 }

@@ -101,4 +101,50 @@ class ModJarsTest {
         assertEquals(Arrays.asList(old), ModJars.find(folders()));
         assertEquals("old", read(old));
     }
+
+    @Test
+    void anOldJarThatCannotBeTouchedLeavesEverythingAsItWas() throws IOException {
+        File folder = versionFolder();
+        File first = write(folder, "TabStats-1.3.0-weave.7.jar", "old");
+        File stuck = write(this.mods.toFile(), "TabStats-1.2.0.jar", "older");
+        File download = write(folder, "TabStats-weave-1.7.0.jar.download", "new");
+
+        assertTrue(this.mods.toFile().setWritable(false));
+        try {
+            // Windows, and root, write into the folder all the same
+            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(this.mods));
+            assertThrows(IOException.class,
+                    () -> ModJars.replace(download, folder, "TabStats-weave-1.7.0.jar", folders()));
+        } finally {
+            assertTrue(this.mods.toFile().setWritable(true));
+        }
+
+        assertEquals(Arrays.asList(first, stuck), ModJars.find(folders()));
+        assertEquals("old", read(first));
+    }
+
+    @Test
+    void aDownloadThatCannotBeMovedPutsTheOldJarsBack() throws IOException {
+        File folder = versionFolder();
+        File old = write(folder, "TabStats-1.3.0-weave.7.jar", "old");
+        File sameName = write(folder, "TabStats-weave-1.7.0.jar", "same");
+
+        assertThrows(IOException.class, () -> ModJars.replace(new File(folder, "gone.download"), folder,
+                "TabStats-weave-1.7.0.jar", folders()));
+
+        assertEquals(Arrays.asList(old, sameName), ModJars.find(folders()));
+        assertEquals("same", read(sameName));
+    }
+
+    @Test
+    void nothingIsLeftLyingAroundAfterwards() throws IOException {
+        File folder = versionFolder();
+        write(folder, "TabStats-weave-1.7.0.jar", "same");
+        File download = write(folder, "TabStats-weave-1.7.0.jar.download", "new");
+
+        File installed = ModJars.replace(download, folder, "TabStats-weave-1.7.0.jar", folders());
+
+        assertEquals("new", read(installed));
+        assertEquals(1, folder.list().length);
+    }
 }

@@ -53,4 +53,11 @@ class ShoutPlayerTest {
         assertEquals(Collections.singletonList("Hans"), Shouter.takeOutFailed(players));
         assertEquals(Arrays.asList(loading, without), players);
     }
+
+    @Test
+    void theNameIsTheOneTheGameShowsAlsoAfterARename() {
+        com.google.gson.JsonObject whole = new com.google.gson.JsonParser().parse("{\"player\":{\"displayname\":\"OldName\"}}").getAsJsonObject();
+        HPlayer stats = HPlayer.fromApi(UUID.randomUUID(), "NewName", whole);
+        assertEquals("NewName", player("NewName", stats).getName());
+    }
 }

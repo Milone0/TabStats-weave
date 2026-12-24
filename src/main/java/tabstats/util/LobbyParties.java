@@ -1,5 +1,6 @@
 package tabstats.util;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -86,8 +87,8 @@ public final class LobbyParties {
     private long lastQuitAt;
     /** Whether join lines have been seen since the last reset, which means a pre-game lobby. */
     private boolean waiting;
-    /** The world the counts belong to. */
-    private Object world;
+    /** The world the counts belong to. Weak, or one left while the mod is off would stay in memory. */
+    private WeakReference<Object> world = new WeakReference<>(null);
 
     public static LobbyParties get() {
         return INSTANCE;
@@ -99,9 +100,9 @@ public final class LobbyParties {
      * player's own join line arrives in the same breath as the new world, before any tick has run.
      */
     public void enterWorld(Object currentWorld) {
-        if (currentWorld != this.world) {
+        if (currentWorld != this.world.get()) {
             reset();
-            this.world = currentWorld;
+            this.world = new WeakReference<>(currentWorld);
         }
     }
 
@@ -128,6 +129,8 @@ public final class LobbyParties {
      *
      * @param isSelf whether a name is the player's own, the nick included - the line naming it
      *               belongs to the player's own party
+     * @param now    when the line arrived. Not when it was handled: a game that hangs for a moment
+     *               handles all that came meanwhile at once, and strangers would pass for a party
      */
     public void offer(String strippedLine, Predicate<String> isSelf, long now) {
         if (strippedLine == null) {

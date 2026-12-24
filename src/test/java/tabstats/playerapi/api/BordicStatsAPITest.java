@@ -1,5 +1,6 @@
 package tabstats.playerapi.api;
 
+import tabstats.playerapi.exception.ApiRequestException;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import tabstats.playerapi.api.games.duels.Duels;
@@ -141,5 +142,27 @@ class BordicStatsAPITest {
         assertEquals("-", ChatColor.stripColor(((tabstats.playerapi.api.stats.StatString) stats.get("WS")).getValue()));
         assertEquals("-", ChatColor.stripColor(((tabstats.playerapi.api.stats.StatString) stats.get("BWS")).getValue()));
         assertEquals("15805", ChatColor.stripColor(((tabstats.playerapi.api.stats.StatString) stats.get("WINS")).getValue()));
+    }
+
+    @Test
+    void anErrorForTheWholeBatchIsWorthAskingAgain() {
+        java.util.List<String> ids = java.util.Arrays.asList("a", "b");
+        for (String body : new String[]{"{\"success\":false,\"cause\":\"Internal error\"}", "{\"success\":false,\"players\":null}"}) {
+            java.util.Map<String, BordicBatcher.Outcome> results = BordicStatsAPI.parseBatch(body, ids);
+            for (String id : ids) {
+                assertTrue(results.get(id).error instanceof ApiRequestException);
+            }
+        }
+    }
+
+    @Test
+    void aShortPauseDoesNotEndALongOne() {
+        try {
+            BordicStatsAPI.refused();
+            BordicStatsAPI.pause(1_000L, "throttled");
+            assertTrue(BordicStatsAPI.millisUntilAllowed() > 200_000L);
+        } finally {
+            BordicStatsAPI.openGate();
+        }
     }
 }

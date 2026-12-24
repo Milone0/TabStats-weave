@@ -453,4 +453,32 @@ class ModConfigTest {
         assertFalse(saved().get("BedAlert").getAsBoolean());
         assertFalse(saved().getAsJsonObject("TabSort").has("BEDWARS"));
     }
+
+    @Test
+    void anUnreadableFileDoesNotSwitchAnythingOn() throws IOException {
+        write(configFile(), "{ \"ApiKey\": \"hypixel-key\", \"UrchinApiKey\": \"urchin-key\" \"StatsSource\": \"bordic\" }");
+        ModConfig config = new ModConfig(configFile());
+        config.init();
+        assertEquals("hypixel-key", config.getApiKey());
+        assertEquals(StatsSource.BORDIC, config.getStatsSource());
+        assertTrue(config.getActiveTagSources().isEmpty());
+    }
+
+    @Test
+    void savingKeepsTheFilePermissionsAndANewFileIsPrivate() throws IOException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(java.nio.file.FileSystems.getDefault()
+                .supportedFileAttributeViews().contains("posix"));
+        ModConfig config = new ModConfig(configFile());
+        config.init();
+        assertEquals("rw-------", permissions());
+
+        Files.setPosixFilePermissions(configFile().toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-r-----"));
+        config.setBedAlertEnabled(true);
+        config.save();
+        assertEquals("rw-r-----", permissions());
+    }
+
+    private String permissions() throws IOException {
+        return java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(configFile().toPath()));
+    }
 }

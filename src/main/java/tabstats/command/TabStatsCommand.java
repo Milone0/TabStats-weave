@@ -113,7 +113,7 @@ public class TabStatsCommand extends Command {
         int skipped = 0;
         for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
             GameProfile profile = info == null ? null : info.getGameProfile();
-            if (profile == null || profile.getId() == null || !PlayerNames.isValid(profile.getName())) {
+            if (profile == null || profile.getId() == null || !PlayerNames.isValid(profile.getName(), profile.getId())) {
                 skipped++;
                 continue;
             }

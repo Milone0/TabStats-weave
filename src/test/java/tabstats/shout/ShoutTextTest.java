@@ -66,4 +66,17 @@ class ShoutTextTest {
         List<String> merged = ShoutText.merge(Arrays.asList("Red: a", "Blue: b", "Green: cccccccccc"), " // ", 20);
         assertEquals(Arrays.asList("Red: a // Blue: b", "Green: cccccccccc"), merged);
     }
+
+    @Test
+    void aPlayerTooLongIsCutBetweenTwoStatsAndNeverInsideANumber() {
+        assertEquals("Red: Hans STAR:412", ShoutText.line("Red", "Hans STAR:412 WINS:1234", 26));
+        assertEquals(Arrays.asList("Hans STAR:412"), ShoutText.pack(null, Arrays.asList("Hans STAR:412 WINS:1234"), 20));
+        // Ends exactly at the limit, so nothing is lost
+        assertEquals("Hans STAR:412", ShoutText.line(null, "Hans STAR:412 WINS:1234", 13));
+    }
+
+    @Test
+    void aValueOfSeveralWordsIsLeftOutWhole() {
+        assertEquals("Hans WS:3", ShoutText.line(null, "Hans WS:3 TITLE:Sumo Grandmaster V", 32));
+    }
 }

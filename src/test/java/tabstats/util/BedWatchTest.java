@@ -46,4 +46,15 @@ class BedWatchTest {
         this.watch.reset();
         assertEquals("next", update(START + 3_000L, "next"));
     }
+
+    @Test
+    void afterTheStartWasMissedNoBedIsLookedFor() {
+        BedWatch<String> watch = new BedWatch<>();
+        watch.missed();
+        assertNull(watch.update(0L, () -> "somebody's", bed -> false));
+        watch.reset();
+        assertEquals("own", watch.update(0L, () -> "own", bed -> false));
+        watch.missed();
+        assertEquals("own", watch.update(10L, () -> "other", bed -> false), "found before the mod was off");
+    }
 }

@@ -240,17 +240,38 @@ try {
     }
 
     # 5. The mod itself. Weave loads both mods folders, so any other TabStats jar would load twice.
-    # Copied first: the chosen jar may itself lie in one of them.
+    # Copied first: the chosen jar may itself lie in one of them. The old jars are renamed before the
+    # new one gets its name, so when one of them cannot be, everything is left as it was.
     Write-Step '[5/6] Installing TabStats'
     New-Item -ItemType Directory -Force -Path $ModsDir | Out-Null
     $target = Join-Path $ModsDir $modName
-    if ($modJar -ne $target) { Copy-Item -Force -LiteralPath $modJar -Destination $target }
-    # Told apart by name, not by path: Windows may spell the same folder in its short 8.3 form.
-    $old = @(Get-ChildItem -LiteralPath $ModsDir -Filter 'TabStats*.jar' -File | Where-Object { $_.Name -ne $modName })
-    $old += @(Get-ChildItem -LiteralPath (Split-Path -Parent $ModsDir) -Filter 'TabStats*.jar' -File)
-    foreach ($jar in $old) {
-        Remove-Item -LiteralPath $jar.FullName
-        Write-Note "Removed the old $($jar.FullName)"
+    $aside = @()
+    try {
+        Copy-Item -Force -LiteralPath $modJar -Destination "$target.new"
+        $old = @(Get-ChildItem -LiteralPath $ModsDir -Filter 'TabStats*.jar' -File)
+        $old += @(Get-ChildItem -LiteralPath (Split-Path -Parent $ModsDir) -Filter 'TabStats*.jar' -File)
+        foreach ($jar in $old) {
+            try {
+                Move-Item -Force -LiteralPath $jar.FullName -Destination "$($jar.FullName).old"
+            } catch {
+                throw "Cannot replace the old $($jar.FullName). Delete it by hand and run this again. ($($_.Exception.Message))"
+            }
+            $aside += $jar.FullName
+        }
+        Move-Item -Force -LiteralPath "$target.new" -Destination $target
+    } catch {
+        foreach ($path in $aside) { Move-Item -Force -LiteralPath "$path.old" -Destination $path -ErrorAction SilentlyContinue }
+        Remove-Item -Force -LiteralPath "$target.new" -ErrorAction SilentlyContinue
+        throw
+    }
+    foreach ($path in $aside) {
+        try {
+            Remove-Item -Force -LiteralPath "$path.old"
+        } catch {
+            Write-Note "Cannot delete $path.old. Weave does not load it, so it does no harm."
+        }
+        # Told apart by name, not by path: Windows may spell the same folder in its short 8.3 form.
+        if ((Split-Path -Leaf $path) -ne $modName) { Write-Note "Removed the old $path" }
     }
     Write-Done "Installed to $target"
 

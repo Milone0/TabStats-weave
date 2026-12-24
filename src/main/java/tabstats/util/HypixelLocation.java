@@ -17,7 +17,8 @@ import java.util.Locale;
  * (or a {@code mode} of {@code LOBBY}) and no map, a real game or its pre-game lobby answers with
  * the mode and map it is running.
  *
- * <p>One request goes out per world the client joins, retried a few times if the answer is lost.
+ * <p>One request goes out per world the client joins, retried a few times if the answer is lost or
+ * does not name the mode.
  * If Hypixel never answers, the mod falls back to the scoreboard alone rather than staying dark.
  *
  * <p>Every answer is hidden from the chat, whoever asked and however late it comes - the only
@@ -63,7 +64,7 @@ public final class HypixelLocation {
 
     /** Sends {@code /locraw} when an answer is due. Call from the client tick. */
     public static void tick() {
-        if (resolved || attempts >= MAX_ATTEMPTS) {
+        if ((resolved && !lacksMode()) || attempts >= MAX_ATTEMPTS) {
             return;
         }
 
@@ -96,6 +97,19 @@ public final class HypixelLocation {
          * ChatEvent.Sent of a command typed by the player, and this request must not pass for one.
          */
         mc.thePlayer.sendQueue.addToSendQueue(new C01PacketChatMessage("/locraw"));
+    }
+
+    /**
+     * Whether the answer was about a game but did not name its mode yet, as one given while a
+     * pre-game lobby is still being set up. The team size would be missing for good then.
+     */
+    static boolean lacksMode() {
+        return resolved && mode == null && gametype != null && inGame();
+    }
+
+    /** The server the client is on, as Hypixel names it - or null when that is not known (yet). */
+    public static String server() {
+        return server;
     }
 
     /** Counts a request as sent - split from sending it, so the tests can ask without a server. */

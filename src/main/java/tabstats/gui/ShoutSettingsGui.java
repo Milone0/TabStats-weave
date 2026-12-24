@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import org.lwjgl.input.Keyboard;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
 import tabstats.config.StatColumnLayout;
@@ -34,13 +35,19 @@ public class ShoutSettingsGui extends GuiScreen {
     private static final int WIDTH = 220;
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_STRIDE = 24;
+    /** The same where the screen is too low for that. */
+    private static final int TIGHT_STRIDE = 21;
     private static final int ROW_GAP = 4;
     private static final int LABEL_WIDTH = 46;
     private static final int RULE_GAP = 10;
     private static final int RULE_STRIDE = 22;
+    private static final int TIGHT_RULE_STRIDE = 20;
     private static final int RULE_COLUMNS = 2;
     /** Enough for Bed Wars, which has the most rules, and the gamemode button in the last place. */
     private static final int RULE_ROWS = 4;
+    /** Room for the title above the first row. */
+    private static final int MIN_TOP = 30;
+    private static final int TIGHT_MIN_TOP = 24;
 
     private final GuiScreen parent;
     private final List<GuiTextField> fields = new ArrayList<>();
@@ -72,14 +79,18 @@ public class ShoutSettingsGui extends GuiScreen {
     @Override
     public void initGui() {
         super.initGui();
+        // So that a key held down types, or deletes, more than once
+        Keyboard.enableRepeatEvents(true);
         this.buttonList.clear();
         // Not empty when only the window changed its size: what was typed is not stored yet
         List<GuiTextField> before = new ArrayList<>(this.fields);
         this.fields.clear();
         this.labelPositions.clear();
 
-        int blockHeight = 4 * ROW_STRIDE + 14 + RULE_ROWS * RULE_STRIDE + 8 + ROW_HEIGHT;
-        int top = Math.max(30, (this.height - blockHeight) / 2);
+        boolean tight = MIN_TOP + blockHeight(ROW_STRIDE, RULE_STRIDE) > this.height;
+        int rowStride = tight ? TIGHT_STRIDE : ROW_STRIDE;
+        int ruleStride = tight ? TIGHT_RULE_STRIDE : RULE_STRIDE;
+        int top = Math.max(tight ? TIGHT_MIN_TOP : MIN_TOP, (this.height - blockHeight(rowStride, ruleStride)) / 2);
         int left = this.width / 2 - WIDTH / 2;
 
         this.titleY = top - 18;
@@ -89,24 +100,24 @@ public class ShoutSettingsGui extends GuiScreen {
         this.soloButton = new GuiButton(ID_AUTO_SOLO, left + halfWidth + ROW_GAP, top, halfWidth, ROW_HEIGHT, soloLabel(settings));
         this.buttonList.add(this.soloButton);
         int right = left + halfWidth + ROW_GAP;
-        this.whoButton = new GuiButton(ID_AUTO_WHO, left, top + ROW_STRIDE, halfWidth, ROW_HEIGHT, whoLabel(settings));
+        this.whoButton = new GuiButton(ID_AUTO_WHO, left, top + rowStride, halfWidth, ROW_HEIGHT, whoLabel(settings));
         this.buttonList.add(this.whoButton);
-        this.tagsButton = new GuiButton(ID_AUTO_TAGS, right, top + ROW_STRIDE, halfWidth, ROW_HEIGHT, "Which tags...");
+        this.tagsButton = new GuiButton(ID_AUTO_TAGS, right, top + rowStride, halfWidth, ROW_HEIGHT, "Which tags...");
         this.buttonList.add(this.tagsButton);
-        this.ownTeamButton = new GuiButton(ID_OWN_TEAM, left, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, ownTeamLabel(settings));
+        this.ownTeamButton = new GuiButton(ID_OWN_TEAM, left, top + rowStride * 2, halfWidth, ROW_HEIGHT, ownTeamLabel(settings));
         this.buttonList.add(this.ownTeamButton);
-        this.matchButton = new GuiButton(ID_MATCH, right, top + ROW_STRIDE * 2, halfWidth, ROW_HEIGHT, matchLabel(settings));
+        this.matchButton = new GuiButton(ID_MATCH, right, top + rowStride * 2, halfWidth, ROW_HEIGHT, matchLabel(settings));
         this.buttonList.add(this.matchButton);
-        this.flaggedButton = new GuiButton(ID_FLAGGED, left, top + ROW_STRIDE * 3, WIDTH, ROW_HEIGHT, flaggedLabel(settings));
+        this.flaggedButton = new GuiButton(ID_FLAGGED, left, top + rowStride * 3, WIDTH, ROW_HEIGHT, flaggedLabel(settings));
         this.buttonList.add(this.flaggedButton);
 
-        this.hintY = top + ROW_STRIDE * 4 + 2;
+        this.hintY = top + rowStride * 4 + 2;
         int rulesTop = this.hintY + 12;
         int columnWidth = (WIDTH - RULE_GAP) / RULE_COLUMNS;
         String[] stats = ShoutSettings.ruleStats(this.gamemode);
         for (int i = 0; i < stats.length; i++) {
             int x = left + (i % RULE_COLUMNS) * (columnWidth + RULE_GAP);
-            int y = rulesTop + (i / RULE_COLUMNS) * RULE_STRIDE;
+            int y = rulesTop + (i / RULE_COLUMNS) * ruleStride;
 
             GuiTextField field = new GuiTextField(100 + i, this.fontRendererObj, x + LABEL_WIDTH, y,
                     columnWidth - LABEL_WIDTH, ROW_HEIGHT - 2);
@@ -121,15 +132,20 @@ public class ShoutSettingsGui extends GuiScreen {
         }
 
         this.gamemodeButton = new GuiButton(ID_GAMEMODE, left + columnWidth + RULE_GAP,
-                rulesTop + (RULE_ROWS - 1) * RULE_STRIDE - 1, columnWidth, ROW_HEIGHT,
+                rulesTop + (RULE_ROWS - 1) * ruleStride - 1, columnWidth, ROW_HEIGHT,
                 "For: " + ChatColor.YELLOW + Gamemodes.pretty(this.gamemode));
         this.buttonList.add(this.gamemodeButton);
 
-        this.doneY = rulesTop + RULE_ROWS * RULE_STRIDE + 8;
-        this.doneYWithoutRules = top + ROW_STRIDE * 3 + 8;
+        this.doneY = rulesTop + RULE_ROWS * ruleStride + 8;
+        this.doneYWithoutRules = top + rowStride * 3 + 8;
         this.doneButton = new GuiButton(ID_DONE, left, this.doneY, WIDTH, ROW_HEIGHT, "Done");
         this.buttonList.add(this.doneButton);
         showWhatMatters(settings);
+    }
+
+    /** From the first row to the Done button, both included. */
+    private static int blockHeight(int rowStride, int ruleStride) {
+        return 4 * rowStride + 14 + RULE_ROWS * ruleStride + 8 + ROW_HEIGHT;
     }
 
     @Override
@@ -151,7 +167,6 @@ public class ShoutSettingsGui extends GuiScreen {
                 showWhatMatters(settings);
                 break;
             case ID_AUTO_TAGS:
-                storeMinimums();
                 Minecraft.getMinecraft().displayGuiScreen(new ShoutTagsGui(this));
                 return;
             case ID_OWN_TEAM:
@@ -295,8 +310,14 @@ public class ShoutSettingsGui extends GuiScreen {
         ModConfig.getInstance().save();
     }
 
-    private void close() {
+    /** Also when the server closes the screen, for a new world say: what was typed counts all the same. */
+    @Override
+    public void onGuiClosed() {
+        Keyboard.enableRepeatEvents(false);
         storeMinimums();
+    }
+
+    private void close() {
         Minecraft.getMinecraft().displayGuiScreen(this.parent);
     }
 

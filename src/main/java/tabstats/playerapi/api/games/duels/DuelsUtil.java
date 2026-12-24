@@ -1,8 +1,6 @@
 package tabstats.playerapi.api.games.duels;
 
-import com.google.gson.JsonObject;
 import tabstats.playerapi.api.games.HGameBase;
-import tabstats.playerapi.api.stats.StatInt;
 import tabstats.util.ChatColor;
 import org.apache.commons.lang3.text.WordUtils;
 
@@ -77,68 +75,51 @@ public abstract class DuelsUtil extends HGameBase {
     /** Gamemode names that contain an underscore themselves, so the last segment of a title is not enough. */
     private static final String[] MULTI_WORD_MODES = {"no_debuff", "mega_walls", "tnt_games", "all_modes"};
 
+    /** The part of a raw title that says how high it is, how it is shown, and in what colour. */
+    private static final String[][] TIERS = {
+            {"worlds_best", "World's Best", ChatColor.GOLD.toString()},
+            {"world_master", "World Master", ChatColor.LIGHT_PURPLE.toString()},
+            {"world_elite", "World Elite", ChatColor.AQUA.toString()},
+            {"godlike", "Godlike", ChatColor.DARK_PURPLE.toString() + ChatColor.BOLD},
+            {"grandmaster", "Grandmaster", ChatColor.YELLOW.toString() + ChatColor.BOLD},
+            {"legend", "Legend", ChatColor.DARK_RED.toString() + ChatColor.BOLD},
+            {"master", "Master", ChatColor.DARK_GREEN.toString()},
+            {"diamond", "Diamond", ChatColor.DARK_AQUA.toString()},
+            {"gold", "Gold", ChatColor.GOLD.toString()},
+            {"iron", "Iron", ChatColor.WHITE.toString()},
+            {"rookie", "Rookie", ChatColor.GRAY.toString()},
+    };
+
     /**
+     * The title as the player chose it. Its tier is in the title itself: the wins that earned it are
+     * spread over the variants of a mode, and players may wear a lower one than they have.
+     *
      * @param title the raw {@code active_cosmetictitle}, e.g. {@code cosmetictitle_godlike_all_modes}
-     * @param duelJson the Duels stats, for the wins of the title's gamemode
      */
-    protected String getFormattedTitle(String title, JsonObject duelJson) {
-        String formattedTitle = title.replace("_", " ").replace("cosmetictitle", "");
+    static String getFormattedTitle(String title) {
+        String lower = title.toLowerCase(Locale.ROOT);
+        for (String[] tier : TIERS) {
+            if (!("_" + lower + "_").contains("_" + tier[0] + "_")) {
+                continue;
+            }
 
-        if (this.isPrestigeTitle(title)) {
-            String modeName = title.substring(title.lastIndexOf("_") + 1);
-
+            String modeName = lower.substring(lower.lastIndexOf('_') + 1);
             /* Hypixel being extra difficult and changing the names of their gamemodes only for titles */
             for (String multiWordMode : MULTI_WORD_MODES) {
-                if (title.contains(multiWordMode)) {
+                if (lower.contains(multiWordMode)) {
                     modeName = multiWordMode;
                     break;
                 }
             }
 
             try {
-                DuelsModes duelMode = DuelsModes.valueOf(modeName.toUpperCase(Locale.ROOT));
-                String gamemodeName = duelMode.getName();
-
-                // If the wins are absent this stays 0, and the plain formatted title is shown
-                int gamemodeWins = new StatInt(gamemodeName, duelMode.getWinsJson(), duelJson).getValue();
-
-                // All Modes titles take twice the wins of a single mode's. The raw title has
-                // underscores, so this has to compare against the mode, not "all modes".
-                int multiplier = "all_modes".equals(modeName) ? 2 : 1;
-
-                if (gamemodeWins >= 100000 * multiplier) {
-                    return ChatColor.GOLD + gamemodeName + " World's Best";
-                } else if (gamemodeWins >= 50000 * multiplier) {
-                    return ChatColor.LIGHT_PURPLE + gamemodeName + " World Master";
-                } else if (gamemodeWins >= 25000 * multiplier) {
-                    return ChatColor.AQUA + gamemodeName + " World Elite";
-                } else if (gamemodeWins >= 10000 * multiplier) {
-                    return ChatColor.DARK_PURPLE + ChatColor.BOLD.toString() + gamemodeName + " Godlike";
-                } else if (gamemodeWins >= 5000 * multiplier) {
-                    return ChatColor.YELLOW + ChatColor.BOLD.toString() + gamemodeName + " Grandmaster";
-                } else if (gamemodeWins >= 2000 * multiplier) {
-                    return ChatColor.DARK_RED + ChatColor.BOLD.toString() + gamemodeName + " Legend";
-                } else if (gamemodeWins >= 1000 * multiplier) {
-                    return ChatColor.DARK_GREEN + gamemodeName + " Master";
-                } else if (gamemodeWins >= 500 * multiplier) {
-                    return ChatColor.DARK_AQUA + gamemodeName + " Diamond";
-                } else if (gamemodeWins >= 250 * multiplier) {
-                    return ChatColor.GOLD + gamemodeName + " Gold";
-                } else if (gamemodeWins >= 100 * multiplier) {
-                    return ChatColor.WHITE + gamemodeName + " Iron";
-                } else if (gamemodeWins >= 50 * multiplier) {
-                    return ChatColor.GRAY + gamemodeName + " Rookie";
-                }
+                return tier[2] + DuelsModes.valueOf(modeName.toUpperCase(Locale.ROOT)).getName() + " " + tier[1];
             } catch (IllegalArgumentException ignored) {
-                // No enum constant for a gamemode Hypixel added later: fall back to the raw formatted title.
+                // A gamemode Hypixel added later: fall back to the raw title
+                break;
             }
         }
 
-        return WordUtils.capitalize(formattedTitle.trim());
-    }
-
-    private boolean isPrestigeTitle(String title) {
-        title = title.toUpperCase(Locale.ROOT);
-        return title.contains("ROOKIE") || title.contains("IRON") || title.contains("GOLD") || title.contains("DIAMOND") || title.contains("MASTER") || title.contains("LEGEND") || title.contains("GRANDMASTER") || title.contains("GODLIKE") || title.contains("WORLD_ELITE") || title.contains("WORLD_MASTER") || title.contains("WORLDS_BEST");
+        return WordUtils.capitalize(title.replace("_", " ").replace("cosmetictitle", "").trim());
     }
 }

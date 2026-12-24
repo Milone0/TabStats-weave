@@ -27,7 +27,6 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.util.MathHelper;
 import net.minecraft.world.WorldSettings;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.text.WordUtils;
 import org.lwjgl.opengl.GL11;
 
@@ -115,6 +114,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
         super.updatePlayerList(willBeRendered);
         if (willBeRendered && !this.beingRendered) {
             this.lastTimeOpened = Minecraft.getSystemTime();
+            // The font may have changed since: another language, or a resource pack
+            this.textWidths.clear();
         }
         this.beingRendered = willBeRendered;
     }
@@ -189,7 +190,9 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int fontHeight = this.mc.fontRendererObj.FONT_HEIGHT;
         int textColor = ChatColor.WHITE.getRGB();
 
-        TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null);
+        // As wide as vanilla lets the header and footer get before it wraps them
+        int maxLineWidth = scaledRes.getScaledWidth() - 50;
+        TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null, maxLineWidth);
         String partyLine = preGame ? partyLine() : null;
         if (partyLine != null) {
             headerBlock = headerBlock.withLine(partyLine, textWidth(partyLine));
@@ -198,7 +201,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         if (cacheLine != null) {
             headerBlock = headerBlock.withLine(cacheLine, textWidth(cacheLine));
         }
-        TextBlock footerBlock = createTextBlock(this.renderHeaderFooter ? this.footer : null);
+        TextBlock footerBlock = createTextBlock(this.renderHeaderFooter ? this.footer : null, maxLineWidth);
         int headerHeight = headerBlock.height(fontHeight);
         int footerHeight = footerBlock.height(fontHeight);
         int footerSpacing = footerBlock.hasLines() ? 1 : 0;
@@ -433,16 +436,13 @@ public class StatsTab extends GuiPlayerTabOverlay {
                 + ChatColor.DARK_GRAY + " (" + teamSize + " players each, since you joined)";
     }
 
-    private TextBlock createTextBlock(IChatComponent component) {
+    private TextBlock createTextBlock(IChatComponent component, int maxLineWidth) {
         if (component == null) {
             return TextBlock.EMPTY;
         }
 
-        String[] lines = StringUtils.splitPreserveAllTokens(component.getFormattedText(), '\n');
-        if (lines == null || lines.length == 0) {
-            return TextBlock.EMPTY;
-        }
-
+        String[] lines = this.mc.fontRendererObj.listFormattedStringToWidth(component.getFormattedText(), maxLineWidth)
+                .toArray(new String[0]);
         int maxWidth = 0;
         for (String line : lines) {
             maxWidth = Math.max(maxWidth, this.mc.fontRendererObj.getStringWidth(line));

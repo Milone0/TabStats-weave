@@ -123,7 +123,7 @@ final class TabRows {
             return false;
         }
 
-        return PlayerNames.isValid(profile.getName());
+        return PlayerNames.isValid(profile.getName(), playerUuid);
     }
 
     /**

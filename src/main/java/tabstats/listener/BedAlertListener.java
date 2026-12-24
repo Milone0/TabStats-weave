@@ -64,6 +64,10 @@ public class BedAlertListener {
             return;
         }
 
+        if (!ModConfig.getInstance().isModEnabled() && GameTeams.teamOf(mc, mc.thePlayer.getUniqueID()) != null) {
+            this.bedWatch.missed();
+        }
+
         if (!TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
             return;
         }

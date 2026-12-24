@@ -5,17 +5,22 @@ import tabstats.config.ModConfig;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 
@@ -25,7 +30,8 @@ import java.util.function.Consumer;
  * gamemodes. Days are those of the computer's time zone.
  *
  * <p>Only what is not saved yet is held in memory. A save adds that to the file as it is by then,
- * so two games running at once do not undo each other's counts.
+ * and holds a lock on {@code bedwars-history.json.lock} from reading to writing, so two games
+ * running at once do not undo each other's counts.
  */
 public final class GameHistory {
     public enum Period {
@@ -67,6 +73,9 @@ public final class GameHistory {
 
     private static final String FILENAME_END = "-history.json";
     private static final String UNREADABLE_SUFFIX = ".unreadable";
+    private static final String LOCK_SUFFIX = ".lock";
+    /** A file lock only keeps other processes out; within this one, taking it twice is an error. */
+    private static final Object IN_THIS_PROCESS = new Object();
     /** A fight brings many results at once, which then share one write. */
     private static final long SAVE_DELAY_MS = 5_000L;
 
@@ -125,25 +134,40 @@ public final class GameHistory {
 
     /** Reads the file, so not for the client thread. */
     public synchronized Total total(String account, Period period, long now) throws IOException {
-        Accounts all = read();
+        Accounts all = locked(this::read);
         synchronized (this.pendingLock) {
             addAll(all, this.pending);
         }
 
-        Days days = all.getOrDefault(account, new Days());
+        TreeMap<LocalDate, Map<String, Integer>> days = new TreeMap<>();
+        all.getOrDefault(account, new Days()).forEach((day, results) -> {
+            LocalDate date = parseDay(day);
+            if (date != null) {
+                days.put(date, results);
+            }
+        });
         LocalDate today = dayOf(now);
         LocalDate from = period.firstDay(today);
         /* An account without any history starts being counted today. */
-        LocalDate firstCounted = days.isEmpty() ? today : LocalDate.parse(days.firstKey());
+        LocalDate firstCounted = days.isEmpty() ? today : days.firstKey();
         boolean complete = !firstCounted.isAfter(from);
 
         Total total = new Total(complete ? from : firstCounted, complete);
-        for (Map<String, Integer> day : days.tailMap(from.toString(), true).values()) {
+        for (Map<String, Integer> day : days.tailMap(from, true).values()) {
             for (GameResult result : GameResult.values()) {
                 total.counts.add(result, day.getOrDefault(result.name(), 0));
             }
         }
         return total;
+    }
+
+    /** Null for a day somebody mistyped in the file, which then counts for nothing. */
+    private static LocalDate parseDay(String day) {
+        try {
+            return LocalDate.parse(day);
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
     }
 
     /** The game is being closed: a game the player was already out of is lost now, and everything is written. */
@@ -166,16 +190,51 @@ public final class GameHistory {
         }
 
         try {
-            Accounts all = read();
-            addAll(all, unsaved);
-            Files.createDirectories(this.file.getAbsoluteFile().getParentFile().toPath());
-            ModConfig.writeAtomically(this.file, Handler.getGson().toJson(all));
+            locked(() -> {
+                Accounts all = read();
+                addAll(all, unsaved);
+                ModConfig.writeAtomically(this.file, Handler.getGson().toJson(all));
+                return all;
+            });
         } catch (IOException ex) {
             /* Kept for the save that follows the next result. */
             synchronized (this.pendingLock) {
                 addAll(this.pending, unsaved);
             }
             Log.warn("Could not save the stats history to " + this.file, ex);
+        }
+    }
+
+    private interface FileAction {
+        Accounts run() throws IOException;
+    }
+
+    /**
+     * Runs {@code action} while no other game is at the file. The lock is on a file of its own, as
+     * the history itself is replaced by every save. Where files cannot be locked at all, it runs
+     * without: counts that may be off after two games at once beat none.
+     */
+    private Accounts locked(FileAction action) throws IOException {
+        Path folder = this.file.getAbsoluteFile().getParentFile().toPath();
+        synchronized (IN_THIS_PROCESS) {
+            Files.createDirectories(folder);
+            FileChannel channel = null;
+            try {
+                channel = FileChannel.open(folder.resolve(this.file.getName() + LOCK_SUFFIX),
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                // Given back when the channel is closed
+                channel.lock();
+            } catch (IOException ex) {
+                Log.warn("Could not lock " + this.file + " - going on without", ex);
+            }
+
+            try {
+                return action.run();
+            } finally {
+                if (channel != null) {
+                    channel.close();
+                }
+            }
         }
     }
 
@@ -187,7 +246,7 @@ public final class GameHistory {
         String text = new String(Files.readAllBytes(this.file.toPath()), StandardCharsets.UTF_8);
         try {
             Accounts all = Handler.getGson().fromJson(text, Accounts.class);
-            return all == null ? new Accounts() : all;
+            return all == null ? new Accounts() : withoutNulls(all);
         } catch (JsonParseException ex) {
             /* Moved aside rather than written over: it may still be mended by hand. */
             File aside = new File(this.file.getPath() + UNREADABLE_SUFFIX);
@@ -195,6 +254,16 @@ public final class GameHistory {
             Log.warn("The stats history is not valid JSON and starts over. The old one is kept as " + aside, ex);
             return new Accounts();
         }
+    }
+
+    /** Drops every null a hand edit may have left, so nothing else has to look out for them. */
+    private static Accounts withoutNulls(Accounts all) {
+        all.values().removeIf(Objects::isNull);
+        for (Days days : all.values()) {
+            days.values().removeIf(Objects::isNull);
+            days.values().forEach(results -> results.values().removeIf(Objects::isNull));
+        }
+        return all;
     }
 
     private static void addAll(Accounts target, Accounts source) {

@@ -78,7 +78,10 @@ public final class Shouter {
                 info(ChatColor.GRAY + "Auto shout reports tagged players only, but no blacklist is on - see /tabstats -> Blacklists.");
                 return;
             }
-            pickGood(gamemode, snapshot, picked, taggedOnly(auto));
+            int loading = pickGood(gamemode, snapshot, picked, taggedOnly(auto));
+            if (loading > 0) {
+                info(ChatColor.GRAY + "Left out, still loading: " + loading + (loading == 1 ? " player." : " players."));
+            }
         } else {
             if (snapshot != null) {
                 for (ShoutPlayer player : snapshot.getPlayers()) {
@@ -109,15 +112,22 @@ public final class Shouter {
         return auto && ModConfig.getInstance().getShoutSettings().isAutoTaggedOnly();
     }
 
-    private static void pickGood(String gamemode, TabSnapshot snapshot, List<ShoutPlayer> picked, boolean taggedOnly) {
+    /** @return how many players were passed over because their stats are not there yet */
+    static int pickGood(String gamemode, TabSnapshot snapshot, List<ShoutPlayer> picked, boolean taggedOnly) {
         ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
         String ownTeam = snapshot.getOwnTeam();
+        int loading = 0;
         for (ShoutPlayer player : snapshot.getPlayers()) {
-            if (player.isSelf() || !player.isLoaded()) {
+            if (player.isSelf()) {
                 continue;
             }
 
             if (!settings.isIncludeOwnTeam() && ownTeam != null && ownTeam.equals(player.getTeam())) {
+                continue;
+            }
+
+            if (!player.isLoaded()) {
+                loading++;
                 continue;
             }
 
@@ -126,6 +136,7 @@ public final class Shouter {
                 picked.add(player);
             }
         }
+        return loading;
     }
 
     /** Named players the tab does not show are asked for, then everything goes out together. */

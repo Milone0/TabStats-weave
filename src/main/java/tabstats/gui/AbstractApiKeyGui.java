@@ -3,6 +3,7 @@ package tabstats.gui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
+import org.lwjgl.input.Keyboard;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 
@@ -10,6 +11,8 @@ import tabstats.config.ModConfig;
 abstract class AbstractApiKeyGui extends GuiScreen {
     /** Well above any key in use: the field cuts off the rest without a word, and Save would store that. */
     private static final int MAX_KEY_LENGTH = 256;
+    private static final int SHOW_WIDTH = 60;
+    private static final int SHOW_GAP = 10;
 
     private final GuiScreen parent;
     private MaskedGuiTextField apiField;
@@ -73,15 +76,22 @@ abstract class AbstractApiKeyGui extends GuiScreen {
     }
 
     @Override
+    public void onGuiClosed() {
+        Keyboard.enableRepeatEvents(false);
+    }
+
+    @Override
     public void initGui() {
         super.initGui();
+        // So that a key held down types, or deletes, more than once
+        Keyboard.enableRepeatEvents(true);
         this.buttonList.clear();
 
         // Room for the info lines below: the whole block is centred
         int blockHeight = 110 + extraHeight() + (infoLines().length == 0 ? 0 : 8 + infoLines().length * 11);
         this.titleY = Math.max(10, (this.height - blockHeight) / 2);
         this.fieldWidth = Math.max(220, this.fontRendererObj.getStringWidth("WWWWWWWW-WWWW-WWWW-WWWW-WWWWWWWWWWWW") + 10);
-        this.fieldX = this.width / 2 - this.fieldWidth / 2;
+        this.fieldX = fieldX(this.width, this.fieldWidth);
         this.fieldY = this.titleY + 32;
 
         // There already when only the window changed its size: what was typed is not saved yet
@@ -96,7 +106,7 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         }
         this.apiField.setRevealing(this.showingApiKey);
 
-        this.buttonList.add(new GuiButton(4, this.fieldX + this.fieldWidth + 10, this.fieldY, 60, 20, visibilityLabel()));
+        this.buttonList.add(new GuiButton(4, this.fieldX + this.fieldWidth + SHOW_GAP, this.fieldY, SHOW_WIDTH, 20, visibilityLabel()));
 
         int buttonSpacing = 4;
         int actionButtonWidth = (this.fieldWidth - buttonSpacing * 2) / 3;
@@ -107,6 +117,11 @@ abstract class AbstractApiKeyGui extends GuiScreen {
         this.buttonList.add(new GuiButton(2, this.fieldX + (actionButtonWidth + buttonSpacing) * 2, this.buttonRowY, actionButtonWidth, 20, "Back"));
 
         addExtraButtons(this.fieldX, this.buttonRowY + 46, this.fieldWidth);
+    }
+
+    /** Centred, unless that leaves no room for the Show button beside the field. */
+    static int fieldX(int screenWidth, int fieldWidth) {
+        return Math.min(screenWidth / 2 - fieldWidth / 2, screenWidth - 4 - SHOW_WIDTH - SHOW_GAP - fieldWidth);
     }
 
     @Override
@@ -209,8 +224,9 @@ abstract class AbstractApiKeyGui extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) {
-        super.mouseClicked(mouseX, mouseY, mouseButton);
+        // The field first: a click beside it takes the focus away, which Clear then gives back
         this.apiField.mouseClicked(mouseX, mouseY, mouseButton);
+        super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
     @Override

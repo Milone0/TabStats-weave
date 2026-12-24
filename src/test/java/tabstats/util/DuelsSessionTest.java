@@ -2,6 +2,7 @@ package tabstats.util;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static tabstats.util.SessionLines.BAR;
 import static tabstats.util.SessionLines.assertCounts;
 
@@ -96,5 +97,29 @@ class DuelsSessionTest {
         this.stats.enterWorld(new Object(), 600_000L);
         end("       Hans WINNER!  Me");
         assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+
+    @Test
+    void linesThatOnlyEndInANameAreNoKills() {
+        start();
+        feed("[MVP+] Hans gifted a Mystery Box to Me!", "Me (17.5❤) scored!", "Hans found a treasure for Me!");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+
+    @Test
+    void aPrivateDuelPastMidnightIsTakenBackFromTheRightDay() {
+        java.util.Map<Long, Integer> kills = new java.util.HashMap<>();
+        SessionStats session = new DuelsSession(0L, (result, count, now) -> {
+            if (result == GameResult.KILL) {
+                kills.merge(now, count, Integer::sum);
+            }
+        });
+        SessionLines.feed(session, 0L, BAR, "      §e§lEliminate your opponents!", "        §f§lOpponent: §7Hans", BAR);
+        SessionLines.feed(session, 1_000L, "Hans was killed by Me.");
+        SessionLines.feed(session, 2_000L, "Hans was killed by Me.");
+        SessionLines.feed(session, 3_000L, "§eYour stats did not change because you /duel'ed your opponent!");
+        assertEquals(java.util.Collections.singleton(0), new java.util.HashSet<>(kills.values()));
+        assertEquals(2, kills.size());
+        assertCounts(session.getCounts(), 0, 0, 0, 0);
     }
 }

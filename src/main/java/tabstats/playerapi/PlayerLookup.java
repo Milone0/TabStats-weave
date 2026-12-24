@@ -14,6 +14,7 @@ import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
 import tabstats.util.Handler;
+import tabstats.util.Log;
 import tabstats.util.PlayerNames;
 
 import java.util.Collections;
@@ -101,6 +102,9 @@ public final class PlayerLookup {
     private static final long CACHE_TTL_MS = 5 * 60 * 1000L;
     private static final int MAX_CACHED = 60;
 
+    /** Bumped when everything is dropped, so an answer still on its way then is not remembered. Guarded by {@link #CACHE}. */
+    private static int generation;
+
     private static final Map<String, CachedPlayer> CACHE = Collections.synchronizedMap(
             new LinkedHashMap<String, CachedPlayer>(16, 0.75f, false) {
                 @Override
@@ -149,7 +153,16 @@ public final class PlayerLookup {
 
     /** Drops everything remembered, for when the mod is handed a different API key. */
     public static void clearCache() {
-        CACHE.clear();
+        synchronized (CACHE) {
+            generation++;
+            CACHE.clear();
+        }
+    }
+
+    static int generation() {
+        synchronized (CACHE) {
+            return generation;
+        }
     }
 
     /**
@@ -179,6 +192,7 @@ public final class PlayerLookup {
      *               from it and Mojang is not asked at all
      */
     private static Result fetch(String name, GameProfile listed) {
+        int askedIn = generation();
         UUID uuid;
         String resolvedName;
 
@@ -203,7 +217,7 @@ public final class PlayerLookup {
             /* The real name may differ from the one that was typed, so the cache gets another look. */
             HPlayer known = fromCache(resolvedName);
             if (known != null) {
-                remember(name, known);
+                remember(name, known, askedIn);
                 return new Result(displayName(known, resolvedName), Status.OK, known);
             }
         }
@@ -212,9 +226,10 @@ public final class PlayerLookup {
             JsonObject wholeObject = new HypixelAPI().getWholeObject(uuid);
             HPlayer player = HPlayer.fromApi(uuid, resolvedName, wholeObject);
 
-            remember(name, player);
-            remember(resolvedName, player);
-            return new Result(displayName(player, resolvedName), Status.OK, player);
+            remember(name, player, askedIn);
+            remember(resolvedName, player, askedIn);
+            // Not the name from the answer: that one is older after a rename
+            return new Result(resolvedName, Status.OK, player);
         } catch (NotCachedException ex) {
             return new Result(resolvedName, Status.NOT_CACHED, null);
         } catch (PlayerNullException ex) {
@@ -225,6 +240,7 @@ public final class PlayerLookup {
             return new Result(resolvedName, Status.FAILED, null);
         } catch (RuntimeException ex) {
             /* A player object shaped differently than expected - treat it like a failed call. */
+            Log.warn("Unexpected API answer for " + resolvedName, ex);
             return new Result(resolvedName, Status.FAILED, null);
         }
     }
@@ -302,12 +318,13 @@ public final class PlayerLookup {
         return isCurrent(cached.player) ? cached.player : null;
     }
 
-    private static void remember(String name, HPlayer player) {
-        if (player == null) {
-            return;
+    /** @param askedIn the {@link #generation} the lookup began in; nothing is kept once that is over */
+    static void remember(String name, HPlayer player, int askedIn) {
+        synchronized (CACHE) {
+            if (askedIn == generation) {
+                CACHE.put(key(name), new CachedPlayer(player));
+            }
         }
-
-        CACHE.put(key(name), new CachedPlayer(player));
     }
 
     private static String displayName(HPlayer player, String fallback) {

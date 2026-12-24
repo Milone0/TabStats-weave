@@ -7,6 +7,8 @@ import tabstats.playerapi.api.KeyCheck;
 import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -30,15 +32,16 @@ abstract class SourceListGui extends GuiScreen {
     private static final int ROW_STRIDE = ROW_HEIGHT + 14;
 
     private final GuiScreen parent;
-    /** A passing note per row, e.g. how a key check went; replaces the row's second line. */
-    private final String[] rowStatus;
+    /**
+     * A passing note per source, e.g. how a key check went; shown under its row. Kept beyond the
+     * screen, as the answer may come once the list was left and opened again.
+     */
+    private static final Map<String, String> NOTES = new HashMap<>();
     private int titleY;
     private int listTop;
 
     protected SourceListGui(GuiScreen parent) {
         this.parent = parent;
-        // The rows are the values of an enum, known before the subclass is fully built
-        this.rowStatus = new String[rowCount()];
     }
 
     protected abstract String title();
@@ -95,13 +98,14 @@ abstract class SourceListGui extends GuiScreen {
 
         int settings = button.id - SETTINGS_ID_BASE;
         if (settings >= 0 && settings < rowCount()) {
+            clearNote(rowName(settings));
             openSettings(settings);
             return;
         }
 
         int toggle = button.id - TOGGLE_ID_BASE;
         if (toggle >= 0 && toggle < rowCount()) {
-            this.rowStatus[toggle] = null;
+            clearNote(rowName(toggle));
             if (PendingSwitches.isPending(rowName(toggle))) {
                 // Clicked again while the key is being checked: leave the source off after all
                 PendingSwitches.cancel(rowName(toggle));
@@ -112,13 +116,29 @@ abstract class SourceListGui extends GuiScreen {
         }
     }
 
+    static void clearNote(String sourceName) {
+        NOTES.remove(sourceName);
+    }
+
+    static void noteRejected(String sourceName) {
+        NOTES.put(sourceName, ChatColor.RED + "Key rejected - click " + sourceName + " to change it");
+    }
+
+    static void noteUnreachable(String sourceName) {
+        NOTES.put(sourceName, ChatColor.RED + "Could not reach " + sourceName + " - try again");
+    }
+
+    static String note(String sourceName) {
+        return NOTES.get(sourceName);
+    }
+
     /**
      * Turns a keyed source on, but only with a key it accepted: one checked this session goes on
      * right away, any other is checked first. Without a key the settings are opened instead -
      * {@code noKey} does that, with the settings set to turn the source on once its key works.
      * Turning the source off, or changing its key, before the answer is in cancels it.
      */
-    protected void turnOnChecked(int row, String sourceName, Supplier<String> storedKey, Function<String, KeyCheck> checker,
+    protected void turnOnChecked(String sourceName, Supplier<String> storedKey, Function<String, KeyCheck> checker,
                                  Runnable turnOn, Runnable noKey) {
         String trimmed = trimmed(storedKey);
         if (trimmed.isEmpty()) {
@@ -148,14 +168,14 @@ abstract class SourceListGui extends GuiScreen {
                     case VALID:
                         VerifiedKeys.accept(sourceName, trimmed);
                         turnOn.run();
-                        this.rowStatus[row] = null;
+                        clearNote(sourceName);
                         break;
                     case INVALID:
                         VerifiedKeys.reject(sourceName);
-                        this.rowStatus[row] = ChatColor.RED + "Key rejected - click " + sourceName + " to change it";
+                        noteRejected(sourceName);
                         break;
                     default:
-                        this.rowStatus[row] = ChatColor.RED + "Could not reach " + sourceName + " - try again";
+                        noteUnreachable(sourceName);
                         break;
                 }
                 refreshOpenList();
@@ -192,7 +212,7 @@ abstract class SourceListGui extends GuiScreen {
 
         for (int row = 0; row < rowCount(); row++) {
             String status = PendingSwitches.isPending(rowName(row))
-                    ? ChatColor.GRAY + "Checking the key..." : this.rowStatus[row];
+                    ? ChatColor.GRAY + "Checking the key..." : note(rowName(row));
             if (status != null) {
                 drawCenteredString(this.fontRendererObj, status, this.width / 2,
                         rowY(row) + ROW_HEIGHT + 3, 0xFFFFFF);

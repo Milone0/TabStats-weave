@@ -1,12 +1,14 @@
 package tabstats.playerapi.api;
 
 import org.junit.jupiter.api.Test;
+import tabstats.playerapi.exception.ApiRequestException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PingAPITest {
     @Test
-    void theNewestDayWinsWhateverTheOrder() {
+    void theNewestDayWinsWhateverTheOrder() throws ApiRequestException {
         String body = "{\"success\":true,\"data\":["
                 + "{\"day\":\"2026-12-08\",\"timestamp\":1796767740481,\"min\":64,\"avg\":142,\"max\":854},"
                 + "{\"day\":\"2026-12-12\",\"timestamp\":1797068803376,\"min\":107,\"avg\":126,\"max\":153},"
@@ -17,13 +19,13 @@ class PingAPITest {
     }
 
     @Test
-    void aFractionalAverageIsRounded() {
+    void aFractionalAverageIsRounded() throws ApiRequestException {
         assertEquals(43, PingAPI.parseAveragePing(
                 "{\"success\":true,\"data\":[{\"timestamp\":1,\"avg\":42.6}]}"));
     }
 
     @Test
-    void brokenDaysAreSkipped() {
+    void brokenDaysAreSkipped() throws ApiRequestException {
         String body = "{\"success\":true,\"data\":["
                 + "{\"timestamp\":5,\"avg\":null},"
                 + "{\"timestamp\":4,\"avg\":\"fast\"},"
@@ -36,11 +38,15 @@ class PingAPITest {
     }
 
     @Test
-    void nothingUsableMeansNoData() {
+    void nothingUsableMeansNoData() throws ApiRequestException {
         assertEquals(PingAPI.NO_DATA, PingAPI.parseAveragePing("{\"success\":false,\"cause\":\"No data found [uuid]\"}"));
         assertEquals(PingAPI.NO_DATA, PingAPI.parseAveragePing("{\"success\":true,\"data\":[]}"));
         assertEquals(PingAPI.NO_DATA, PingAPI.parseAveragePing("{\"success\":true}"));
-        assertEquals(PingAPI.NO_DATA, PingAPI.parseAveragePing("<html>502</html>"));
-        assertEquals(PingAPI.NO_DATA, PingAPI.parseAveragePing(""));
+    }
+
+    @Test
+    void anErrorPageIsNoAnswerSoItIsNotRememberedAsNoData() {
+        assertThrows(ApiRequestException.class, () -> PingAPI.parseAveragePing("<html>502</html>"));
+        assertThrows(ApiRequestException.class, () -> PingAPI.parseAveragePing(""));
     }
 }

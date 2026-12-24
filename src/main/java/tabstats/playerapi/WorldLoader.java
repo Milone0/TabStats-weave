@@ -18,6 +18,7 @@ import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import net.minecraft.world.World;
 
+import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,7 +26,8 @@ import java.util.UUID;
 
 public class WorldLoader extends StatWorld {
     private final Minecraft mc = Minecraft.getMinecraft();
-    private World lastObservedWorld;
+    /** Weak, or a world left while the mod is off would stay in memory. */
+    private WeakReference<World> lastObservedWorld = new WeakReference<>(null);
     private boolean lastModEnabled = TabStats.isActive();
 
     public boolean loadOrRender(EntityPlayer player) {
@@ -37,7 +39,7 @@ public class WorldLoader extends StatWorld {
         }
 
         String baseName = player.getName();
-        if (!PlayerNames.isValid(baseName)) {
+        if (!PlayerNames.isValid(baseName, uuid)) {
             return false;
         }
 
@@ -84,8 +86,8 @@ public class WorldLoader extends StatWorld {
         lastModEnabled = true;
         World currentWorld = mc.theWorld;
 
-        if (currentWorld != lastObservedWorld) {
-            lastObservedWorld = currentWorld;
+        if (currentWorld != lastObservedWorld.get()) {
+            lastObservedWorld = new WeakReference<>(currentWorld);
             // A new world is a new Hypixel server, so where we are has to be asked again.
             HypixelLocation.reset();
             // Only reset scroll position on world change, preserve cache
@@ -155,7 +157,7 @@ public class WorldLoader extends StatWorld {
                 System.currentTimeMillis(), TabList::lists);
         for (String name : names) {
             if (!TabList.lists(name)) {
-                this.revealFromChat(name);
+                this.revealPartyMember(name);
             }
         }
     }

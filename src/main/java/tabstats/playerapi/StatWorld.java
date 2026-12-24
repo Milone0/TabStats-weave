@@ -10,7 +10,6 @@ import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
 import tabstats.util.ChatColor;
-import tabstats.util.Handler;
 import tabstats.util.Log;
 import com.google.gson.JsonObject;
 
@@ -29,6 +28,9 @@ public class StatWorld {
     private static final long THROTTLE_JITTER_MS = 500L;
     /** Upper bound on chat reveals, so a busy lobby cannot grow the tab list without end. */
     private static final int MAX_CHAT_REVEALED = 80;
+    /** Failed name lookups are skipped for 30 s, so this covers the wait for a full lobby. */
+    static final int PARTY_RETRIES = 6;
+    static final long PARTY_RETRY_MS = 15_000L;
 
     private final ConcurrentHashMap<UUID, HPlayer> worldPlayers = new ConcurrentHashMap<>();
     private final Map<String, HPlayer> nameAliases = new ConcurrentHashMap<>();
@@ -36,7 +38,11 @@ public class StatWorld {
     /** Players known only from chat, keyed by lower-case name, in the order they were revealed. */
     private final Map<String, ChatRevealedPlayer> chatRevealed =
             Collections.synchronizedMap(new LinkedHashMap<String, ChatRevealedPlayer>());
-    private final Set<String> chatLookupsInFlight = ConcurrentHashMap.newKeySet();
+    /**
+     * The name lookups under way, keyed likewise. One that is no longer in here when its answer comes
+     * was called off: the player quit, or the lobby was left. Changed under the lock of {@link #chatRevealed}.
+     */
+    private final Map<String, Object> chatLookups = new ConcurrentHashMap<>();
     /**
      * When the current world was joined. A new world is a new game, and stats loaded before it
      * miss whatever has been played since - the winstreak above all.
@@ -46,11 +52,6 @@ public class StatWorld {
     private volatile long recheckedAt;
     /** Players already loaded again in this world, so a reload that fails is not retried every tick. */
     private final Set<UUID> refreshed = ConcurrentHashMap.newKeySet();
-    /**
-     * Bumped whenever the chat reveals are dropped, so a lookup that started in the lobby before
-     * cannot add its player to the next one. Guarded by {@link #chatRevealed}.
-     */
-    private int chatGeneration;
     /** How many version 2 UUIDs were looked up, and for how many of them Hypixel had a player. */
     private final AtomicInteger v2Lookups = new AtomicInteger();
     private final AtomicInteger v2Hits = new AtomicInteger();
@@ -399,9 +400,22 @@ public class StatWorld {
     /**
      * A name showed up in chat. Resolves it to a UUID, so the player can be drawn in the tab list
      * even though a pre-game lobby gives them no tab entry of their own. The tick then loads the
-     * stats, see {@link #ensureChatRevealedLoaded}.
+     * stats, see {@link #ensureChatRevealedLoaded}. A name that could not be looked up is tried
+     * again with the player's next message.
      */
     public void revealFromChat(String name) {
+        reveal(name, 0);
+    }
+
+    /**
+     * The same for a member of the player's own party. Their join line comes only once, so a failed
+     * lookup is repeated for as long as they are in this lobby, up to {@value #PARTY_RETRIES} times.
+     */
+    void revealPartyMember(String name) {
+        reveal(name, PARTY_RETRIES);
+    }
+
+    private void reveal(String name, int retries) {
         if (name == null || !this.environment.isActive()) {
             return;
         }
@@ -412,62 +426,71 @@ public class StatWorld {
         }
 
         String key = trimmed.toLowerCase(Locale.ROOT);
-        final int generation;
+        Object lookup = new Object();
         synchronized (this.chatRevealed) {
             if (this.chatRevealed.containsKey(key) || this.chatRevealed.size() >= MAX_CHAT_REVEALED) {
                 return;
             }
-            generation = this.chatGeneration;
-        }
 
-        /* Already fetched for some other reason - they have an entity, or they chatted before. */
-        HPlayer known = getPlayerByName(trimmed);
-        if (known != null) {
-            UUID knownUuid = known.getUuid();
-            this.chatRevealed.put(key, new ChatRevealedPlayer(knownUuid, known.getPlayerName(), !known.isNicked()));
-            return;
-        }
-
-        if (!this.chatLookupsInFlight.add(key)) {
-            return;
-        }
-
-        Handler.asExecutor(() -> {
-            try {
-                MojangAPI.Profile profile = new MojangAPI().lookupProfile(trimmed);
-                if (profile.failed()) {
-                    // Lookup itself failed - the next message from them tries again
-                    return;
-                }
-
-                if (!profile.exists()) {
-                    /*
-                     * No Mojang account behind the name: on Hypixel that means a nick. Kept out of
-                     * the player cache on purpose - the placeholder UUID is not a real identity,
-                     * and an alias under it would label the real tab entry of that name too.
-                     */
-                    UUID placeholder = UUID.nameUUIDFromBytes(("TabStatsNick:" + key).getBytes(StandardCharsets.UTF_8));
-                    revealIfStillCurrent(generation, key, new ChatRevealedPlayer(placeholder, trimmed, false));
-                    return;
-                }
-
-                revealIfStillCurrent(generation, key, new ChatRevealedPlayer(profile.getUuid(), profile.getName(), true));
-            } finally {
-                this.chatLookupsInFlight.remove(key);
+            /* Already fetched for some other reason - they have an entity, or they chatted before. */
+            HPlayer known = getPlayerByName(trimmed);
+            if (known != null) {
+                addRevealed(key, new ChatRevealedPlayer(known.getUuid(), known.getPlayerName(), !known.isNicked()));
+                return;
             }
-        });
+
+            if (this.chatLookups.putIfAbsent(key, lookup) != null) {
+                return;
+            }
+        }
+
+        this.environment.schedule(() -> lookUpRevealed(trimmed, key, lookup, retries), 0L);
     }
 
-    /** Adds a reveal unless the lobby it was looked up for has been left in the meantime. */
-    boolean revealIfStillCurrent(int generation, String key, ChatRevealedPlayer player) {
-        synchronized (this.chatRevealed) {
-            if (generation != this.chatGeneration) {
-                return false;
+    private void lookUpRevealed(String name, String key, Object lookup, int retries) {
+        MojangAPI.Profile profile = MojangAPI.Profile.FAILED;
+        try {
+            profile = this.environment.lookUpName(name);
+        } finally {
+            if (!profile.failed()) {
+                finishReveal(key, lookup, revealed(name, key, profile));
+            } else if (retries <= 0) {
+                finishReveal(key, lookup, null);
+            } else if (this.chatLookups.get(key) == lookup) {
+                this.environment.schedule(() -> lookUpRevealed(name, key, lookup, retries - 1), PARTY_RETRY_MS);
             }
-
-            this.chatRevealed.put(key, player);
-            return true;
         }
+    }
+
+    private static ChatRevealedPlayer revealed(String name, String key, MojangAPI.Profile profile) {
+        if (profile.exists()) {
+            return new ChatRevealedPlayer(profile.getUuid(), profile.getName(), true);
+        }
+
+        /*
+         * No Mojang account behind the name: on Hypixel that means a nick. Kept out of the player
+         * cache on purpose - the placeholder UUID is not a real identity, and an alias under it
+         * would label the real tab entry of that name too.
+         */
+        UUID placeholder = UUID.nameUUIDFromBytes(("TabStatsNick:" + key).getBytes(StandardCharsets.UTF_8));
+        return new ChatRevealedPlayer(placeholder, name, false);
+    }
+
+    /**
+     * Ends a lookup, and adds its player unless they, or this client, have left the lobby meanwhile.
+     *
+     * @param player null when the lookup came to nothing
+     */
+    private void finishReveal(String key, Object lookup, ChatRevealedPlayer player) {
+        synchronized (this.chatRevealed) {
+            if (this.chatLookups.remove(key, lookup) && player != null) {
+                addRevealed(key, player);
+            }
+        }
+    }
+
+    void addRevealed(String key, ChatRevealedPlayer player) {
+        this.chatRevealed.put(key, player);
     }
 
     /** Drops a chat reveal again, for when the server announces that the player left. */
@@ -476,7 +499,11 @@ public class StatWorld {
             return;
         }
 
-        this.chatRevealed.remove(name.trim().toLowerCase(Locale.ROOT));
+        String key = name.trim().toLowerCase(Locale.ROOT);
+        synchronized (this.chatRevealed) {
+            this.chatRevealed.remove(key);
+            this.chatLookups.remove(key);
+        }
     }
 
     public List<ChatRevealedPlayer> getChatRevealedPlayers() {
@@ -487,10 +514,9 @@ public class StatWorld {
 
     public void clearChatRevealed() {
         synchronized (this.chatRevealed) {
-            this.chatGeneration++;
             this.chatRevealed.clear();
+            this.chatLookups.clear();
         }
-        this.chatLookupsInFlight.clear();
     }
 
     /** Drops every cached player that is not in {@code keep} and not revealed by chat either. */

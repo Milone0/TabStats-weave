@@ -197,7 +197,8 @@ button beside it turns it on or off, and whatever is on is written green.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
 - Bordic and the PING column send the UUIDs of the players in your games to
   [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.
-- Settings and keys are stored in `%APPDATA%\.minecraft\tabstats\config.json`, in plain text.
+- Settings and keys are stored in `tabstats/config.json` in the game folder (`%APPDATA%\.minecraft` on Windows,
+  `~/Library/Application Support/minecraft` on macOS), in plain text.
 
 ## Did it work?
 

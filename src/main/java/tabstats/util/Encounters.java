@@ -34,6 +34,8 @@ public final class Encounters {
     private WeakReference<Object> world = new WeakReference<>(null);
     private boolean playing;
     private long startedAt;
+    /** Whether the result of the game in this world was shown: any banner after that starts nothing. */
+    private boolean over;
     /** Who is already counted for the game being played. */
     private final Set<Object> counted = new HashSet<>();
 
@@ -51,6 +53,7 @@ public final class Encounters {
         }
 
         this.world = new WeakReference<>(current);
+        this.over = false;
         if (this.playing && now - this.startedAt >= SETTLE_MS) {
             this.playing = false;
             this.counted.clear();
@@ -59,10 +62,24 @@ public final class Encounters {
 
     /** The start banner was shown. A second one in the same world does not make a second game. */
     public void gameStarted(long now) {
-        if (!this.playing) {
+        if (!this.playing && !this.over) {
             this.playing = true;
             this.startedAt = now;
         }
+    }
+
+    /** The result banner was shown. Banners about rewards or a new level may follow it. */
+    public void gameEnded() {
+        this.over = true;
+    }
+
+    /**
+     * The player is waiting in a pre-game lobby. A game thought to be on was left right after its
+     * start, and whoever waits here was not in it.
+     */
+    public void waiting() {
+        this.playing = false;
+        this.counted.clear();
     }
 
     /** Whether a game is on whose players should be offered to {@link #meet}. */

@@ -1,5 +1,7 @@
 package tabstats.update;
 
+import tabstats.util.Log;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -64,35 +66,54 @@ public final class ModJars {
     }
 
     /**
-     * Moves the verified download into {@code folder} as {@code jarName} and deletes every other
-     * TabStats jar in {@code folders}, so Weave finds exactly one on the next start. If one of the
-     * old jars cannot be deleted, the new one is taken out again: an old version that still works
-     * beats two copies of the mod fighting over the same hooks.
+     * Moves the verified download into {@code folder} as {@code jarName} and takes away every other
+     * TabStats jar in {@code folders}, so Weave finds exactly one on the next start.
      *
-     * @throws IOException when the swap did not happen; the old jars are then as they were, but
-     *         for any that were already deleted
+     * <p>The old jars are first only renamed to something Weave does not read. If one of them cannot
+     * be, or the new one cannot be put in place, they all get their names back: the version that
+     * worked is still there, and never two copies of the mod fighting over the same hooks.
+     *
+     * @throws IOException when the swap did not happen; the old jars are then as they were
      */
     public static File replace(File download, File folder, String jarName, List<File> folders) throws IOException {
         File target = new File(folder, jarName);
         List<File> old = new ArrayList<>(find(folders));
-        old.removeIf(jar -> jar.getAbsoluteFile().equals(target.getAbsoluteFile()));
+        if (target.exists() && old.stream().noneMatch(jar -> jar.getAbsoluteFile().equals(target.getAbsoluteFile()))) {
+            old.add(target);
+        }
 
-        Files.move(download.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        List<File> renamed = new ArrayList<>();
+        try {
+            for (File jar : old) {
+                Files.move(jar.toPath(), asideOf(jar).toPath(), StandardCopyOption.REPLACE_EXISTING);
+                renamed.add(jar);
+            }
+            Files.move(download.toPath(), target.toPath());
+        } catch (IOException ex) {
+            for (File jar : renamed) {
+                try {
+                    Files.move(asideOf(jar).toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException stuck) {
+                    Log.error("Could not rename " + asideOf(jar) + " back to " + jar.getName(), stuck);
+                    ex.addSuppressed(stuck);
+                }
+            }
+            throw ex;
+        }
 
-        List<File> stuck = new ArrayList<>();
-        for (File jar : old) {
+        for (File jar : renamed) {
             try {
-                Files.deleteIfExists(jar.toPath());
+                Files.deleteIfExists(asideOf(jar).toPath());
             } catch (IOException ex) {
-                stuck.add(jar);
+                // Weave does not load it under that name, so it only takes up space
+                Log.warn("Could not delete " + asideOf(jar), ex);
             }
         }
-
-        if (!stuck.isEmpty()) {
-            Files.deleteIfExists(target.toPath());
-            throw new IOException("could not delete " + stuck.get(0).getName());
-        }
-
         return target;
+    }
+
+    /** Where an old jar waits during the swap; Weave reads nothing but {@code *.jar}. */
+    private static File asideOf(File jar) {
+        return new File(jar.getPath() + ".old");
     }
 }

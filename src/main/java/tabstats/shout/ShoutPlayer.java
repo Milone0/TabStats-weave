@@ -42,6 +42,7 @@ public final class ShoutPlayer {
     }
 
     /**
+     * @param name     as the game shows it now; after a rename the stats may still hold the old one
      * @param player   the cached stats, or null while they are still loading
      * @param nicked   known to be nicked even without stats - a chat reveal of a name nobody owns
      */
@@ -85,9 +86,8 @@ public final class ShoutPlayer {
             }
         }
 
-        String shownName = player.getPlayerName() == null ? name : player.getPlayerName();
         State state = shown.isEmpty() ? State.NO_STATS : State.OK;
-        return new ShoutPlayer(shownName, team, self, state, Collections.unmodifiableList(shown),
+        return new ShoutPlayer(name, team, self, state, Collections.unmodifiableList(shown),
                 Collections.unmodifiableMap(numbers), tag,
                 hasTag(tag) ? BlacklistTags.kindsOf(player.getUuid().toString()) : Collections.<TagKind>emptySet());
     }

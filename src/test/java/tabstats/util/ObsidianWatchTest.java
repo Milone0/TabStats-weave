@@ -78,4 +78,13 @@ class ObsidianWatchTest {
         this.watch.forgetBlocks();
         assertTrue(this.watch.changed("a", true));
     }
+
+    @Test
+    void aBlockPlacedAgainWhereNobodyWasLookingIsNews() {
+        assertTrue(this.watch.changed("here", true));
+        assertTrue(this.watch.changed("there", true));
+        this.watch.forgetBlocks("here"::equals);
+        assertTrue(this.watch.changed("here", true));
+        assertFalse(this.watch.changed("there", true));
+    }
 }

@@ -9,8 +9,10 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S01PacketJoinGame;
 import net.minecraft.network.play.server.S07PacketRespawn;
+import net.minecraft.network.play.server.S21PacketChunkData;
 import net.minecraft.network.play.server.S22PacketMultiBlockChange;
 import net.minecraft.network.play.server.S23PacketBlockChange;
+import net.minecraft.network.play.server.S26PacketMapChunkBulk;
 import net.minecraft.util.BlockPos;
 import net.minecraft.world.World;
 import net.weavemc.api.event.PacketEvent;
@@ -25,6 +27,7 @@ import tabstats.util.Log;
 import tabstats.util.ObsidianWatch;
 import tabstats.util.OwnChat;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -40,7 +43,8 @@ import java.util.UUID;
 public class ObsidianAlertListener {
 
     private final ObsidianWatch watch = new ObsidianWatch();
-    private World lastWorld;
+    /** Weak, as nothing comes along here to clear it once the world is left. */
+    private WeakReference<World> lastWorld = new WeakReference<>(null);
 
     /** Runs on the network thread, where an exception would end the connection. */
     @SubscribeEvent
@@ -62,6 +66,20 @@ public class ObsidianAlertListener {
             return Collections.emptyList();
         }
 
+        if (packet instanceof S21PacketChunkData) {
+            // Also what tells the client to drop a chunk it has left behind
+            S21PacketChunkData chunk = (S21PacketChunkData) packet;
+            forgetChunk(chunk.getChunkX(), chunk.getChunkZ());
+            return Collections.emptyList();
+        }
+        if (packet instanceof S26PacketMapChunkBulk) {
+            S26PacketMapChunkBulk chunks = (S26PacketMapChunkBulk) packet;
+            for (int i = 0; i < chunks.getChunkCount(); i++) {
+                forgetChunk(chunks.getChunkX(i), chunks.getChunkZ(i));
+            }
+            return Collections.emptyList();
+        }
+
         List<BlockPos> found = new ArrayList<>();
         if (packet instanceof S23PacketBlockChange) {
             S23PacketBlockChange change = (S23PacketBlockChange) packet;
@@ -78,6 +96,10 @@ public class ObsidianAlertListener {
         return found;
     }
 
+    private void forgetChunk(int x, int z) {
+        this.watch.forgetBlocks(pos -> ((BlockPos) pos).getX() >> 4 == x && ((BlockPos) pos).getZ() >> 4 == z);
+    }
+
     private static boolean isObsidian(IBlockState state) {
         return state != null && state.getBlock() == Blocks.obsidian;
     }
@@ -88,8 +110,8 @@ public class ObsidianAlertListener {
      */
     private void handlePlaced(List<BlockPos> placed) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld != this.lastWorld) {
-            this.lastWorld = mc.theWorld;
+        if (mc.theWorld != this.lastWorld.get()) {
+            this.lastWorld = new WeakReference<>(mc.theWorld);
             this.watch.reset();
         }
 

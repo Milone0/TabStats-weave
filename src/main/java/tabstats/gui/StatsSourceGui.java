@@ -68,7 +68,7 @@ public class StatsSourceGui extends SourceListGui {
             return;
         }
 
-        turnOnChecked(row, source.getDisplayName(), () -> ModConfig.getInstance().getApiKey(),
+        turnOnChecked(source.getDisplayName(), () -> ModConfig.getInstance().getApiKey(),
                 HypixelAPI::checkKey,
                 () -> HypixelApiKeyGui.use(StatsSource.HYPIXEL),
                 () -> Minecraft.getMinecraft().displayGuiScreen(new HypixelApiKeyGui(this, true)));

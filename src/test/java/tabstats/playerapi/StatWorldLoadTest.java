@@ -1,5 +1,6 @@
 package tabstats.playerapi;
 
+import tabstats.playerapi.api.MojangAPI;
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
 import tabstats.playerapi.api.BordicStatsAPI;
@@ -42,6 +43,8 @@ class StatWorldLoadTest {
         private final List<UUID> asked = new ArrayList<>();
         private final Deque<Runnable> tasks = new ArrayDeque<>();
         private final List<Long> delays = new ArrayList<>();
+        private final List<String> namesAsked = new ArrayList<>();
+        private final Deque<MojangAPI.Profile> profiles = new ArrayDeque<>();
         private boolean active = true;
         private boolean hypixelChosen;
         private HPlayer lookedUp;
@@ -67,6 +70,12 @@ class StatWorldLoadTest {
         public JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
             this.asked.add(uuid);
             return this.answers.remove().give();
+        }
+
+        @Override
+        public MojangAPI.Profile lookUpName(String name) {
+            this.namesAsked.add(name);
+            return this.profiles.remove();
         }
 
         @Override
@@ -168,9 +177,9 @@ class StatWorldLoadTest {
     @Test
     void playersFromChatAreLoadedButNicksAreNot() {
         UUID nick = UUID.nameUUIDFromBytes(new byte[]{1});
-        this.world.revealIfStillCurrent(0, "hans", new ChatRevealedPlayer(HANS, "Hans", true));
-        this.world.revealIfStillCurrent(0, "klaus", new ChatRevealedPlayer(KLAUS, "Klaus", true));
-        this.world.revealIfStillCurrent(0, "nick", new ChatRevealedPlayer(nick, "Nick", false));
+        this.world.addRevealed("hans", new ChatRevealedPlayer(HANS, "Hans", true));
+        this.world.addRevealed("klaus", new ChatRevealedPlayer(KLAUS, "Klaus", true));
+        this.world.addRevealed("nick", new ChatRevealedPlayer(nick, "Nick", false));
         this.world.addPlayer(KLAUS, new HPlayer(KLAUS, "Klaus"));
 
         this.world.ensureChatRevealedLoaded();
@@ -193,7 +202,7 @@ class StatWorldLoadTest {
 
     @Test
     void switchingBackOnLoadsAPlayerFromChatAgain() {
-        this.world.revealIfStillCurrent(0, "hans", new ChatRevealedPlayer(HANS, "Hans", true));
+        this.world.addRevealed("hans", new ChatRevealedPlayer(HANS, "Hans", true));
         this.world.ensureChatRevealedLoaded();
 
         this.world.rerenderTabList();
@@ -208,8 +217,8 @@ class StatWorldLoadTest {
     @Test
     void anotherKeyOrSourceKeepsPlayersFromChatAndLoadsThemAgain() {
         UUID nick = UUID.nameUUIDFromBytes(new byte[]{1});
-        this.world.revealIfStillCurrent(0, "hans", new ChatRevealedPlayer(HANS, "Hans", true));
-        this.world.revealIfStillCurrent(0, "nick", new ChatRevealedPlayer(nick, "Nick", false));
+        this.world.addRevealed("hans", new ChatRevealedPlayer(HANS, "Hans", true));
+        this.world.addRevealed("nick", new ChatRevealedPlayer(nick, "Nick", false));
         this.world.addPlayer(HANS, new HPlayer(HANS, "Hans"));
 
         this.world.recheckAllPlayers();
@@ -378,5 +387,69 @@ class StatWorldLoadTest {
 
         assertEquals(Collections.singletonList(HANS), this.environment.asked);
         assertFalse(this.world.getPlayerByUUID(HANS).isNicked());
+    }
+
+    @Test
+    void aPlayerWhoQuitsDuringTheNameLookupGetsNoRow() {
+        this.environment.profiles.add(MojangAPI.Profile.NOT_FOUND);
+        this.world.revealFromChat("Ghost");
+        this.world.hideFromChat("Ghost");
+
+        this.environment.tasks.remove().run();
+
+        assertTrue(this.world.getChatRevealedPlayers().isEmpty());
+    }
+
+    @Test
+    void whoeverComesBackDuringTheLookupIsShownAllTheSame() {
+        this.environment.profiles.addAll(Arrays.asList(MojangAPI.Profile.FAILED, MojangAPI.Profile.NOT_FOUND));
+        this.world.revealFromChat("Ghost");
+        this.world.hideFromChat("Ghost");
+        this.world.revealFromChat("Ghost");
+
+        this.environment.tasks.remove().run();
+        this.environment.tasks.remove().run();
+
+        assertEquals(1, this.world.getChatRevealedPlayers().size());
+    }
+
+    @Test
+    void aNameLookedUpForTheLobbyBeforeIsNotShownInTheNextOne() {
+        this.environment.profiles.add(MojangAPI.Profile.NOT_FOUND);
+        this.world.revealFromChat("Ghost");
+        this.world.clearChatRevealed();
+
+        this.environment.tasks.remove().run();
+
+        assertTrue(this.world.getChatRevealedPlayers().isEmpty());
+    }
+
+    @Test
+    void aPartyMemberIsLookedUpAgainAfterAFailure() {
+        this.environment.profiles.addAll(Arrays.asList(MojangAPI.Profile.RATE_LIMITED, MojangAPI.Profile.FAILED,
+                MojangAPI.Profile.NOT_FOUND));
+        this.world.revealPartyMember("Shadow");
+        for (int i = 0; i < 3; i++) {
+            this.environment.tasks.remove().run();
+        }
+
+        assertEquals("Shadow", this.world.getChatRevealedPlayers().get(0).getName());
+        assertTrue(this.environment.tasks.isEmpty());
+        assertEquals(Arrays.asList(0L, StatWorld.PARTY_RETRY_MS, StatWorld.PARTY_RETRY_MS), this.environment.delays);
+    }
+
+    @Test
+    void theRetriesEndWithTheLobbyAndAreNotForStrangers() {
+        this.environment.profiles.addAll(Arrays.asList(MojangAPI.Profile.FAILED, MojangAPI.Profile.FAILED,
+                MojangAPI.Profile.FAILED));
+        this.world.revealFromChat("Hans");
+        this.environment.tasks.remove().run();
+        assertTrue(this.environment.tasks.isEmpty(), "their next message tries again");
+
+        this.world.revealPartyMember("Shadow");
+        this.environment.tasks.remove().run();
+        this.world.clearChatRevealed();
+        this.environment.tasks.remove().run();
+        assertTrue(this.environment.tasks.isEmpty());
     }
 }

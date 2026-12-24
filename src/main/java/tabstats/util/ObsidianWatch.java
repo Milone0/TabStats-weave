@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Decides which obsidian block is worth a message, and whose it is.
@@ -69,6 +70,14 @@ public final class ObsidianWatch {
     /** Forgets every block, as for a new world. Network thread, like {@link #changed}. */
     public void forgetBlocks() {
         this.standing.clear();
+    }
+
+    /**
+     * Forgets the blocks of a part of the map that is sent anew or no longer looked after: what
+     * happens there meanwhile is not announced. Network thread.
+     */
+    public void forgetBlocks(Predicate<Object> gone) {
+        this.standing.removeIf(gone);
     }
 
     /**

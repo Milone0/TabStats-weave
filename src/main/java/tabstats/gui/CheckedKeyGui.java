@@ -66,6 +66,7 @@ abstract class CheckedKeyGui extends AbstractApiKeyGui {
     @Override
     protected void afterSave(String key) {
         int generation = ++this.checkGeneration;
+        SourceListGui.clearNote(sourceName());
         if (key.isEmpty()) {
             PendingSwitches.cancel(sourceName());
             VerifiedKeys.reject(sourceName());
@@ -115,12 +116,14 @@ abstract class CheckedKeyGui extends AbstractApiKeyGui {
                 break;
             case INVALID:
                 VerifiedKeys.reject(sourceName());
+                SourceListGui.noteRejected(sourceName());
                 if (isOn()) {
                     turnOff();
                 }
                 this.status = ChatColor.RED + sourceName() + " rejected this key - " + sourceName() + " is off";
                 break;
             default:
+                SourceListGui.noteUnreachable(sourceName());
                 this.status = ChatColor.RED + "Could not reach " + sourceName() + " - try again in a moment";
                 break;
         }

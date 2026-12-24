@@ -5,6 +5,7 @@ import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.StatsSource;
 import tabstats.playerapi.api.HypixelAPI;
+import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.playerapi.exception.PlayerNullException;
@@ -25,6 +26,9 @@ interface LoadEnvironment {
 
     /** Asks the stats source about a player. Blocks. */
     JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException;
+
+    /** Asks for the account behind a name. Blocks. */
+    MojangAPI.Profile lookUpName(String name);
 
     /** Runs a task off the client thread after {@code delayMs}. */
     void schedule(Runnable task, long delayMs);
@@ -51,6 +55,11 @@ interface LoadEnvironment {
         @Override
         public JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
             return new HypixelAPI().getWholeObject(uuid);
+        }
+
+        @Override
+        public MojangAPI.Profile lookUpName(String name) {
+            return new MojangAPI().lookupProfile(name);
         }
 
         @Override

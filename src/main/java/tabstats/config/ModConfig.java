@@ -22,6 +22,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -474,7 +477,9 @@ public class ModConfig {
         urchinApiKey = currentKey(config, URCHIN_API_KEY, urchinApiKey);
         xadiaApiKey = currentKey(config, XADIA_API_KEY, xadiaApiKey);
         xadiaVerifiedOnly = getBoolean(config, XADIA_VERIFIED_ONLY, true);
-        loadTagSources(config);
+        // The settings of an unreadable file are unknown, which is not the same as from before they existed
+        boolean salvaged = config != null && readable == null;
+        loadTagSources(config, salvaged);
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
         modEnabled = getBoolean(config, MOD_ENABLED, true);
         bedAlert = getBoolean(config, BED_ALERT, false);
@@ -485,7 +490,7 @@ public class ModConfig {
          * and keeps doing so. Everyone else starts on Bordic, which needs nothing set up.
          */
         statsSource = storedSource != null ? storedSource
-                : (apiKey == null || apiKey.trim().isEmpty() ? StatsSource.BORDIC : StatsSource.HYPIXEL);
+                : (salvaged || apiKey == null || apiKey.trim().isEmpty() ? StatsSource.BORDIC : StatsSource.HYPIXEL);
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
         statColumns.loadSortFrom(getJsonObject(config, TAB_SORT));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
@@ -501,7 +506,7 @@ public class ModConfig {
      * A config from before the Blacklists screen has no list: Urchin was the only source then, and
      * on whenever its key was set - so it stays on for whoever had one.
      */
-    private void loadTagSources(JsonObject config) {
+    private void loadTagSources(JsonObject config, boolean salvaged) {
         JsonElement stored = config == null ? null : config.get(TAG_SOURCES.toString());
         synchronized (this.tagSources) {
             this.tagSources.clear();
@@ -512,7 +517,7 @@ public class ModConfig {
                         this.tagSources.add(source);
                     }
                 }
-            } else if (urchinApiKey != null && !urchinApiKey.trim().isEmpty()) {
+            } else if (!salvaged && urchinApiKey != null && !urchinApiKey.trim().isEmpty()) {
                 this.tagSources.add(TagSource.URCHIN);
             }
         }
@@ -734,14 +739,19 @@ public class ModConfig {
     /**
      * Writes a file in full to a temporary file beside it, then moves that over it in one step. A
      * crash half way leaves the old file as it was - never an empty one, as writing straight into
-     * the file did.
+     * the file did. The new file keeps the permissions of the old one; without an old one only the
+     * user can read it, since it may hold keys.
      */
     public static void writeAtomically(File file, String content) throws IOException {
         Path target = file.toPath();
         Path temp = target.resolveSibling(target.getFileName() + ".tmp");
+        Set<PosixFilePermission> permissions = permissionsFor(target);
         try {
             try (FileChannel channel = FileChannel.open(temp, StandardOpenOption.CREATE,
                     StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                if (permissions != null) {
+                    Files.setPosixFilePermissions(temp, permissions);
+                }
                 ByteBuffer bytes = ByteBuffer.wrap(content.getBytes(StandardCharsets.UTF_8));
                 while (bytes.hasRemaining()) {
                     channel.write(bytes);
@@ -758,6 +768,14 @@ public class ModConfig {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    /** Null where files have no such permissions, on Windows that is. */
+    private static Set<PosixFilePermission> permissionsFor(Path file) throws IOException {
+        if (Files.getFileAttributeView(file, PosixFileAttributeView.class) == null) {
+            return null;
+        }
+        return Files.exists(file) ? Files.getPosixFilePermissions(file) : PosixFilePermissions.fromString("rw-------");
     }
 
     private static String getString(JsonObject config, ModConfigNames key) {

@@ -189,11 +189,23 @@ public final class StatColumnLayout {
 
     /**
      * The key of the column a gamemode's tab is sorted by within each team, highest value first -
-     * or null to keep sorting by name. A stored column the gamemode does not have counts as none.
+     * or null to keep sorting by name. A stored column the gamemode does not have, or a hidden live
+     * one, counts as none.
      */
     public String getSortKey(String gamemode) {
         String key = this.sortBy.get(normalize(gamemode));
-        return key != null && isSortable(key) && indexOf(getColumns(gamemode), key) >= 0 ? key : null;
+        if (key == null || !isSortable(key)) {
+            return null;
+        }
+
+        List<Column> columns = getColumns(gamemode);
+        int index = indexOf(columns, key);
+        return index >= 0 && hasValues(columns.get(index)) ? key : null;
+    }
+
+    /** A live column is only filled while it is shown, so hidden there is nothing to sort by. */
+    private static boolean hasValues(Column column) {
+        return column.isEnabled() || !isLive(column.getKey());
     }
 
     /** Moves on to sorting by the next sortable column, in layout order, and from the last back to by name. */
@@ -201,7 +213,7 @@ public final class StatColumnLayout {
         String current = getSortKey(gamemode);
         boolean passedCurrent = current == null;
         for (Column column : getColumns(gamemode)) {
-            if (!isSortable(column.getKey())) {
+            if (!isSortable(column.getKey()) || !hasValues(column)) {
                 continue;
             }
 

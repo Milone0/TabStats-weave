@@ -1,14 +1,17 @@
 package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.util.IChatComponent;
 import net.weavemc.api.event.ChatEvent;
+import net.weavemc.api.event.PacketEvent;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.playerapi.WorldLoader;
 import tabstats.shout.ShoutRequest;
 import tabstats.shout.Shouter;
+import tabstats.util.ChatArrivals;
 import tabstats.util.ChatNameParser;
 import tabstats.util.Encounters;
 import tabstats.util.Gamemodes;
@@ -34,6 +37,15 @@ public class ChatListener {
     private final SummaryBanner banner = new SummaryBanner();
     /** Held from the start, so that the sessions begin with the game and not with the first chat line. */
     private final List<SessionStats> sessions = SessionStats.all();
+    private final ChatArrivals arrivals = new ChatArrivals();
+
+    /** Network thread, where an exception would end the connection. */
+    @SubscribeEvent
+    public void onPacket(PacketEvent.Receive event) {
+        if (event.getPacket() instanceof S02PacketChat) {
+            this.arrivals.arrived(((S02PacketChat) event.getPacket()).getChatComponent(), System.currentTimeMillis());
+        }
+    }
 
     /**
      * An exception thrown from here makes the client drop the chat line, so a bug in TabStats
@@ -64,6 +76,7 @@ public class ChatListener {
         if (message == null) {
             return;
         }
+        long arrivedAt = this.arrivals.take(message, System.currentTimeMillis());
 
         /* A /locraw answer: never shown, unless the player typed the command themselves. */
         if (HypixelLocation.handleChatMessage(message.getUnformattedText())) {
@@ -105,7 +118,7 @@ public class ChatListener {
         Minecraft mc = Minecraft.getMinecraft();
         LobbyParties.get().enterWorld(mc.theWorld);
         LobbyParties.get().offer(ChatColor.stripColor(message.getUnformattedText()),
-                SessionStats::isSelf, System.currentTimeMillis());
+                SessionStats::isSelf, arrivedAt);
 
         ChatNameParser.Reveal reveal = ChatNameParser.parse(message.getFormattedText());
         if (reveal == null) {
@@ -138,12 +151,15 @@ public class ChatListener {
 
     /** The banner that ends a game is one too, but coming back into a game must not count it again. */
     private void noteGameStart() {
-        if (this.banner.wasResult() || Gamemodes.resolveCurrent() == null) {
-            return;
-        }
-
         long now = System.currentTimeMillis();
         Encounters.get().enterWorld(Minecraft.getMinecraft().theWorld, now);
+        if (this.banner.wasResult()) {
+            Encounters.get().gameEnded();
+            return;
+        }
+        if (Gamemodes.resolveCurrent() == null) {
+            return;
+        }
         Encounters.get().gameStarted(now);
     }
 

@@ -28,8 +28,8 @@ public class StatColumnsGui extends GuiScreen {
     private static final int ROW_ID_STRIDE = 3;
 
     private static final int ROW_WIDTH = 220;
-    /** As narrow as a row gets for two halves to fit side by side; the longest label just fits. */
-    private static final int MIN_ROW_WIDTH = 207;
+    /** As narrow as a row gets with its full label. In two halves on a narrow screen the labels are shortened. */
+    private static final int FULL_LABEL_WIDTH = 207;
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_GAP = 2;
     private static final int ARROW_WIDTH = 20;
@@ -44,6 +44,7 @@ public class StatColumnsGui extends GuiScreen {
     private int gamemodeIndex;
     private int titleY;
     private int listTop;
+    private boolean shortLabels;
     /** Set by a click that changed what the buttons show. */
     private boolean rebuild;
 
@@ -95,12 +96,13 @@ public class StatColumnsGui extends GuiScreen {
         int rowWidth = ROW_WIDTH;
         int blockHeight = blockHeight(rowsPerColumn, rowStride, 2);
         int halfScreen = (this.width - 2 * SIDE_MARGIN - COLUMN_GAP) / 2;
-        if (32 + blockHeight > this.height && halfScreen >= MIN_ROW_WIDTH) {
+        if (32 + blockHeight > this.height) {
             listColumns = 2;
             rowsPerColumn = (columns.size() + 1) / 2;
             rowWidth = Math.min(ROW_WIDTH, halfScreen);
             blockHeight = blockHeight(rowsPerColumn, rowStride, 1);
         }
+        this.shortLabels = rowWidth < FULL_LABEL_WIDTH;
         int listWidth = listColumns * rowWidth + (listColumns - 1) * COLUMN_GAP;
         int listX = centerX - listWidth / 2;
         int top = Math.max(32, (this.height - blockHeight) / 2);
@@ -155,7 +157,10 @@ public class StatColumnsGui extends GuiScreen {
     }
 
     /** What the sort button says: by name, or the column each team is sorted by. */
-    private static String sortLabel(String sortKey) {
+    private String sortLabel(String sortKey) {
+        if (this.shortLabels) {
+            return "Sort: " + (sortKey == null ? "by name" : ChatColor.YELLOW + sortKey);
+        }
         return sortKey == null
                 ? "Sort teams: by name"
                 : "Sort teams: " + ChatColor.YELLOW + sortKey + ChatColor.RESET + ", highest first";
@@ -256,7 +261,10 @@ public class StatColumnsGui extends GuiScreen {
      */
     private String formatRowLabel(StatColumnLayout.Column column, int position) {
         String name = column.getName().trim();
-        if (StatColumnLayout.PING.equals(column.getKey())) {
+        if (this.shortLabels) {
+            // The name has to do
+            name = column.getKey();
+        } else if (StatColumnLayout.PING.equals(column.getKey())) {
             // Says where the requests go before anyone switches it on
             name = name + " (bordic.xyz)";
         } else if (StatColumnLayout.SEEN.equals(column.getKey())) {

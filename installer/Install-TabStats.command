@@ -200,20 +200,30 @@ else
 fi
 
 # 5. The mod itself. Weave loads both mods folders, so any other TabStats jar would load twice.
-# Copied first: the chosen jar may itself lie in one of them.
+# Copied first: the chosen jar may itself lie in one of them. The old jars are renamed before the
+# new one gets its name, so when one of them cannot be, everything is left as it was.
 step '[5/6] Installing TabStats'
 mkdir -p "$ModsDir" || fail "Cannot create $ModsDir."
 target="$ModsDir/$modName"
-if [ "$modJar" != "$target" ]; then
-    cp -f "$modJar" "$target" || fail "Cannot copy TabStats to $target."
-fi
+aside=()
+swap_failed() {
+    rm -f "$target.new"
+    for old in ${aside[@]+"${aside[@]}"}; do mv -f "$old.old" "$old"; done
+    fail "$1"
+}
+cp -f "$modJar" "$target.new" || swap_failed "Cannot copy TabStats to $ModsDir."
 set +f
 for old in "$ModsDir"/TabStats*.jar "$WeaveDir/mods"/TabStats*.jar; do
-    [ -f "$old" ] && [ "$old" != "$target" ] || continue
-    rm -f "$old" || fail "Cannot remove the old $old. Delete it by hand, or Weave loads TabStats twice."
-    note "Removed the old $old"
+    [ -f "$old" ] || continue
+    mv -f "$old" "$old.old" || swap_failed "Cannot replace the old $old. Delete it by hand and run this again."
+    aside+=("$old")
 done
 set -f
+mv -f "$target.new" "$target" || swap_failed "Cannot copy TabStats to $target."
+for old in ${aside[@]+"${aside[@]}"}; do
+    rm -f "$old.old" || note "Cannot delete $old.old. Weave does not load it, so it does no harm."
+    [ "$old" = "$target" ] || note "Removed the old $old"
+done
 done_ "Installed to $target"
 
 # 6. The JVM argument, per 1.8.9 profile so other versions start without Weave.
