@@ -136,4 +136,17 @@ class GameHistoryTest {
         assertEquals(0, session.getCounts().get(GameResult.FINAL_KILL));
         assertEquals(1, total(this.history, GameHistory.Period.WEEK).getCounts().get(GameResult.FINAL_KILL));
     }
+
+    @Test
+    void closingTheGameAfterTheDeathSavesTheLoss() throws IOException {
+        long now = noon(TODAY);
+        SessionStats session = new SkywarsSession(now, (result, count, at) -> this.history.add("me", result, count, at));
+        SessionLines.feed(session, now, "Cages opened! FIGHT!", "Me fell into the void.");
+
+        this.history.close(session, now);
+
+        GameCounts saved = total(reopened(), GameHistory.Period.WEEK).getCounts();
+        assertEquals(1, saved.get(GameResult.DEATH));
+        assertEquals(1, saved.get(GameResult.LOSS));
+    }
 }

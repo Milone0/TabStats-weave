@@ -121,6 +121,13 @@ public abstract class SessionStats {
         }
     }
 
+    /** Disconnecting or quitting gives up the game just like {@link #enterWorld another world} does. */
+    public void leave(long now) {
+        if (this.out) {
+            finish(false, now);
+        }
+    }
+
     /** Follows /nick, since a nicked player's lines name the nick. Offer lines from anywhere on Hypixel. */
     public static void offerNick(String line) {
         String text = clean(line);

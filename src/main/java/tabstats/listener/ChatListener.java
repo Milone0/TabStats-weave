@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.IChatComponent;
 import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.SubscribeEvent;
+import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.playerapi.WorldLoader;
 import tabstats.shout.ShoutRequest;
@@ -44,6 +45,17 @@ public class ChatListener {
             handleReceived(event);
         } catch (RuntimeException ex) {
             Log.warn("Could not read a chat line", ex);
+        }
+    }
+
+    /** No chat line tells of a disconnect, and the next one may come only days later. */
+    @SubscribeEvent
+    public void onClientTick(TickEvent.Post event) {
+        if (Minecraft.getMinecraft().theWorld == null) {
+            long now = System.currentTimeMillis();
+            for (SessionStats session : this.sessions) {
+                session.leave(now);
+            }
         }
     }
 

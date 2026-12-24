@@ -41,7 +41,7 @@ final class LiveStats {
     private final Scoreboard scoreboard;
     private final ScoreObjective healthObjective;
 
-    private LiveStats(boolean hp, boolean ping, boolean seen, boolean preGame, World world,
+    LiveStats(boolean hp, boolean ping, boolean seen, boolean preGame, World world,
                       Scoreboard scoreboard, ScoreObjective healthObjective) {
         this.hp = hp;
         this.ping = ping;
@@ -173,6 +173,9 @@ final class LiveStats {
      * everyone's health there, near or far - but only an objective titled like health counts, so a
      * mode that puts something else in the tab or under the name tags does not show up as HP. The
      * player entity is the fallback, and only knows players within render distance.
+     *
+     * <p>A score of 0 counts as none: reading a score the server never sent creates it as 0, which
+     * drawing the tab and the name tags does.
      */
     private String healthOf(NetworkPlayerInfo playerInfo) {
         GameProfile profile = playerInfo.getGameProfile();
@@ -182,15 +185,17 @@ final class LiveStats {
                 : this.world.getPlayerEntityByUUID(profile.getId());
 
         float max = entity != null && entity.getMaxHealth() > 0 ? entity.getMaxHealth() : 20.0F;
-        float health;
+        float health = 0.0F;
 
         if (this.healthObjective != null && name != null
                 && this.scoreboard.entityHasObjective(name, this.healthObjective)) {
             health = this.scoreboard.getValueFromObjective(name, this.healthObjective).getScorePoints();
-        } else if (entity != null) {
+        }
+        if (health <= 0) {
+            if (entity == null) {
+                return null;
+            }
             health = entity.getHealth() + entity.getAbsorptionAmount();
-        } else {
-            return null;
         }
 
         return healthText(health, max);

@@ -95,4 +95,23 @@ class SkywarsSessionTest {
         this.stats.enterWorld(new Object(), 2 * LATER);
         assertCounts(0, 0, 0, 0);
     }
+
+    @Test
+    void disconnectingAfterTheDeathIsALossOnce() {
+        start();
+        feed("Me fell into the void.");
+        this.stats.leave(LATER);
+        assertCounts(0, 1, 0, 1);
+
+        this.stats.leave(LATER + 50L);
+        this.stats.enterWorld(new Object(), 2 * LATER);
+        assertCounts(0, 1, 0, 1);
+    }
+
+    @Test
+    void disconnectingAliveCountsAsNothing() {
+        start();
+        this.stats.leave(LATER);
+        assertCounts(0, 0, 0, 0);
+    }
 }

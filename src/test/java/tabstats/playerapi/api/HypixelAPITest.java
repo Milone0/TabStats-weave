@@ -18,6 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HypixelAPITest {
     private static final long NONE = -1L;
+    private static final String KEY = "key";
+    private static final String OTHER_KEY = "other-key";
+    private static final String KEY_THROTTLE = "{\"success\":false,\"cause\":\"Key throttle\",\"throttle\":true}";
+
+    private static JsonObject interpret(int status, long remaining, long resetMs, long retryAfterMs, JsonObject obj)
+            throws Exception {
+        return HypixelAPI.interpret(KEY, status, remaining, resetMs, retryAfterMs, obj);
+    }
 
     private static JsonObject json(String text) {
         return new JsonParser().parse(text).getAsJsonObject();
@@ -31,50 +39,50 @@ class HypixelAPITest {
 
     @Test
     void aPlayerComesBackWhole() throws Exception {
-        JsonObject whole = HypixelAPI.interpret(200, 250L, 300_000L, NONE,
+        JsonObject whole = interpret(200, 250L, 300_000L, NONE,
                 json("{\"success\":true,\"player\":{\"displayname\":\"Someone\"}}"));
 
         assertNotNull(whole);
-        assertEquals(0L, HypixelAPI.millisUntilAllowed());
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(KEY));
     }
 
     @Test
     void aThrottleAsAnErrorPagePausesEveryRequest() {
         ApiThrottleException ex = assertThrows(ApiThrottleException.class,
-                () -> HypixelAPI.interpret(429, NONE, NONE, NONE, null));
+                () -> interpret(429, NONE, NONE, NONE, null));
 
         assertTrue(ex.getRetryAfterMs() > 0L);
-        assertTrue(HypixelAPI.millisUntilAllowed() > 0L, "the gate is closed for everyone");
+        assertTrue(HypixelAPI.millisUntilAllowed(KEY) > 0L, "the gate is closed for everyone");
     }
 
     @Test
     void aThrottleAsAnErrorPageWaitsAsLongAsRetryAfterSays() {
         ApiThrottleException ex = assertThrows(ApiThrottleException.class,
-                () -> HypixelAPI.interpret(429, NONE, NONE, 45_000L, null));
+                () -> interpret(429, NONE, NONE, 45_000L, null));
 
         assertEquals(45_000L, ex.getRetryAfterMs());
     }
 
     @Test
     void anErrorPage429WithRequestsLeftIsAboutThatOnePlayer() {
-        assertThrows(PlayerCooldownException.class, () -> HypixelAPI.interpret(429, 100L, 200_000L, NONE, null));
-        assertEquals(0L, HypixelAPI.millisUntilAllowed(), "everyone else is still asked for");
+        assertThrows(PlayerCooldownException.class, () -> interpret(429, 100L, 200_000L, NONE, null));
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(KEY), "everyone else is still asked for");
     }
 
     @Test
     void anOutagePausesEveryRequest() {
         ApiThrottleException ex = assertThrows(ApiThrottleException.class,
-                () -> HypixelAPI.interpret(503, NONE, NONE, NONE, null));
+                () -> interpret(503, NONE, NONE, NONE, null));
 
         assertTrue(ex.getRetryAfterMs() > 0L);
-        assertTrue(HypixelAPI.millisUntilAllowed() > 0L);
+        assertTrue(HypixelAPI.millisUntilAllowed(KEY) > 0L);
     }
 
     @Test
     void aForbiddenErrorPageIsNoRejectedKey() {
         // A proxy's 403 page must not switch the stats source away from Hypixel
-        assertThrows(BadJsonException.class, () -> HypixelAPI.interpret(403, NONE, NONE, NONE, null));
-        assertEquals(0L, HypixelAPI.millisUntilAllowed());
+        assertThrows(BadJsonException.class, () -> interpret(403, NONE, NONE, NONE, null));
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(KEY));
     }
 
     @Test
@@ -88,19 +96,19 @@ class HypixelAPITest {
 
     @Test
     void aRejectedKeyIsToldApart() throws Exception {
-        assertNull(HypixelAPI.interpret(403, NONE, NONE, NONE,
+        assertNull(interpret(403, NONE, NONE, NONE,
                 json("{\"success\":false,\"cause\":\"Invalid API key\"}")));
     }
 
     @Test
     void aSuccessfulStatusWithoutJsonIsABadAnswer() {
-        assertThrows(BadJsonException.class, () -> HypixelAPI.interpret(200, NONE, NONE, NONE, null));
-        assertEquals(0L, HypixelAPI.millisUntilAllowed());
+        assertThrows(BadJsonException.class, () -> interpret(200, NONE, NONE, NONE, null));
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(KEY));
     }
 
     @Test
     void aThrottleInJsonStillWaitsForTheReset() {
-        ApiThrottleException ex = assertThrows(ApiThrottleException.class, () -> HypixelAPI.interpret(429, 0L, 20_000L, NONE,
+        ApiThrottleException ex = assertThrows(ApiThrottleException.class, () -> interpret(429, 0L, 20_000L, NONE,
                 json("{\"success\":false,\"cause\":\"Key throttle\",\"throttle\":true}")));
 
         assertEquals(20_000L, ex.getRetryAfterMs());
@@ -108,11 +116,11 @@ class HypixelAPITest {
 
     @Test
     void anotherFailureInJsonIsAPlainRequestError() {
-        ApiRequestException ex = assertThrows(ApiRequestException.class, () -> HypixelAPI.interpret(400, NONE, NONE, NONE,
+        ApiRequestException ex = assertThrows(ApiRequestException.class, () -> interpret(400, NONE, NONE, NONE,
                 json("{\"success\":false,\"cause\":\"Malformed UUID\"}")));
 
         assertEquals("Malformed UUID", ex.getMessage());
-        assertEquals(0L, HypixelAPI.millisUntilAllowed());
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(KEY));
     }
 
     @Test
@@ -127,5 +135,40 @@ class HypixelAPITest {
         assertEquals(1L, HypixelAPI.cooldownLeft(player, then + HypixelAPI.PLAYER_COOLDOWN_MS - 1L));
         assertEquals(0L, HypixelAPI.cooldownLeft(player, then + HypixelAPI.PLAYER_COOLDOWN_MS));
         assertEquals(0L, HypixelAPI.cooldownLeft(java.util.UUID.randomUUID(), then), "nobody else has to wait");
+    }
+
+    @Test
+    void aThrottledKeyDoesNotHoldUpAnotherOne() {
+        assertThrows(ApiThrottleException.class, () -> interpret(429, 0L, 240_000L, NONE, json(KEY_THROTTLE)));
+
+        assertTrue(HypixelAPI.millisUntilAllowed(KEY) > 200_000L);
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(OTHER_KEY));
+    }
+
+    @Test
+    void aUsedUpWindowIsThatOfTheKey() throws Exception {
+        interpret(200, 0L, 240_000L, NONE, json("{\"success\":true,\"player\":{}}"));
+
+        assertTrue(HypixelAPI.millisUntilAllowed(KEY) > 0L);
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(OTHER_KEY));
+    }
+
+    @Test
+    void aGlobalThrottleAndAnOutageHoldUpEveryKey() {
+        assertThrows(ApiThrottleException.class, () -> interpret(429, NONE, NONE, NONE,
+                json("{\"success\":false,\"throttle\":true,\"global\":true}")));
+        assertTrue(HypixelAPI.millisUntilAllowed(OTHER_KEY) > 0L);
+
+        HypixelAPI.openGate();
+        assertThrows(ApiThrottleException.class, () -> interpret(503, NONE, NONE, NONE, null));
+        assertTrue(HypixelAPI.millisUntilAllowed(OTHER_KEY) > 0L);
+    }
+
+    @Test
+    void aLaterShorterThrottleDoesNotShortenThePause() {
+        assertThrows(ApiThrottleException.class, () -> interpret(429, 0L, 240_000L, NONE, json(KEY_THROTTLE)));
+        assertThrows(ApiThrottleException.class, () -> interpret(429, 0L, 5_000L, NONE, json(KEY_THROTTLE)));
+
+        assertTrue(HypixelAPI.millisUntilAllowed(KEY) > 200_000L);
     }
 }

@@ -44,6 +44,8 @@ public class StatColumnsGui extends GuiScreen {
     private int gamemodeIndex;
     private int titleY;
     private int listTop;
+    /** Set by a click that changed what the buttons show. */
+    private boolean rebuild;
 
     public StatColumnsGui(GuiScreen parent) {
         this.parent = parent;
@@ -168,21 +170,21 @@ public class StatColumnsGui extends GuiScreen {
 
         if (button.id == ID_GAMEMODE) {
             this.gamemodeIndex = (this.gamemodeIndex + 1) % StatColumnLayout.GAMEMODES.length;
-            initGui();
+            this.rebuild = true;
             return;
         }
 
         if (button.id == ID_SORT) {
             layout().cycleSort(gamemode());
             ModConfig.getInstance().save();
-            initGui();
+            this.rebuild = true;
             return;
         }
 
         if (button.id == ID_RESET) {
             layout().resetToDefaults(gamemode());
             ModConfig.getInstance().save();
-            initGui();
+            this.rebuild = true;
             return;
         }
 
@@ -209,6 +211,23 @@ public class StatColumnsGui extends GuiScreen {
 
         if (changed) {
             ModConfig.getInstance().save();
+            this.rebuild = true;
+        }
+    }
+
+    /**
+     * The game walks the button list while it handles a click. Rebuilt in the middle of that, a
+     * button that moved under the mouse would be pressed by the same click - so it is done after.
+     */
+    @Override
+    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) {
+        super.mouseClicked(mouseX, mouseY, mouseButton);
+        rebuildIfNeeded();
+    }
+
+    void rebuildIfNeeded() {
+        if (this.rebuild) {
+            this.rebuild = false;
             initGui();
         }
     }

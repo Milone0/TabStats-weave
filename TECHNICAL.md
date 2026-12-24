@@ -268,7 +268,8 @@ a looked-up player is usually not in the same game.
 - `HP` comes from the first objective in the tab list (display slot 0) or under the name tags
   (slot 2) that `HealthLabels` accepts - drawn as hearts, or titled `❤`/`♥`/`hp`/`health`.
   The client is never sent an objective's criteria, so the title is all there is to go by.
-  Without one, the player entity's health plus absorption, within render distance only.
+  Without one, or with a score of 0, the player entity's health plus absorption, within render
+  distance only. A 0 says nothing, as the game creates it itself when it draws a score it was never sent.
 - `PING` shows the tab entry's latency when it is above 1. In a Hypixel game it never is, and
   the real latency of other players reaches the client nowhere else, so `PingCache` asks
   `bordic.xyz/api/v2/resources/ping?uuid=` (no key; one entry per day with min/avg/max) and
@@ -514,7 +515,7 @@ breath as the new world, before the tick that would otherwise notice it.
 one a second (`ChatQueue`); a world change drops whatever has not been sent. `ShoutRequest` reads
 the words behind it: teams, names, `all`, or nothing for the players the rules in `ShoutSettings`
 call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
-puts it together. A named player whose lookup failed is left out, and only the player is told why.
+puts it together. A player whose lookup failed is left out, named or not, and only the player is told.
 
 `/sw shout` and `/duels shout` do the same with minimums of their own. They read teams off the tab
 prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
@@ -550,7 +551,8 @@ sidebar says Bed Wars:
   killer in theirs. Final kills and deaths are not part of the KDR, as on Hypixel.
 - `BED DESTRUCTION > Blue Bed was ... by Klaus!`, or `Your Bed` for the player's own.
 - The end banner, headed `Bed Wars`, names the winners above `1st Killer`. Leaving after the
-  final death counts as a loss; leaving before it counts as nothing.
+  final death counts as a loss, and so does disconnecting or closing the game then; leaving before
+  it counts as nothing.
 
 A line with `: ` in it was written by a player and is skipped. `You are now nicked as ...` is
 followed, since the lines then name the nick. A nick from before the start is not known.
@@ -587,7 +589,8 @@ nothing. Teams come from `GameTeams`, which reads them off the tab list's prefix
 
 **Bed Alert** (`BedAlertListener`) warns, with a sound, when an enemy comes within 30 blocks of
 the player's bed, and again only after they were 36 blocks away (`ApproachTracker`). The bed is
-the one nearest to the spawn, looked for during the first 10 s of the game. Once it is broken
+the one nearest to the spawn, looked for during the first 10 s of the game (`BedWatch`), also while
+the alert is off, so that it can be switched on at any time. Once it is broken
 the alert is done for that game. A bed whose chunk the client does not have right now does not
 count as broken.
 
@@ -721,7 +724,9 @@ then, as the file may hold keys it does not know. A save that could not read or 
 up for the same way. Settings changed in the menu before the late read give way to those in the file;
 keys do not. After three failed retries in a row `ModConfig.retry` says so in the chat, once per
 lock and as soon as there is a player to tell. Every save first takes over keys edited in the file
-by hand, except for those set in the menu since. A file that can be read but is no valid JSON is
+by hand, except for those set in the menu since. Of the other settings it writes only those changed in
+the menu since the last save and leaves the rest as the file has them (`ModConfig.merged`), so a hand edit
+or a second game running at the same time is not undone. Such an edit takes effect with the next start. A file that can be read but is no valid JSON is
 another matter: its keys are picked out and a copy is kept as `config.json.broken`.
 
 **The Windows installer** (`installer/Install-TabStats.bat`) is a batch file that runs the
@@ -849,7 +854,8 @@ before decompiling anything.
   `RateLimit-Remaining` still being above 0, and throws `PlayerCooldownException`, which
   retries just that player once its 60 s are over. Treating both alike paused everything for the rest of
   the window whenever `/bw` had just fetched the party, so the pre-game lobby went by without
-  stats. The stat world also takes over a fresh `/bw` result by UUID
+  stats. A used-up window pauses only the key it belongs to (`KEY_PAUSES`), so a new key works at
+  once; a global throttle or an outage pauses every key. The stat world also takes over a fresh `/bw` result by UUID
   (`PlayerLookup.getRecentByUuid`), so that path no longer asks twice at all.
 - **`jvm_arguments` lives in SQLite.** A launcher schema migration, or deleting and
   recreating the profile, drops the setting. Running the installer again restores it, or it

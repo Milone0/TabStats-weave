@@ -364,4 +364,19 @@ class StatWorldLoadTest {
         assertEquals(2, this.environment.asked.size());
         assertFalse(this.world.getPlayerByUUID(HANS).isFromCache());
     }
+
+    @Test
+    void aRealPlayerIsLoadedThoughANickOfThatNameIsKnown() {
+        UUID nickId = UUID.fromString("44444444-4444-1444-8444-444444444444");
+        HPlayer nick = new HPlayer(nickId, "Hans");
+        nick.setNicked(true);
+        this.world.addPlayer(nickId, nick);
+        answer(StatWorldLoadTest::stats);
+
+        assertTrue(ensureHans());
+        this.environment.runAll();
+
+        assertEquals(Collections.singletonList(HANS), this.environment.asked);
+        assertFalse(this.world.getPlayerByUUID(HANS).isNicked());
+    }
 }

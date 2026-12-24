@@ -375,4 +375,82 @@ class ModConfigTest {
         config.retry(2);
         assertEquals(1, config.told.size());
     }
+
+    @Test
+    void aSaveKeepsSettingsEditedByHand() throws IOException {
+        ModConfig config = loaded();
+        write(configFile(), "{ \"BedAlert\": true, \"TagSources\": [\"urchin\"], \"StatsSource\": \"bordic\","
+                + " \"Shout\": { \"MatchAll\": true, \"Minimums\": { \"FKDR\": 9 } }, \"FromALaterVersion\": 5 }");
+
+        config.setObsidianAlertEnabled(true);
+        config.getShoutSettings().setAutoShout(true);
+        config.save();
+        // A second one knows of no edit any more, and must not undo it either
+        config.setXadiaVerifiedOnly(false);
+        config.save();
+
+        assertTrue(saved().get("BedAlert").getAsBoolean());
+        assertEquals("urchin", saved().get("TagSources").getAsJsonArray().get(0).getAsString());
+        assertEquals(5, saved().get("FromALaterVersion").getAsInt());
+        assertTrue(saved().get("ObsidianAlert").getAsBoolean());
+        assertFalse(saved().get("XadiaVerifiedOnly").getAsBoolean());
+        JsonObject shout = saved().getAsJsonObject("Shout");
+        assertTrue(shout.get("AutoShout").getAsBoolean());
+        assertTrue(shout.get("MatchAll").getAsBoolean());
+        assertEquals(9.0, shout.getAsJsonObject("Minimums").get("FKDR").getAsDouble());
+        assertFalse(shout.getAsJsonObject("Minimums").has("STAR"), "a rule removed by hand stays removed");
+    }
+
+    @Test
+    void aFileRepairedWhileTheGameRunsIsNotReplacedByDefaults() throws IOException {
+        write(configFile(), "{ \"ApiKey\": \"hypixel-key\" \"BedAlert\": true }");
+        ModConfig config = loaded();
+        write(configFile(), "{ \"ApiKey\": \"hypixel-key\", \"BedAlert\": true }");
+        assertEquals("hypixel-key", config.getApiKey());
+
+        config.setObsidianAlertEnabled(true);
+        config.save();
+
+        assertTrue(saved().get("BedAlert").getAsBoolean());
+        assertTrue(saved().get("ObsidianAlert").getAsBoolean());
+    }
+
+    @Test
+    void twoGamesAtOnceKeepEachOthersSettings() throws IOException {
+        ModConfig first = loaded();
+        ModConfig second = loaded();
+        second.setBedAlertEnabled(true);
+        second.setTagSourceEnabled(TagSource.URCHIN, true);
+        second.getStatColumns().toggle("BEDWARS", 0);
+        second.save();
+        assertTrue(configFile().setLastModified(System.currentTimeMillis() + 5_000L));
+
+        first.setModEnabled(false);
+        first.getStatColumns().toggle("DUELS", 0);
+        first.save();
+
+        ModConfig after = loaded();
+        assertFalse(after.isModEnabled());
+        assertTrue(after.isBedAlertEnabled());
+        assertEquals(1, saved().get("TagSources").getAsJsonArray().size());
+        assertFalse(after.getStatColumns().getColumns("BEDWARS").get(0).isEnabled());
+        assertFalse(after.getStatColumns().getColumns("DUELS").get(0).isEnabled());
+    }
+
+    @Test
+    void aSettingChangedInTheMenuWinsOverTheFileAndCanBeSetBack() throws IOException {
+        ModConfig config = loaded();
+        write(configFile(), "{ \"BedAlert\": false, \"TabSort\": { \"DUELS\": \"WS\" } }");
+        config.setBedAlertEnabled(true);
+        config.getStatColumns().cycleSort("BEDWARS");
+        config.save();
+        assertTrue(saved().get("BedAlert").getAsBoolean());
+        assertTrue(saved().getAsJsonObject("TabSort").has("BEDWARS"));
+
+        config.setBedAlertEnabled(false);
+        config.getStatColumns().resetToDefaults("BEDWARS");
+        config.save();
+        assertFalse(saved().get("BedAlert").getAsBoolean());
+        assertFalse(saved().getAsJsonObject("TabSort").has("BEDWARS"));
+    }
 }

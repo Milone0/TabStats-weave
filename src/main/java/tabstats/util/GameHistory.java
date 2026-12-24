@@ -96,17 +96,19 @@ public final class GameHistory {
 
     /** @param gamemode one of the names in {@link Gamemodes} */
     public static synchronized GameHistory of(String gamemode) {
-        GameHistory history = BY_GAMEMODE.get(gamemode);
-        if (history == null) {
-            history = new GameHistory(
+        GameHistory created = BY_GAMEMODE.get(gamemode);
+        if (created == null) {
+            created = new GameHistory(
                     new File(ModConfig.getInstance().getFile().getAbsoluteFile().getParentFile(),
                             gamemode.toLowerCase(Locale.ROOT) + FILENAME_END),
                     save -> Handler.schedule(save, SAVE_DELAY_MS));
+            final GameHistory history = created;
             /* The game may be closed before the delay is over. */
-            Runtime.getRuntime().addShutdownHook(new Thread(history::save, "TabStats-History"));
-            BY_GAMEMODE.put(gamemode, history);
+            Runtime.getRuntime().addShutdownHook(new Thread(
+                    () -> history.close(SessionStats.of(gamemode), System.currentTimeMillis()), "TabStats-History"));
+            BY_GAMEMODE.put(gamemode, created);
         }
-        return history;
+        return created;
     }
 
     /** Does not touch the file, so it is fine on the client thread. */
@@ -142,6 +144,14 @@ public final class GameHistory {
             }
         }
         return total;
+    }
+
+    /** The game is being closed: a game the player was already out of is lost now, and everything is written. */
+    void close(SessionStats session, long now) {
+        if (session != null) {
+            session.leave(now);
+        }
+        save();
     }
 
     synchronized void save() {

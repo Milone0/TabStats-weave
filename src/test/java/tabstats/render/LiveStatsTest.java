@@ -1,10 +1,22 @@
 package tabstats.render;
 
+import com.mojang.authlib.GameProfile;
+import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.scoreboard.IScoreObjectiveCriteria;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.Scoreboard;
 import org.junit.jupiter.api.Test;
+import tabstats.config.StatColumnLayout;
+import tabstats.playerapi.api.stats.Stat;
 import tabstats.util.ChatColor;
+import tabstats.util.StatFormatting;
+
+import java.util.Collections;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LiveStatsTest {
     @Test
@@ -31,5 +43,21 @@ class LiveStatsTest {
         assertEquals(ChatColor.GRAY + "×2", LiveStats.seenText(2));
         assertEquals(ChatColor.GOLD + "×3", LiveStats.seenText(3));
         assertEquals(ChatColor.RED + "×5", LiveStats.seenText(5));
+    }
+
+    @Test
+    void aScoreThatOnlyReadingItCreatedIsNoHealth() {
+        Scoreboard scoreboard = new Scoreboard();
+        ScoreObjective objective = scoreboard.addScoreObjective("health", IScoreObjectiveCriteria.DUMMY);
+        LiveStats live = new LiveStats(true, false, false, false, null, scoreboard, objective);
+        NetworkPlayerInfo hans = new NetworkPlayerInfo(new GameProfile(UUID.randomUUID(), "Hans"));
+
+        // What drawing the tab does
+        assertEquals(0, scoreboard.getValueFromObjective("Hans", objective).getScorePoints());
+        assertTrue(live.addTo(Collections.<String, Stat>emptyMap(), hans, null, null).isEmpty());
+
+        scoreboard.getValueFromObjective("Hans", objective).setScorePoints(20);
+        Stat health = live.addTo(Collections.<String, Stat>emptyMap(), hans, null, null).get(StatColumnLayout.HP);
+        assertEquals(ChatColor.GREEN + "20", StatFormatting.valueOf(health));
     }
 }

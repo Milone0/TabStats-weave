@@ -15,7 +15,7 @@ import java.util.Set;
 
 /** One player the way a shout reports them: team, name and the stats the tab shows, as plain text. */
 public final class ShoutPlayer {
-    private enum State { LOADING, NICKED, NO_STATS, OK }
+    private enum State { LOADING, FAILED, NICKED, NO_STATS, OK }
 
     private final String name;
     private final String team;
@@ -52,6 +52,11 @@ public final class ShoutPlayer {
 
         if (player == null) {
             return bare(name, team, self, State.LOADING);
+        }
+
+        if (!player.hasGameData()) {
+            /* The lookup gave up, which says nothing about the player. */
+            return bare(name, team, self, State.FAILED);
         }
 
         List<String> shown = new ArrayList<>();
@@ -118,6 +123,11 @@ public final class ShoutPlayer {
         return this.state != State.LOADING;
     }
 
+    /** Whether the stats could not be loaded, so that nothing is known about the player. */
+    public boolean isFailed() {
+        return this.state == State.FAILED;
+    }
+
     /** Nicked or tagged by a blacklist: worth a warning whatever the stats say. */
     public boolean isFlagged() {
         return this.state == State.NICKED || hasTag(this.tag);
@@ -144,6 +154,8 @@ public final class ShoutPlayer {
      */
     public String describe(boolean withTag) {
         switch (this.state) {
+            case FAILED:
+                return this.name + " (lookup failed)";
             case LOADING:
                 return this.name + " (loading)";
             case NICKED:

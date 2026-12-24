@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -71,6 +72,10 @@ public class ModConfig {
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
     private long configLastLoaded = -1L;
+    /** What config.json held when it was last read or written; null when that was no valid JSON. */
+    private JsonObject onDisk;
+    /** The settings in use when they were last read or written, to tell which were changed since. */
+    private JsonObject lastInUse;
     /** Whether the settings came from config.json. Until then they are only defaults, and never saved over it. */
     private boolean settingsRead;
     /** A save that is still to be made up for, because config.json could not be read or written. */
@@ -310,6 +315,7 @@ public class ModConfig {
             this.urchinApiKey = freshUrchinKey;
             this.xadiaApiKey = freshXadiaKey;
             this.configLastLoaded = modified;
+            this.onDisk = config;
 
             // What a source said under the old key is not what it says under this one
             if (urchinEdited) BlacklistTags.forget(TagSource.URCHIN);
@@ -327,6 +333,63 @@ public class ModConfig {
     /** A key as config.json has it, or the one in use when that was set in the menu and not saved yet. */
     private String currentKey(JsonObject config, ModConfigNames name, String current) {
         return this.unsavedKeys.contains(name) ? current : getString(config, name);
+    }
+
+    /**
+     * What to write to config.json: each setting changed here since the last save, and for every
+     * other what the file says. So neither a hand edit nor a second game running at the same time is
+     * undone by a save that is about something else.
+     */
+    private JsonObject merged(JsonObject current) {
+        JsonObject merged = merge(this.lastInUse, current, this.onDisk);
+        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, SHOUT}) {
+            String name = group.toString();
+            merged.add(name, merge(getJsonObject(this.lastInUse, group), current.getAsJsonObject(name),
+                    getJsonObject(this.onDisk, group)));
+        }
+        // These are taken over from the file as soon as they are edited, so the ones in use are right
+        for (ModConfigNames key : new ModConfigNames[]{APIKEY, URCHIN_API_KEY, XADIA_API_KEY}) {
+            merged.add(key.toString(), current.get(key.toString()));
+        }
+        return merged;
+    }
+
+    private static JsonObject merge(JsonObject before, JsonObject current, JsonObject stored) {
+        JsonObject merged = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : current.entrySet()) {
+            String name = entry.getKey();
+            boolean changed = before == null || !entry.getValue().equals(before.get(name));
+            JsonElement other = stored == null ? null : stored.get(name);
+            merged.add(name, changed || other == null || other.isJsonNull() ? entry.getValue() : other);
+        }
+        if (stored != null) {
+            // Unknown here, so from a later version
+            for (Map.Entry<String, JsonElement> entry : stored.entrySet()) {
+                if (!current.has(entry.getKey())) {
+                    merged.add(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        return merged;
+    }
+
+    /** Every setting as it is in use, in the shape of config.json. */
+    private JsonObject inUse() {
+        LinkedHashMap<String, Object> map = new LinkedHashMap<>();
+        map.put(MOD_ENABLED.toString(), this.modEnabled);
+        map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
+        map.put(BED_ALERT.toString(), this.bedAlert);
+        map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
+        map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
+        map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
+        map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
+        map.put(XADIA_API_KEY.toString(), this.xadiaApiKey == null ? "" : this.xadiaApiKey);
+        map.put(TAG_SOURCES.toString(), tagSourcesForConfig());
+        map.put(XADIA_VERIFIED_ONLY.toString(), this.xadiaVerifiedOnly);
+        map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());
+        map.put(TAB_SORT.toString(), this.statColumns.sortToSerializable());
+        map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
+        return Handler.getGson().toJsonTree(map).getAsJsonObject();
     }
 
     private void logReadFailure(IOException ex) {
@@ -392,8 +455,10 @@ public class ModConfig {
 
         // One parse for every setting, instead of one per setting
         JsonObject config;
+        JsonObject readable = null;
         try {
             config = readConfig(attempts);
+            readable = config;
         } catch (IOException ex) {
             logReadFailure(ex);
             return false;
@@ -425,6 +490,8 @@ public class ModConfig {
         statColumns.loadSortFrom(getJsonObject(config, TAB_SORT));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
         configLastLoaded = modified;
+        onDisk = readable;
+        lastInUse = inUse();
         settingsRead = true;
         readFailureLogged = false;
         return true;
@@ -535,8 +602,8 @@ public class ModConfig {
     }
 
     /**
-     * Writes everything to config.json. While that cannot be read nothing is written, since it may
-     * hold keys not known here. A save that could not be made is made up for once it can.
+     * Writes the settings changed since the last save to config.json, see {@link #merged}. While that
+     * cannot be read nothing is written, since it may hold keys not known here. A save that could not be made is made up for once it can.
      */
     public synchronized void save() {
         if ((!this.settingsRead && !readSettingsLate()) || !reloadKeysFromDiskIfNeeded()) {
@@ -545,23 +612,13 @@ public class ModConfig {
             return;
         }
 
-        LinkedHashMap<String, Object> map = new LinkedHashMap<>();
-        map.put(MOD_ENABLED.toString(), this.modEnabled);
-        map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
-        map.put(BED_ALERT.toString(), this.bedAlert);
-        map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
-        map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
-        map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
-        map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
-        map.put(XADIA_API_KEY.toString(), this.xadiaApiKey == null ? "" : this.xadiaApiKey);
-        map.put(TAG_SOURCES.toString(), tagSourcesForConfig());
-        map.put(XADIA_VERIFIED_ONLY.toString(), this.xadiaVerifiedOnly);
-        map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());
-        map.put(TAB_SORT.toString(), this.statColumns.sortToSerializable());
-        map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
+        JsonObject current = inUse();
+        JsonObject merged = merged(current);
         File file = getFile();
         try {
-            writeAtomically(file, Handler.getGson().toJson(map));
+            writeAtomically(file, Handler.getGson().toJson(merged));
+            onDisk = merged;
+            lastInUse = current;
             configLastLoaded = file.lastModified();
             unsavedKeys.clear();
             savePending = false;

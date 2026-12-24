@@ -159,4 +159,28 @@ class StatWorldTest {
         assertNull(this.world.getPlayerByUUID(KLAUS));
         assertNull(this.world.getPlayerByName("Klaus"));
     }
+
+    @Test
+    void aNickIsNotTakenForTheRealAccountOfThatNameNorTheOtherWayRound() {
+        UUID nickId = UUID.fromString("33333333-3333-1333-8333-333333333333");
+        HPlayer real = new HPlayer(HANS, "Hans");
+        this.world.addPlayer(HANS, real);
+        assertNull(this.world.getPlayerByIdentity(nickId, "Hans"));
+        assertNull(this.world.getPlayerByIdentity(KLAUS, "Hans"), "two real accounts are two players");
+        assertSame(real, this.world.getPlayerByIdentity(HANS, "Hans"));
+
+        HPlayer nick = new HPlayer(nickId, "Hans");
+        nick.setNicked(true);
+        this.world.addPlayer(nickId, nick);
+        assertNull(this.world.getPlayerByIdentity(KLAUS, "Hans"));
+        assertSame(nick, this.world.getPlayerByIdentity(nickId, "Hans"));
+    }
+
+    @Test
+    void aVersionTwoUuidIsStillFoundByName() {
+        HPlayer real = new HPlayer(HANS, "Hans");
+        this.world.addPlayer(HANS, real);
+
+        assertSame(real, this.world.getPlayerByIdentity(UUID.fromString("33333333-3333-2333-8333-333333333333"), "Hans"));
+    }
 }

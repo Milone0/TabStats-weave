@@ -25,9 +25,12 @@ public class HypixelAPI {
 
     /**
      * No request goes out before this moment. One throttle answer closes the gate for every
-     * caller at once - retrying each player on its own clock would keep the throttle alive.
+     * caller at once - retrying each player on its own clock would keep the throttle alive. This one
+     * is about Hypixel as a whole; a throttle of one key is in {@link #KEY_PAUSES}.
      */
     private static volatile long notBefore;
+    /** Until when a key is throttled. Another key has a request window of its own. */
+    private static final Map<String, Long> KEY_PAUSES = new ConcurrentHashMap<>();
     private static volatile String lastRejectedKey;
     /** Until when Hypixel refuses a player it just handed out, or just refused. */
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
@@ -69,11 +72,13 @@ public class HypixelAPI {
     /** Lifts any pause, so one test does not leave the next waiting. */
     static void openGate() {
         notBefore = 0L;
+        KEY_PAUSES.clear();
     }
 
-    /** How long requests are paused for, 0 when they may go out right away. */
-    public static long millisUntilAllowed() {
-        return Math.max(0L, notBefore - System.currentTimeMillis());
+    /** How long requests with a key are paused for, 0 when they may go out right away. */
+    static long millisUntilAllowed(String apiKey) {
+        long until = Math.max(notBefore, KEY_PAUSES.getOrDefault(apiKey, 0L));
+        return Math.max(0L, until - System.currentTimeMillis());
     }
 
     /**
@@ -122,7 +127,7 @@ public class HypixelAPI {
             throw new PlayerCooldownException(cooldown);
         }
 
-        long wait = millisUntilAllowed();
+        long wait = millisUntilAllowed(apiKey);
         if (wait > 0L) {
             throw new ApiThrottleException(false, wait);
         }
@@ -141,7 +146,7 @@ public class HypixelAPI {
 
         JsonObject whole;
         try {
-            whole = interpret(response.status, response.headerNumber("RateLimit-Remaining"),
+            whole = interpret(apiKey, response.status, response.headerNumber("RateLimit-Remaining"),
                     response.headerSecondsAsMs("RateLimit-Reset"), response.headerSecondsAsMs("Retry-After"), response.json());
         } catch (PlayerCooldownException ex) {
             startCooldown(uuid, System.currentTimeMillis());
@@ -167,15 +172,18 @@ public class HypixelAPI {
     /**
      * What an answer of Hypixel's comes to, the status checked before the body is trusted.
      *
+     * @param apiKey       the key the request was sent with
      * @param remaining    the RateLimit-Remaining header, -1 when there is none
      * @param resetMs      the RateLimit-Reset header in milliseconds, -1 when there is none
      * @param retryAfterMs the Retry-After header in milliseconds, -1 when there is none
      * @param obj          the body, or null when it was missing or no JSON object
      * @return the whole answer, with a non-null "player" object; null when the key was rejected
      */
-    static JsonObject interpret(int status, long remaining, long resetMs, long retryAfterMs, JsonObject obj)
+    static JsonObject interpret(String apiKey, int status, long remaining, long resetMs, long retryAfterMs, JsonObject obj)
             throws PlayerNullException, ApiRequestException, BadJsonException {
-        if (obj == null) {
+        // An error page's throttle may be about the address rather than the key
+        boolean errorPage = obj == null;
+        if (errorPage) {
             /*
              * No JSON: an error page of whatever sits in front of the API, not an answer of
              * Hypixel's own. A 429 is a throttle all the same, and a 5xx means the API is down or
@@ -186,7 +194,7 @@ public class HypixelAPI {
                 obj = new JsonObject();
             } else if (status >= 500) {
                 long pause = retryAfterMs > 0L ? retryAfterMs : DEFAULT_KEY_THROTTLE_MS;
-                closeGate(pause, "HTTP " + status);
+                closeGate(null, pause, "HTTP " + status);
                 throw new ApiThrottleException(false, pause);
             } else {
                 // A 403 included: from a proxy it says nothing about the key, so the source stays
@@ -211,7 +219,7 @@ public class HypixelAPI {
 
         if (remaining == 0L && resetMs > 0L) {
             // The window is used up; asking again before it resets only earns a throttle
-            closeGate(resetMs, "request window used up");
+            closeGate(apiKey, resetMs, "request window used up");
         }
 
         if (!success) {
@@ -219,7 +227,7 @@ public class HypixelAPI {
                 long pause = resetMs > 0L ? resetMs
                         : retryAfterMs > 0L ? retryAfterMs
                         : (global ? DEFAULT_GLOBAL_THROTTLE_MS : DEFAULT_KEY_THROTTLE_MS);
-                closeGate(pause, cause.isEmpty() ? "HTTP " + status : cause);
+                closeGate(global || errorPage ? null : apiKey, pause, cause.isEmpty() ? "HTTP " + status : cause);
                 throw new ApiThrottleException(global, pause);
             }
 
@@ -238,13 +246,18 @@ public class HypixelAPI {
         return obj;
     }
 
-    private static void closeGate(long millis, String reason) {
-        long until = System.currentTimeMillis() + millis;
-        if (until > notBefore) {
-            if (millisUntilAllowed() == 0L) {
-                Log.info("Hypixel API throttled (" + reason + ") - pausing requests for " + (millis / 1000L) + "s");
-            }
-            notBefore = until;
+    /** @param apiKey the key to pause, or null for every one */
+    private static synchronized void closeGate(String apiKey, long millis, String reason) {
+        long now = System.currentTimeMillis();
+        long until = now + millis;
+        if (Math.max(notBefore, apiKey == null ? 0L : KEY_PAUSES.getOrDefault(apiKey, 0L)) <= now) {
+            Log.info("Hypixel API throttled (" + reason + ") - pausing requests for " + (millis / 1000L) + "s");
+        }
+        if (apiKey == null) {
+            notBefore = Math.max(notBefore, until);
+        } else {
+            KEY_PAUSES.values().removeIf(end -> end <= now);
+            KEY_PAUSES.merge(apiKey, until, Math::max);
         }
     }
 

@@ -14,6 +14,7 @@ import tabstats.util.Handler;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -191,6 +192,14 @@ public final class Shouter {
             return;
         }
 
+        List<String> failed = takeOutFailed(picked);
+        if (!failed.isEmpty()) {
+            info(ChatColor.RED + "Left out, their stats could not be loaded: " + String.join(", ", failed));
+        }
+        if (picked.isEmpty()) {
+            return;
+        }
+
         Map<String, List<String>> teams = byTeam(picked, taggedOnly(auto));
         if (!toEveryone) {
             /* One line per player, since a player cannot send a line break inside a message. */
@@ -225,6 +234,24 @@ public final class Shouter {
                 info(ChatColor.WHITE + line);
             }
         }
+    }
+
+    /**
+     * Removes the players whose lookup failed: "(no stats)" would tell the others something about
+     * them that nobody knows.
+     *
+     * @return their names
+     */
+    static List<String> takeOutFailed(List<ShoutPlayer> players) {
+        List<String> names = new ArrayList<>();
+        for (Iterator<ShoutPlayer> left = players.iterator(); left.hasNext(); ) {
+            ShoutPlayer player = left.next();
+            if (player.isFailed()) {
+                names.add(player.getName());
+                left.remove();
+            }
+        }
+        return names;
     }
 
     /** Players grouped by team, the teams in the order they first appear - the order of the tab. */

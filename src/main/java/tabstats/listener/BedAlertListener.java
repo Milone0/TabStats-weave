@@ -13,6 +13,7 @@ import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.util.ApproachTracker;
+import tabstats.util.BedWatch;
 import tabstats.util.ChatColor;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
@@ -42,19 +43,12 @@ public class BedAlertListener {
     /** The bed is looked for this far around the spawn, sideways and up or down. */
     private static final int SEARCH_RADIUS = 20;
     private static final int SEARCH_HEIGHT = 8;
-    /** Long enough for the island's chunks to arrive; after that the player may have left it. */
-    private static final long SEARCH_FOR_MS = 10_000L;
-    private static final int SEARCH_EVERY_TICKS = 20;
     private static final int CHECK_EVERY_TICKS = 4;
     private static final ResourceLocation SOUND = new ResourceLocation("note.pling");
 
     private final ApproachTracker<UUID> tracker = new ApproachTracker<>(ALERT_DISTANCE, REARM_DISTANCE);
+    private final BedWatch<BlockPos> bedWatch = new BedWatch<>();
     private World lastWorld;
-    private BlockPos bed;
-    /** When the game was first seen to have started in this world, 0 before. */
-    private long gameSeenAt;
-    /** Set once there is nothing more to do in this world: no bed found, or it is gone. */
-    private boolean doneThisWorld;
     private int ticks;
 
     @SubscribeEvent
@@ -62,15 +56,15 @@ public class BedAlertListener {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld != this.lastWorld) {
             this.lastWorld = mc.theWorld;
-            reset();
+            this.tracker.reset();
+            this.bedWatch.reset();
         }
 
-        if (this.doneThisWorld || mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
+        if (mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
             return;
         }
 
-        if (!ModConfig.getInstance().isBedAlertEnabled() || !TabStats.isActive()
-                || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
+        if (!TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
             return;
         }
 
@@ -80,34 +74,20 @@ public class BedAlertListener {
             return;
         }
 
-        if (this.bed == null) {
-            findBed(mc);
+        // Also while the alert is off, or switching it on later would find somebody else's bed
+        BlockPos bed = this.bedWatch.update(System.currentTimeMillis(),
+                () -> nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos));
+        if (bed == null || !ModConfig.getInstance().isBedAlertEnabled()) {
+            this.tracker.reset();
             return;
         }
 
-        // Without the "false" the client calls every chunk loaded, and one out of range reads as air
-        if (mc.theWorld.isBlockLoaded(this.bed, false) && mc.theWorld.getBlockState(this.bed).getBlock() != Blocks.bed) {
-            this.doneThisWorld = true;
-            return;
-        }
-
-        warnAbout(mc, ownTeam);
+        warnAbout(mc, ownTeam, bed);
     }
 
-    private void findBed(Minecraft mc) {
-        long now = System.currentTimeMillis();
-        if (this.gameSeenAt == 0L) {
-            this.gameSeenAt = now;
-        }
-
-        if (now - this.gameSeenAt > SEARCH_FOR_MS) {
-            this.doneThisWorld = true;
-            return;
-        }
-
-        if (this.ticks % SEARCH_EVERY_TICKS == 0) {
-            this.bed = nearestBed(mc.theWorld, new BlockPos(mc.thePlayer));
-        }
+    private static boolean isBroken(World world, BlockPos bed) {
+        // Without the "false" the client calls every chunk loaded, and one out of range reads as air
+        return world.isBlockLoaded(bed, false) && world.getBlockState(bed).getBlock() != Blocks.bed;
     }
 
     private static BlockPos nearestBed(World world, BlockPos center) {
@@ -128,10 +108,10 @@ public class BedAlertListener {
         return nearest;
     }
 
-    private void warnAbout(Minecraft mc, String ownTeam) {
-        double x = this.bed.getX() + 0.5;
-        double y = this.bed.getY() + 0.5;
-        double z = this.bed.getZ() + 0.5;
+    private void warnAbout(Minecraft mc, String ownTeam, BlockPos bed) {
+        double x = bed.getX() + 0.5;
+        double y = bed.getY() + 0.5;
+        double z = bed.getZ() + 0.5;
 
         Map<UUID, Double> distances = new LinkedHashMap<>();
         Map<UUID, EntityPlayer> enemies = new LinkedHashMap<>();
@@ -153,12 +133,5 @@ public class BedAlertListener {
                     + ChatColor.GRAY + " blocks from your bed!");
             mc.getSoundHandler().playSound(PositionedSoundRecord.create(SOUND, 1.0F));
         }
-    }
-
-    private void reset() {
-        this.tracker.reset();
-        this.bed = null;
-        this.gameSeenAt = 0L;
-        this.doneThisWorld = false;
     }
 }

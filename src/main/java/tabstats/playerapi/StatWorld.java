@@ -189,6 +189,10 @@ public class StatWorld {
         return this.worldPlayers.get(uuid);
     }
 
+    /**
+     * A cached player by UUID, or else by a name - but only when that can be the same player: a nick
+     * may well be the name of a real account, which is somebody else.
+     */
     public HPlayer getPlayerByIdentity(UUID uuid, String... fallbackName) {
         HPlayer player = this.worldPlayers.get(uuid);
         if (player != null) {
@@ -198,13 +202,24 @@ public class StatWorld {
         if (fallbackName != null) {
             for (String candidate : fallbackName) {
                 HPlayer aliased = getPlayerByName(candidate);
-                if (aliased != null) {
+                if (aliased != null && canBeSame(uuid, aliased)) {
                     return aliased;
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * Whether a player known under another UUID can be the one asked for. A version 2 UUID can stand
+     * for anybody. A real account (version 4) has only the one UUID, and any other is a nick's.
+     */
+    private static boolean canBeSame(UUID uuid, HPlayer known) {
+        if (uuid.version() == 2 || known.getUuid().version() == 2) {
+            return true;
+        }
+        return uuid.version() != 4 && known.isNicked();
     }
 
     /** A cached player by any name they were seen under, ignoring case. */
