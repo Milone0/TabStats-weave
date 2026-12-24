@@ -1,8 +1,8 @@
-# TabStats (Weave port)
+# TabStats-weave
 
 Hypixel stats directly in your 1.8.9 tablist: Bedwars, Duels and Skywars.
 
-This is a port of [DirectivesMods/TabStats](https://github.com/DirectivesMods/TabStats)
+This is a port of [DirectivesMods/TabStats](https://github.com/DirectivesMods/TabStats) 1.3.0
 from Forge to [Weave Loader](https://github.com/Weave-MC/Weave-Loader), so that it runs on
 **Lunar Client 1.8.9**. Upstream closes its README with *"This does not work on Lunar - if
 someone wants to port it to Weave you may."* - this is that port.
@@ -76,7 +76,7 @@ It needs nothing installed besides Lunar: it uses only what Windows or macOS shi
 [Weave releases](https://github.com/Weave-MC/Weave-Loader/releases) and put it somewhere
 permanent. Lunar uses this exact path on every launch.
 
-**2. Install the mod.** Download the `TabStats-*.jar` from the
+**2. Install the mod.** Download the `TabStats-weave-*.jar` from the
 [latest release](https://github.com/Milone0/TabStats-weave/releases/latest). Copy it into
 Weave's mods folder for 1.8.9 (create the folder if needed), and delete any older TabStats
 jar there:

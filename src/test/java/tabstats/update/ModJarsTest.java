@@ -47,7 +47,7 @@ class ModJarsTest {
     void findsOnlyTabStatsJarsInBothFolders() throws IOException {
         write(versionFolder(), "TabStats-1.3.0-weave.7.jar", "old");
         write(versionFolder(), "OtherMod.jar", "x");
-        write(versionFolder(), "TabStats-1.3.0-weave.8.jar.download", "x");
+        write(versionFolder(), "TabStats-weave-1.7.0.jar.download", "x");
         write(this.mods.toFile(), "TabStats-1.2.0.jar", "older");
 
         List<File> jars = ModJars.find(folders());
@@ -58,13 +58,13 @@ class ModJarsTest {
 
     @Test
     void installsWhereTheRunningVersionLies() throws IOException {
-        write(this.mods.toFile(), "TabStats-1.3.0-weave.7.jar", "old");
+        write(this.mods.toFile(), "TabStats-weave-1.7.0.jar", "old");
         write(versionFolder(), "TabStats-1.2.0.jar", "older");
 
         List<File> jars = ModJars.find(folders());
-        assertEquals(this.mods.toFile(), ModJars.installFolder(jars, "1.3.0-weave.7"));
+        assertEquals(this.mods.toFile(), ModJars.installFolder(jars, "1.7.0"));
         assertEquals(versionFolder(), ModJars.installFolder(jars, "9.9.9"));
-        assertNull(ModJars.installFolder(ModJars.find(Arrays.asList(this.mods.resolve("none").toFile())), "1.3.0-weave.7"));
+        assertNull(ModJars.installFolder(ModJars.find(Arrays.asList(this.mods.resolve("none").toFile())), "1.7.0"));
     }
 
     @Test
@@ -73,11 +73,11 @@ class ModJarsTest {
         write(folder, "TabStats-1.3.0-weave.7.jar", "old");
         write(this.mods.toFile(), "TabStats-1.2.0.jar", "older");
         write(folder, "OtherMod.jar", "keep");
-        File download = write(folder, "TabStats-1.3.0-weave.8.jar.download", "new");
+        File download = write(folder, "TabStats-weave-1.7.0.jar.download", "new");
 
-        File installed = ModJars.replace(download, folder, "TabStats-1.3.0-weave.8.jar", folders());
+        File installed = ModJars.replace(download, folder, "TabStats-weave-1.7.0.jar", folders());
 
-        assertEquals(new File(folder, "TabStats-1.3.0-weave.8.jar"), installed);
+        assertEquals(new File(folder, "TabStats-weave-1.7.0.jar"), installed);
         assertEquals("new", read(installed));
         assertFalse(download.exists());
         assertEquals(Arrays.asList(installed), ModJars.find(folders()));
@@ -91,11 +91,11 @@ class ModJarsTest {
 
         File folder = versionFolder();
         File old = write(folder, "TabStats-1.3.0-weave.7.jar", "old");
-        File download = write(folder, "TabStats-1.3.0-weave.8.jar.download", "new");
+        File download = write(folder, "TabStats-weave-1.7.0.jar.download", "new");
 
         try (RandomAccessFile open = new RandomAccessFile(old, "rw"); FileLock ignored = open.getChannel().lock()) {
             assertThrows(IOException.class,
-                    () -> ModJars.replace(download, folder, "TabStats-1.3.0-weave.8.jar", folders()));
+                    () -> ModJars.replace(download, folder, "TabStats-weave-1.7.0.jar", folders()));
         }
 
         assertEquals(Arrays.asList(old), ModJars.find(folders()));

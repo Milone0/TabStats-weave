@@ -45,7 +45,7 @@ jobs:
         with:
           name: TabStats
           path: |
-            build/libs/TabStats-*.jar
+            build/libs/TabStats-weave-*.jar
             !build/libs/*-sources.jar
           if-no-files-found: error
 
@@ -76,9 +76,10 @@ jobs:
       # A draft, so the release notes can be written before /ts update and the installers see it
       - name: Attach the jar to the release
         run: |
-          jar="dist/TabStats-${GITHUB_REF_NAME#v}.jar"
+          version="${GITHUB_REF_NAME#v}"
+          jar="dist/TabStats-weave-$version.jar"
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$jar"
           else
-            gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --draft --title "$GITHUB_REF_NAME"
+            gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --draft --title "TabStats-weave $version"
           fi

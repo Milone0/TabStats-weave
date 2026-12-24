@@ -6,10 +6,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Compares the mod's version strings, like {@code 1.3.0-weave.7}, and the release tags they are
- * published under, like {@code v1.3.0-weave.7}. Only the numbers count, read left to right:
- * {@code 1.3.0-weave.7} is {@code 1, 3, 0, 7}, so a new upstream version beats any weave build of
- * an older one, and the weave build number decides between ports of the same upstream version.
+ * Compares the mod's version strings, like {@code 1.7.0}, and the release tags they are published
+ * under, like {@code v1.7.0}. Only the numbers count, read left to right. That also puts the
+ * versions from before 1.7.0 in their place: {@code 1.3.0-weave.9} is {@code 1, 3, 0, 9}.
  */
 public final class Versions {
     private static final Pattern NUMBER = Pattern.compile("\\d+");

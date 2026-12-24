@@ -54,7 +54,7 @@ public final class ModJars {
      * loaded from somewhere this cannot see, and an update would add a second copy.
      */
     public static File installFolder(List<File> jars, String currentVersion) {
-        String currentName = "TabStats-" + currentVersion + ".jar";
+        String currentName = Release.jarNameOf(currentVersion);
         for (File jar : jars) {
             if (jar.getName().equalsIgnoreCase(currentName)) {
                 return jar.getParentFile();

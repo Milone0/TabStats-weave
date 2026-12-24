@@ -87,8 +87,9 @@ tasks {
         options.release.set(8)
     }
 
-    jar {
-        archiveBaseName.set(projectName)
+    // TabStats-weave-<version>.jar, the name /ts update looks for. The sources jar is named alike.
+    withType<Jar>().configureEach {
+        archiveBaseName.set("TabStats-weave")
     }
 
     test {

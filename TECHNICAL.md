@@ -650,7 +650,7 @@ cd TabStats-weave
 
 The first run downloads Gradle, the Weave artifacts and the Minecraft libraries, and remaps
 the vanilla jar, which takes a few minutes. The result is
-`build/libs/TabStats-<version>.jar`. `build` also runs the unit tests; `./gradlew test`
+`build/libs/TabStats-weave-<version>.jar`. `build` also runs the unit tests; `./gradlew test`
 runs only the tests. If `java` is not on your `PATH`, run
 `JAVA_HOME=/path/to/jdk-17 ./gradlew build`.
 
@@ -748,15 +748,28 @@ A browser download loses that bit and adds quarantine, so the README has it star
 mod jar into `~/.weave/.cache/jars/` and loads the copy, so the jar in the mods folder is not
 held open, not even on Windows (checked 2026-12-21 against a running game: the file opens
 with no sharing allowed). `Updater` asks `api.github.com/repos/Milone0/TabStats-weave/releases/latest`.
-`Versions` compares only the numbers in the version, left to right, so `1.3.1-weave.1` beats
-`1.3.0-weave.12`. The jar is downloaded as `<name>.jar.download`, which Weave skips because it
-only reads `*.jar`. Before anything is replaced it must match the asset's `size` and the
+`Versions` compares only the numbers in the version, left to right, so `1.7.0` also beats the
+`1.3.0-weave.9` of the old numbering. The jar is downloaded as `<name>.jar.download`, which Weave
+skips because it only reads `*.jar`. Before anything is replaced it must match the asset's `size` and the
 `sha256` in its `digest`, and it must open as a zip with `weave.mod.json` and
 `tabstats/TabStats.class` in it. `ModJars.replace` then renames it to its `.jar` name in the
 folder the running version came from, and deletes every other `TabStats-*.jar` in
 `mods/1.8.9` and `mods`. If one of those cannot be deleted, the new jar is deleted again, so
 Weave never finds two copies. The new version loads on the next start. Nothing checks for
 updates without a command.
+
+**Version numbers** are the port's own and say nothing about upstream's. A release with a new
+feature raises the middle number (`1.7.2` -> `1.8.0`), one with only bug fixes the last (`1.7.0` ->
+`1.7.1`). Up to `1.6.0` the jars were built as `1.3.0-weave.1` to `1.3.0-weave.9`, and still call
+themselves that in the game:
+
+| Built as | Version | | Built as | Version |
+|---|---|---|---|---|
+| `1.3.0-weave.1` | `1.0.0` | | `1.3.0-weave.6` | `1.3.0` |
+| `1.3.0-weave.2` | `1.1.0` | | `1.3.0-weave.7` | `1.4.0` |
+| `1.3.0-weave.3` | `1.2.0` | | `1.3.0-weave.8` | `1.5.0` |
+| `1.3.0-weave.4` | `1.2.1` | | `1.3.0-weave.9` | `1.6.0` |
+| `1.3.0-weave.5` | `1.2.2` | | | |
 
 ## 9. Debugging
 

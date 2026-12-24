@@ -25,38 +25,38 @@ class ReleaseTest {
 
     @Test
     void readsTheVersionAndTheJarOfALatestReleaseAnswer() {
-        Release release = Release.parse(json("{\"tag_name\":\"v1.3.0-weave.7\","
-                + "\"html_url\":\"https://github.com/x/releases/tag/v1.3.0-weave.7\",\"assets\":["
-                + asset("TabStats-1.3.0-weave.7.jar", "sha256:" + DIGEST.toUpperCase()) + "]}"));
+        Release release = Release.parse(json("{\"tag_name\":\"v1.7.0\","
+                + "\"html_url\":\"https://github.com/x/releases/tag/v1.7.0\",\"assets\":["
+                + asset("TabStats-weave-1.7.0.jar", "sha256:" + DIGEST.toUpperCase()) + "]}"));
 
         assertNotNull(release);
-        assertEquals("1.3.0-weave.7", release.version);
-        assertEquals("TabStats-1.3.0-weave.7.jar", release.jarName);
-        assertEquals("https://github.com/x/releases/download/t/TabStats-1.3.0-weave.7.jar", release.jarUrl);
+        assertEquals("1.7.0", release.version);
+        assertEquals("TabStats-weave-1.7.0.jar", release.jarName);
+        assertEquals("https://github.com/x/releases/download/t/TabStats-weave-1.7.0.jar", release.jarUrl);
         assertEquals(273443L, release.jarSize);
         assertEquals(DIGEST, release.jarSha256);
-        assertEquals("https://github.com/x/releases/tag/v1.3.0-weave.7", release.pageUrl);
+        assertEquals("https://github.com/x/releases/tag/v1.7.0", release.pageUrl);
     }
 
     @Test
     void theJarNamedAfterTheVersionWinsOverSourcesAndOtherFiles() {
-        Release release = Release.parse(json("{\"tag_name\":\"v1.3.0-weave.8\",\"assets\":["
-                + asset("TabStats-1.3.0-weave.8-sources.jar", null) + ","
+        Release release = Release.parse(json("{\"tag_name\":\"v1.7.0\",\"assets\":["
+                + asset("TabStats-weave-1.7.0-sources.jar", null) + ","
                 + asset("Install-TabStats.bat", null) + ","
                 + asset("TabStats-old-name.jar", null) + ","
-                + asset("TabStats-1.3.0-weave.8.jar", null) + "]}"));
+                + asset("TabStats-weave-1.7.0.jar", null) + "]}"));
 
         assertNotNull(release);
-        assertEquals("TabStats-1.3.0-weave.8.jar", release.jarName);
+        assertEquals("TabStats-weave-1.7.0.jar", release.jarName);
         assertNull(release.jarSha256);
     }
 
     @Test
     void aReleaseWithoutAModJarOrTagIsNone() {
-        assertNull(Release.parse(json("{\"tag_name\":\"v1.3.0-weave.8\",\"assets\":["
-                + asset("TabStats-1.3.0-weave.8-sources.jar", null) + "]}")));
-        assertNull(Release.parse(json("{\"tag_name\":\"v1.3.0-weave.8\"}")));
-        assertNull(Release.parse(json("{\"assets\":[" + asset("TabStats-1.3.0-weave.8.jar", null) + "]}")));
+        assertNull(Release.parse(json("{\"tag_name\":\"v1.7.0\",\"assets\":["
+                + asset("TabStats-weave-1.7.0-sources.jar", null) + "]}")));
+        assertNull(Release.parse(json("{\"tag_name\":\"v1.7.0\"}")));
+        assertNull(Release.parse(json("{\"assets\":[" + asset("TabStats-weave-1.7.0.jar", null) + "]}")));
     }
 
     @Test
@@ -70,6 +70,8 @@ class ReleaseTest {
     @Test
     void onlyTabStatsJarsCountAsTheMod() {
         assertTrue(Release.isModJar("TabStats-1.3.0-weave.7.jar"));
+        assertTrue(Release.isModJar("TabStats-weave-1.7.0.jar"));
+        assertFalse(Release.isModJar("TabStats-weave-1.7.0-sources.jar"));
         assertTrue(Release.isModJar("tabstats-1.3.0.JAR"));
         assertFalse(Release.isModJar("TabStats-1.3.0-weave.7-sources.jar"));
         assertFalse(Release.isModJar("TabStats-1.3.0-weave.7.jar.download"));

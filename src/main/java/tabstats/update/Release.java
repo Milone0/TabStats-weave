@@ -13,7 +13,7 @@ import java.util.Locale;
 public final class Release {
     public final String version;
     public final String pageUrl;
-    /** File name of the jar, e.g. {@code TabStats-1.3.0-weave.7.jar}. */
+    /** File name of the jar, e.g. {@code TabStats-weave-1.7.0.jar}. */
     public final String jarName;
     public final String jarUrl;
     public final long jarSize;
@@ -43,7 +43,7 @@ public final class Release {
         JsonObject jar = null;
         JsonElement assets = release.get("assets");
         if (assets instanceof JsonArray) {
-            String expected = "TabStats-" + version + ".jar";
+            String expected = jarNameOf(version);
             for (JsonElement element : (JsonArray) assets) {
                 if (!element.isJsonObject()) {
                     continue;
@@ -75,7 +75,15 @@ public final class Release {
                 string(jar, "browser_download_url"), size, sha256(string(jar, "digest")));
     }
 
-    /** {@code TabStats-<anything>.jar}, but not a sources or javadoc jar. */
+    /** What the build names the jar of a version. */
+    static String jarNameOf(String version) {
+        return "TabStats-weave-" + version + ".jar";
+    }
+
+    /**
+     * {@code TabStats-<anything>.jar}, but not a sources or javadoc jar. That takes in the jars
+     * from before 1.7.0, named like {@code TabStats-1.3.0-weave.9.jar}, so an update removes them.
+     */
     static boolean isModJar(String name) {
         if (name == null || name.contains("/") || name.contains("\\")) {
             return false;
