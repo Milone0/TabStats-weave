@@ -52,6 +52,27 @@ public final class GameTeams {
     private GameTeams() {
     }
 
+    /**
+     * The player's own team, or null when they have none, as in a pre-game lobby. A nicked player may
+     * not be listed under their real UUID, so failing that by name. Client thread only, in a world.
+     */
+    public static String ownTeam(Minecraft mc) {
+        String team = teamOf(mc, mc.thePlayer.getUniqueID());
+        if (team != null) {
+            return team;
+        }
+
+        for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
+            if (SessionStats.isSelf(info.getGameProfile())) {
+                team = teamOf(info);
+                if (team != null) {
+                    return team;
+                }
+            }
+        }
+        return null;
+    }
+
     /** The team a player is listed under in the tab, or null when they have none. Client thread only, in a world. */
     public static String teamOf(Minecraft mc, UUID id) {
         return teamOf(mc.thePlayer.sendQueue.getPlayerInfo(id));

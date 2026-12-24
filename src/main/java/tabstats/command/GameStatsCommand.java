@@ -414,7 +414,7 @@ public class GameStatsCommand extends Command {
     }
 
     /** The stats the command named, in that order, whether or not the tab list shows them. */
-    private List<Stat> pick(HPlayer player, List<String> statKeys) {
+    List<Stat> pick(HPlayer player, List<String> statKeys) {
         List<Stat> available = StatFormatting.rawStats(player, this.gamemode);
         List<Stat> picked = new ArrayList<>(statKeys.size());
 
@@ -422,11 +422,12 @@ public class GameStatsCommand extends Command {
             Stat stat = StatFormatting.find(available, key);
             String value = StatFormatting.valueOf(stat);
             /*
-             * A stat that was asked for by name is shown either way. One that is there but empty is a
-             * tag the blacklists have not answered for yet, which must not read as "no tag".
+             * A stat that was asked for by name is shown either way. A tag that is there but empty
+             * is one the blacklists have not answered for yet, which must not read as "no tag".
              */
+            boolean pending = stat != null && "TAG".equalsIgnoreCase(key);
             picked.add(!value.trim().isEmpty() ? stat
-                    : new StatString(key, ChatColor.GRAY + (stat == null ? "-" : "...")));
+                    : new StatString(key, ChatColor.GRAY + (pending ? "..." : "-")));
         }
 
         return picked;

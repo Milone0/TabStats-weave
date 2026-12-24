@@ -152,12 +152,11 @@ public final class ShoutText {
             return text;
         }
 
-        int lastGap = -1;
-        for (int gap = text.lastIndexOf(' ', limit); gap > 0; gap = text.lastIndexOf(' ', gap - 1)) {
+        int lastGap = text.lastIndexOf(' ', limit);
+        for (int gap = lastGap; gap > 0; gap = text.lastIndexOf(' ', gap - 1)) {
             if (STAT_AHEAD.matcher(text).region(gap, text.length()).lookingAt()) {
                 return text.substring(0, gap).trim();
             }
-            lastGap = Math.max(lastGap, gap);
         }
         return text.substring(0, lastGap > 0 ? lastGap : limit).trim();
     }

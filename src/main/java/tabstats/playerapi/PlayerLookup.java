@@ -122,7 +122,7 @@ public final class PlayerLookup {
      */
     public static void lookup(String rawName, Callback callback) {
         final String name = rawName == null ? "" : rawName.trim();
-        if (!PlayerNames.isValid(name)) {
+        if (!PlayerNames.isValidAccount(name)) {
             callback.onResult(new Result(name, Status.UNKNOWN_NAME, null));
             return;
         }
@@ -140,7 +140,7 @@ public final class PlayerLookup {
             }
 
             GameProfile listed = fromTabList(name);
-            if (listed != null && listed.getId().version() == 1) {
+            if (listed != null && PlayerNames.isNick(listed.getId())) {
                 /* Version 1 UUIDs are always nicks on Hypixel - Mojang would hand out a stranger. */
                 callback.onResult(new Result(listed.getName(), Status.UNKNOWN_NAME, null));
                 return;
@@ -224,11 +224,10 @@ public final class PlayerLookup {
 
         try {
             JsonObject wholeObject = new HypixelAPI().getWholeObject(uuid);
-            HPlayer player = HPlayer.fromApi(uuid, resolvedName, wholeObject);
+            HPlayer player = HPlayer.fromApi(uuid, resolvedName, wholeObject).named(resolvedName);
 
             remember(name, player, askedIn);
             remember(resolvedName, player, askedIn);
-            // Not the name from the answer: that one is older after a rename
             return new Result(resolvedName, Status.OK, player);
         } catch (NotCachedException ex) {
             return new Result(resolvedName, Status.NOT_CACHED, null);

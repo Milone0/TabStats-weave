@@ -51,7 +51,7 @@ public class HypixelAPI {
 
         HttpGet request = new HttpGet(String.format(PLAYER_ENDPOINT, KeyCheck.PROBE_UUID));
         request.addHeader("Accept", "application/json");
-        request.addHeader("API-Key", key);
+        request.addHeader(Http.API_KEY, key);
         try {
             KeyCheck result = keyCheckOf(Http.execute(request));
             if (result == KeyCheck.VALID) {
@@ -81,8 +81,12 @@ public class HypixelAPI {
 
     /** How long requests with a key are paused for, 0 when they may go out right away. */
     static long millisUntilAllowed(String apiKey) {
-        long until = Math.max(notBefore, KEY_PAUSES.getOrDefault(apiKey, 0L));
-        return Math.max(0L, until - System.currentTimeMillis());
+        return Math.max(0L, pausedUntil(apiKey) - System.currentTimeMillis());
+    }
+
+    /** @param apiKey null for what holds for every key */
+    private static long pausedUntil(String apiKey) {
+        return Math.max(notBefore, apiKey == null ? 0L : KEY_PAUSES.getOrDefault(apiKey, 0L));
     }
 
     /**
@@ -172,7 +176,7 @@ public class HypixelAPI {
         HttpGet request = new HttpGet(String.format(PLAYER_ENDPOINT, uuid.toString().replace("-", "")));
         request.addHeader("Accept", "application/json");
         // A header rather than a query parameter, so the key never ends up in a logged URL
-        request.addHeader("API-Key", apiKey);
+        request.addHeader(Http.API_KEY, apiKey);
 
         Http.Response response;
         try {
@@ -291,7 +295,7 @@ public class HypixelAPI {
     private static synchronized void closeGate(String apiKey, long millis, String reason) {
         long now = System.currentTimeMillis();
         long until = now + millis;
-        if (Math.max(notBefore, apiKey == null ? 0L : KEY_PAUSES.getOrDefault(apiKey, 0L)) <= now) {
+        if (pausedUntil(apiKey) <= now) {
             Log.info("Hypixel API throttled (" + reason + ") - pausing requests for " + (millis / 1000L) + "s");
         }
         if (apiKey == null) {

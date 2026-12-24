@@ -1,5 +1,6 @@
 package tabstats.util;
 
+import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 
 import java.lang.ref.WeakReference;
@@ -209,6 +210,12 @@ public abstract class SessionStats {
     public static boolean isSelf(String name) {
         Minecraft mc = Minecraft.getMinecraft();
         return name != null && mc.thePlayer != null && isOwn(name, mc.thePlayer.getName());
+    }
+
+    /** The same for an entry of the tab list, which for a nicked player may not have their real UUID. */
+    public static boolean isSelf(GameProfile profile) {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.thePlayer != null && mc.thePlayer.getUniqueID().equals(profile.getId()) || isSelf(profile.getName());
     }
 
     /** Whether a name is the player's own: the real one, or the nick they were seen taking. */

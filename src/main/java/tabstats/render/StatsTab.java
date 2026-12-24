@@ -74,6 +74,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private long lastRenderedAt;
     private final TabRows rows;
     /** Pixel widths of stat values. They hardly change between frames, and measuring is not free. */
+    private final WrappedText headerText = new WrappedText();
+    private final WrappedText footerText = new WrappedText();
     private final Map<String, Integer> textWidths = new HashMap<>();
     private static final int MAX_CACHED_WIDTHS = 4096;
     /** The vanilla copies of these are private, so the hearts animation keeps its own. */
@@ -116,6 +118,8 @@ public class StatsTab extends GuiPlayerTabOverlay {
             this.lastTimeOpened = Minecraft.getSystemTime();
             // The font may have changed since: another language, or a resource pack
             this.textWidths.clear();
+            this.headerText.forget();
+            this.footerText.forget();
         }
         this.beingRendered = willBeRendered;
     }
@@ -192,7 +196,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
         // As wide as vanilla lets the header and footer get before it wraps them
         int maxLineWidth = scaledRes.getScaledWidth() - 50;
-        TextBlock headerBlock = createTextBlock(this.renderHeaderFooter ? this.header : null, maxLineWidth);
+        TextBlock headerBlock = this.headerText.get(this.renderHeaderFooter ? this.header : null, maxLineWidth);
         String partyLine = preGame ? partyLine() : null;
         if (partyLine != null) {
             headerBlock = headerBlock.withLine(partyLine, textWidth(partyLine));
@@ -201,7 +205,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
         if (cacheLine != null) {
             headerBlock = headerBlock.withLine(cacheLine, textWidth(cacheLine));
         }
-        TextBlock footerBlock = createTextBlock(this.renderHeaderFooter ? this.footer : null, maxLineWidth);
+        TextBlock footerBlock = this.footerText.get(this.renderHeaderFooter ? this.footer : null, maxLineWidth);
         int headerHeight = headerBlock.height(fontHeight);
         int footerHeight = footerBlock.height(fontHeight);
         int footerSpacing = footerBlock.hasLines() ? 1 : 0;
@@ -434,6 +438,28 @@ public class StatsTab extends GuiPlayerTabOverlay {
         int count = LobbyParties.get().fullParties(teamSize, SessionStats::isSelf, System.currentTimeMillis());
         return ChatColor.GOLD + "Full parties: " + (count > 0 ? ChatColor.RED : ChatColor.WHITE) + count
                 + ChatColor.DARK_GRAY + " (" + teamSize + " players each, since you joined)";
+    }
+
+    /** The header or footer as last wrapped, which would otherwise be done again for every frame. */
+    private final class WrappedText {
+        private IChatComponent component;
+        private int maxLineWidth;
+        private TextBlock block;
+
+        TextBlock get(IChatComponent component, int maxLineWidth) {
+            // By identity: the server sends a new one for every change
+            if (this.block == null || this.component != component || this.maxLineWidth != maxLineWidth) {
+                this.component = component;
+                this.maxLineWidth = maxLineWidth;
+                this.block = createTextBlock(component, maxLineWidth);
+            }
+            return this.block;
+        }
+
+        void forget() {
+            this.component = null;
+            this.block = null;
+        }
     }
 
     private TextBlock createTextBlock(IChatComponent component, int maxLineWidth) {

@@ -12,6 +12,7 @@ import tabstats.shout.Shouter;
 import tabstats.shout.TabSnapshot;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
+import tabstats.util.LobbyParties;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -38,6 +39,8 @@ public class AutoShoutListener {
     private boolean doneThisWorld;
     private long teamsSeenAt;
     private int ticks;
+    /** Whether this world was a pre-game lobby first. */
+    private boolean sawLobby;
     /** The server of the last game that was seen to, and when: coming back into it is not a new game. */
     private String lastServer;
     private long lastServerAt;
@@ -49,7 +52,12 @@ public class AutoShoutListener {
             this.lastWorld = mc.theWorld;
             this.doneThisWorld = false;
             this.teamsSeenAt = 0L;
+            this.sawLobby = false;
         }
+
+        LobbyParties parties = LobbyParties.get();
+        parties.enterWorld(mc.theWorld);
+        this.sawLobby |= parties.isWaiting();
 
         if (this.doneThisWorld || mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
             return;
@@ -81,7 +89,7 @@ public class AutoShoutListener {
 
         this.doneThisWorld = true;
         String server = HypixelLocation.server();
-        boolean cameBack = isSameGame(server, this.lastServer, now - this.lastServerAt);
+        boolean cameBack = isSameGame(server, this.lastServer, now - this.lastServerAt, this.sawLobby);
         this.lastServer = server;
         this.lastServerAt = now;
         if (cameBack) {
@@ -93,9 +101,12 @@ public class AutoShoutListener {
         Shouter.run(Gamemodes.BEDWARS, new String[0], false, true);
     }
 
-    /** Hypixel uses the name of a server again for a later game, so it only counts for as long as a game may last. */
-    static boolean isSameGame(String server, String lastServer, long sinceLast) {
-        return server != null && server.equals(lastServer) && sinceLast < MAX_GAME_MS;
+    /**
+     * Hypixel uses the name of a server again for a later game, so it only counts for as long as a
+     * game may last - and not when the player was there before the start, which makes it a new one.
+     */
+    static boolean isSameGame(String server, String lastServer, long sinceLast, boolean sawLobby) {
+        return !sawLobby && server != null && server.equals(lastServer) && sinceLast < MAX_GAME_MS;
     }
 
     private static List<String> teamOfEachPlayer(TabSnapshot snapshot) {

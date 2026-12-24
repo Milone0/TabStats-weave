@@ -12,6 +12,7 @@ import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
 import tabstats.render.StatsTab;
 import tabstats.util.GameTeams;
+import tabstats.util.PlayerNames;
 import tabstats.util.SessionStats;
 
 import java.util.ArrayList;
@@ -47,7 +48,6 @@ public final class TabSnapshot {
             return new TabSnapshot(Collections.<ShoutPlayer>emptyList(), null);
         }
 
-        UUID selfId = mc.thePlayer.getUniqueID();
         String ownTeam = null;
         List<ShoutPlayer> players = new ArrayList<>();
         Set<UUID> listedIds = new HashSet<>();
@@ -59,7 +59,7 @@ public final class TabSnapshot {
             listedNames.add(profile.getName().toLowerCase(Locale.ROOT));
 
             String team = GameTeams.teamOf(info);
-            boolean self = profile.getId().equals(selfId) || SessionStats.isSelf(profile.getName());
+            boolean self = SessionStats.isSelf(profile);
             if (self) {
                 ownTeam = team;
             }
@@ -75,7 +75,7 @@ public final class TabSnapshot {
             IChatComponent displayName = info.getDisplayName();
             HPlayer player = statWorld.getPlayerByIdentity(profile.getId(),
                     displayName != null ? displayName.getFormattedText() : null, profile.getName());
-            players.add(ShoutPlayer.of(profile.getName(), team, self, player, gamemode, isNick(profile.getId())));
+            players.add(ShoutPlayer.of(profile.getName(), team, self, player, gamemode, PlayerNames.isNick(profile.getId())));
         }
 
         /* The pre-game lobby: players the server hides, known only from what they wrote. */
@@ -91,11 +91,6 @@ public final class TabSnapshot {
         }
 
         return new TabSnapshot(Collections.unmodifiableList(players), ownTeam);
-    }
-
-    /** On Hypixel a version 1 UUID is always a nick's, so there are no stats to wait for. */
-    static boolean isNick(UUID uuid) {
-        return uuid.version() == 1;
     }
 
     public List<ShoutPlayer> getPlayers() {

@@ -13,6 +13,13 @@ final class Screens {
     private Screens() {
     }
 
+    static <T extends GuiScreen> T open(T screen, int width, int height) {
+        screen.width = width;
+        screen.height = height;
+        screen.initGui();
+        return screen;
+    }
+
     @SuppressWarnings("unchecked")
     static List<GuiButton> buttons(GuiScreen screen) throws ReflectiveOperationException {
         Field buttons = GuiScreen.class.getDeclaredField("buttonList");

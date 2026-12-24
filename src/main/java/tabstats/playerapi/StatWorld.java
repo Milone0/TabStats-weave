@@ -42,7 +42,7 @@ public class StatWorld {
      * The name lookups under way, keyed likewise. One that is no longer in here when its answer comes
      * was called off: the player quit, or the lobby was left. Changed under the lock of {@link #chatRevealed}.
      */
-    private final Map<String, Object> chatLookups = new ConcurrentHashMap<>();
+    private final Map<String, NameLookup> chatLookups = new ConcurrentHashMap<>();
     /**
      * When the current world was joined. A new world is a new game, and stats loaded before it
      * miss whatever has been played since - the winstreak above all.
@@ -426,7 +426,7 @@ public class StatWorld {
         }
 
         String key = trimmed.toLowerCase(Locale.ROOT);
-        Object lookup = new Object();
+        NameLookup lookup = new NameLookup(retries);
         synchronized (this.chatRevealed) {
             if (this.chatRevealed.containsKey(key) || this.chatRevealed.size() >= MAX_CHAT_REVEALED) {
                 return;
@@ -439,26 +439,49 @@ public class StatWorld {
                 return;
             }
 
-            if (this.chatLookups.putIfAbsent(key, lookup) != null) {
+            NameLookup running = this.chatLookups.putIfAbsent(key, lookup);
+            if (running != null) {
+                // A party member who also wrote something is still worth the retries
+                running.retries = Math.max(running.retries, retries);
                 return;
             }
         }
 
-        this.environment.schedule(() -> lookUpRevealed(trimmed, key, lookup, retries), 0L);
+        this.environment.schedule(() -> lookUpRevealed(trimmed, key, lookup), 0L);
     }
 
-    private void lookUpRevealed(String name, String key, Object lookup, int retries) {
+    private void lookUpRevealed(String name, String key, NameLookup lookup) {
         MojangAPI.Profile profile = MojangAPI.Profile.FAILED;
         try {
             profile = this.environment.lookUpName(name);
         } finally {
             if (!profile.failed()) {
                 finishReveal(key, lookup, revealed(name, key, profile));
-            } else if (retries <= 0) {
-                finishReveal(key, lookup, null);
-            } else if (this.chatLookups.get(key) == lookup) {
-                this.environment.schedule(() -> lookUpRevealed(name, key, lookup, retries - 1), PARTY_RETRY_MS);
+            } else if (retryLater(key, lookup)) {
+                this.environment.schedule(() -> lookUpRevealed(name, key, lookup), PARTY_RETRY_MS);
             }
+        }
+    }
+
+    /** Uses up one retry of a failed lookup. Without any left, or when nobody waits for it any more, it ends. */
+    private boolean retryLater(String key, NameLookup lookup) {
+        synchronized (this.chatRevealed) {
+            if (lookup.retries <= 0) {
+                this.chatLookups.remove(key, lookup);
+                return false;
+            }
+            lookup.retries--;
+            return this.chatLookups.get(key) == lookup;
+        }
+    }
+
+    /** A name from the chat being looked up. */
+    private static final class NameLookup {
+        /** How often it is repeated when it fails. Guarded by {@link #chatRevealed}. */
+        private int retries;
+
+        private NameLookup(int retries) {
+            this.retries = retries;
         }
     }
 
@@ -478,12 +501,10 @@ public class StatWorld {
 
     /**
      * Ends a lookup, and adds its player unless they, or this client, have left the lobby meanwhile.
-     *
-     * @param player null when the lookup came to nothing
      */
-    private void finishReveal(String key, Object lookup, ChatRevealedPlayer player) {
+    private void finishReveal(String key, NameLookup lookup, ChatRevealedPlayer player) {
         synchronized (this.chatRevealed) {
-            if (this.chatLookups.remove(key, lookup) && player != null) {
+            if (this.chatLookups.remove(key, lookup)) {
                 addRevealed(key, player);
             }
         }

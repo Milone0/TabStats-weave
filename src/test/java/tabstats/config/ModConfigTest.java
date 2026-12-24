@@ -481,4 +481,28 @@ class ModConfigTest {
     private String permissions() throws IOException {
         return java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(configFile().toPath()));
     }
+
+    @Test
+    void theSortOfAnotherGamemodeEditedInTheFileStays() throws IOException {
+        ModConfig config = loaded();
+        write(configFile(), "{ \"TabSort\": { \"DUELS\": \"WS\" } }");
+        assertTrue(configFile().setLastModified(System.currentTimeMillis() + 5_000L));
+        config.getStatColumns().cycleSort("BEDWARS");
+        config.save();
+
+        JsonObject sort = saved().getAsJsonObject("TabSort");
+        assertEquals("WS", sort.get("DUELS").getAsString());
+        assertTrue(sort.has("BEDWARS"));
+    }
+
+    @Test
+    void aGamemodeWrittenInLowerCaseDoesNotUndoTheMenu() throws IOException {
+        write(configFile(), "{ \"TabSort\": { \"bedwars\": \"WS\" }, \"StatColumns\": { \"bedwars\": [\"WS\"] } }");
+        ModConfig config = loaded();
+        config.getStatColumns().resetToDefaults("BEDWARS");
+        config.save();
+
+        assertFalse(saved().getAsJsonObject("StatColumns").has("bedwars"));
+        assertFalse(saved().getAsJsonObject("TabSort").has("bedwars"));
+    }
 }

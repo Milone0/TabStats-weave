@@ -1,5 +1,7 @@
 package tabstats.shout;
 
+import tabstats.playerapi.HPlayer;
+import java.util.UUID;
 import org.junit.jupiter.api.io.TempDir;
 import tabstats.config.TestConfig;
 import tabstats.util.Gamemodes;
@@ -7,7 +9,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tabstats.playerapi.PlayerLookup.Status;
 
@@ -46,8 +47,14 @@ class ShouterTest {
     }
 
     @Test
-    void aVersionOneUuidIsANick() {
-        assertTrue(TabSnapshot.isNick(UUID.fromString("33333333-3333-1333-8333-333333333333")));
-        assertFalse(TabSnapshot.isNick(UUID.fromString("33333333-3333-4333-8333-333333333333")));
+    void aFailedLookupIsNamedInsteadOfPassingForNotGood(@TempDir Path folder) {
+        try (TestConfig ignored = new TestConfig(folder.resolve("config.json").toFile())) {
+            HPlayer failed = new HPlayer(UUID.randomUUID(), "Hans");
+            TabSnapshot snapshot = new TabSnapshot(Arrays.asList(
+                    ShoutPlayer.of("Hans", "Blue", false, failed, Gamemodes.BEDWARS, false)), "Red");
+            List<ShoutPlayer> picked = new ArrayList<>();
+            assertEquals(0, Shouter.pickGood(Gamemodes.BEDWARS, snapshot, picked, false));
+            assertEquals(Arrays.asList("Hans"), Shouter.takeOutFailed(picked));
+        }
     }
 }

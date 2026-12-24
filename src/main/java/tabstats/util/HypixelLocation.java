@@ -104,7 +104,7 @@ public final class HypixelLocation {
      * pre-game lobby is still being set up. The team size would be missing for good then.
      */
     static boolean lacksMode() {
-        return resolved && mode == null && gametype != null && inGame();
+        return resolved && mode == null && inGame();
     }
 
     /** The server the client is on, as Hypixel names it - or null when that is not known (yet). */

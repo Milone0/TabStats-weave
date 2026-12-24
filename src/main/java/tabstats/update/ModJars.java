@@ -77,14 +77,9 @@ public final class ModJars {
      */
     public static File replace(File download, File folder, String jarName, List<File> folders) throws IOException {
         File target = new File(folder, jarName);
-        List<File> old = new ArrayList<>(find(folders));
-        if (target.exists() && old.stream().noneMatch(jar -> jar.getAbsoluteFile().equals(target.getAbsoluteFile()))) {
-            old.add(target);
-        }
-
         List<File> renamed = new ArrayList<>();
         try {
-            for (File jar : old) {
+            for (File jar : find(folders)) {
                 Files.move(jar.toPath(), asideOf(jar).toPath(), StandardCopyOption.REPLACE_EXISTING);
                 renamed.add(jar);
             }

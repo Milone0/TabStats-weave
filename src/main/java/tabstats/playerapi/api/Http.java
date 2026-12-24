@@ -1,5 +1,6 @@
 package tabstats.playerapi.api;
 
+import com.google.common.io.ByteStreams;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.gson.JsonObject;
 import org.apache.http.Header;
@@ -16,7 +17,6 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.apache.http.protocol.HttpContext;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +36,10 @@ public final class Http {
     /** Far above any real answer, a batch of a hundred players included. */
     private static final int MAX_BODY_BYTES = 64 * 1024 * 1024;
     /** The headers the APIs take a key in. */
-    private static final String[] KEY_HEADERS = {"API-Key", "X-API-Key"};
+    /** The headers an API key is sent in. One that is missing here would follow a redirect. */
+    static final String API_KEY = "API-Key";
+    static final String X_API_KEY = "X-API-Key";
+    private static final String[] KEY_HEADERS = {API_KEY, X_API_KEY};
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
             new ThreadFactoryBuilder().setNameFormat("TabStats-Watchdog").setDaemon(true).build());
 
@@ -104,17 +107,13 @@ public final class Http {
             return "";
         }
 
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
-        for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) {
-            if (body.size() + read > maxBytes) {
-                // Not closed, which would read it to its end: closing the response drops the connection
-                throw new IOException("Answer longer than " + maxBytes + " bytes");
-            }
-            body.write(buffer, 0, read);
+        byte[] body = ByteStreams.toByteArray(ByteStreams.limit(in, maxBytes + 1L));
+        if (body.length > maxBytes) {
+            // Not closed, which would read it to its end: closing the response drops the connection
+            throw new IOException("Answer longer than " + maxBytes + " bytes");
         }
         in.close();
-        return new String(body.toByteArray(), StandardCharsets.UTF_8);
+        return new String(body, StandardCharsets.UTF_8);
     }
 
     /** An answer read to its end, so there is nothing left to close. */

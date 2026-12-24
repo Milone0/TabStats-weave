@@ -131,7 +131,7 @@ public class WorldLoader extends StatWorld {
                 continue;
             }
 
-            if (isNew && uuid.version() == 1) {
+            if (isNew && PlayerNames.isNick(uuid)) {
                 this.markNicked(entityPlayer);
             } else {
                 IChatComponent displayName = entityPlayer.getDisplayName();

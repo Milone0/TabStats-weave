@@ -34,14 +34,6 @@ class ShoutSettingsGuiTest {
         this.config.close();
     }
 
-    private static ShoutSettingsGui open(int width, int height) {
-        ShoutSettingsGui screen = new ShoutSettingsGui(null);
-        screen.width = width;
-        screen.height = height;
-        screen.initGui();
-        return screen;
-    }
-
     @SuppressWarnings("unchecked")
     private static List<GuiTextField> fields(ShoutSettingsGui screen) throws ReflectiveOperationException {
         Field fields = ShoutSettingsGui.class.getDeclaredField("fields");
@@ -51,7 +43,7 @@ class ShoutSettingsGuiTest {
 
     @Test
     void whatWasTypedIsKeptWhenTheServerClosesTheScreen() throws ReflectiveOperationException {
-        ShoutSettingsGui screen = open(960, 540);
+        ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), 960, 540);
         fields(screen).get(0).setText("345");
 
         screen.onGuiClosed();
@@ -63,7 +55,7 @@ class ShoutSettingsGuiTest {
     @Test
     void everythingFitsOnTheSmallestScreens() throws ReflectiveOperationException {
         for (int[] size : new int[][]{{320, 240}, {427, 240}, {480, 270}, {960, 540}}) {
-            ShoutSettingsGui screen = open(size[0], size[1]);
+            ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), size[0], size[1]);
             Screens.assertFits(screen);
             for (GuiTextField field : fields(screen)) {
                 for (GuiButton button : Screens.buttons(screen)) {

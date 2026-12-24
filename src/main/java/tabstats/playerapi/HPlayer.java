@@ -94,6 +94,12 @@ public class HPlayer {
         return this.uuid;
     }
 
+    /** For a name known to be the current one, as the API's is older after a rename. */
+    HPlayer named(String currentName) {
+        this.playerName = currentName;
+        return this;
+    }
+
     public String getPlayerName() {
         return this.playerName;
     }

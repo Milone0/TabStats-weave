@@ -20,5 +20,13 @@ class PlayerNamesTest {
         assertFalse(PlayerNames.isValid("Hi", BOT));
         assertTrue(PlayerNames.isValid("Hans", BOT));
         assertFalse(PlayerNames.isValid("Hi"), "a word in the chat");
+        assertTrue(PlayerNames.isValidAccount("Hi"), "typed in a command");
+    }
+
+    @Test
+    void aVersionOneUuidIsANick() {
+        assertTrue(PlayerNames.isNick(UUID.fromString("33333333-3333-1333-8333-333333333333")));
+        assertFalse(PlayerNames.isNick(ACCOUNT));
+        assertFalse(PlayerNames.isNick(BOT));
     }
 }

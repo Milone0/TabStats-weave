@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -92,6 +93,9 @@ public final class GameHistory {
     private final File file;
     private final Consumer<Runnable> later;
 
+    private static final long LOCK_WAIT_MS = 5_000L;
+    private static final long LOCK_RETRY_MS = 20L;
+
     /** Guards the two fields below, and is never held while the file is read or written. */
     private final Object pendingLock = new Object();
     private Accounts pending = new Accounts();
@@ -105,19 +109,16 @@ public final class GameHistory {
 
     /** @param gamemode one of the names in {@link Gamemodes} */
     public static synchronized GameHistory of(String gamemode) {
-        GameHistory created = BY_GAMEMODE.get(gamemode);
-        if (created == null) {
-            created = new GameHistory(
+        return BY_GAMEMODE.computeIfAbsent(gamemode, name -> {
+            GameHistory history = new GameHistory(
                     new File(ModConfig.getInstance().getFile().getAbsoluteFile().getParentFile(),
-                            gamemode.toLowerCase(Locale.ROOT) + FILENAME_END),
+                            name.toLowerCase(Locale.ROOT) + FILENAME_END),
                     save -> Handler.schedule(save, SAVE_DELAY_MS));
-            final GameHistory history = created;
             /* The game may be closed before the delay is over. */
             Runtime.getRuntime().addShutdownHook(new Thread(
-                    () -> history.close(SessionStats.of(gamemode), System.currentTimeMillis()), "TabStats-History"));
-            BY_GAMEMODE.put(gamemode, created);
-        }
-        return created;
+                    () -> history.close(SessionStats.of(name), System.currentTimeMillis()), "TabStats-History"));
+            return history;
+        });
     }
 
     /** Does not touch the file, so it is fine on the client thread. */
@@ -223,7 +224,9 @@ public final class GameHistory {
                 channel = FileChannel.open(folder.resolve(this.file.getName() + LOCK_SUFFIX),
                         StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 // Given back when the channel is closed
-                channel.lock();
+                if (!lockInTime(channel)) {
+                    Log.warn("Another game holds the lock on " + this.file + " - going on without");
+                }
             } catch (IOException ex) {
                 Log.warn("Could not lock " + this.file + " - going on without", ex);
             }
@@ -236,6 +239,23 @@ public final class GameHistory {
                 }
             }
         }
+    }
+
+    /** Not forever: a game that hangs with the lock in hand would keep this one from closing. */
+    private static boolean lockInTime(FileChannel channel) throws IOException {
+        long giveUpAt = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(LOCK_WAIT_MS);
+        while (channel.tryLock() == null) {
+            if (System.nanoTime() - giveUpAt >= 0L) {
+                return false;
+            }
+            try {
+                Thread.sleep(LOCK_RETRY_MS);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return true;
     }
 
     private Accounts read() throws IOException {

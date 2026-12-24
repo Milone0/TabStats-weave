@@ -16,10 +16,20 @@ public final class PlayerNames {
         return name != null && VALID.matcher(name).matches();
     }
 
+    /** Whether an account can have that name, if only one from the early days. */
+    public static boolean isValidAccount(String name) {
+        return name != null && VALID_ACCOUNT.matcher(name).matches();
+    }
+
     /** The same with the UUID that came with the name: a real account's (version 4) may be one or two characters long. */
     public static boolean isValid(String name, UUID uuid) {
         return uuid != null && uuid.version() == 4
-                ? name != null && VALID_ACCOUNT.matcher(name).matches()
+                ? isValidAccount(name)
                 : isValid(name);
+    }
+
+    /** On Hypixel a version 1 UUID is always a nick's: there are no stats behind it, and Mojang knows it not. */
+    public static boolean isNick(UUID uuid) {
+        return uuid.version() == 1;
     }
 }

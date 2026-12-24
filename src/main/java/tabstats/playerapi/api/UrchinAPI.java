@@ -109,7 +109,7 @@ public class UrchinAPI {
         request.setHeader("Accept", "application/json");
         request.setHeader("User-Agent", USER_AGENT);
         // A header rather than a query parameter, so the key never ends up in a logged URL
-        request.setHeader("X-API-Key", apiKey);
+        request.setHeader(Http.X_API_KEY, apiKey);
         request.setEntity(new StringEntity(body, ContentType.APPLICATION_JSON));
         return request;
     }

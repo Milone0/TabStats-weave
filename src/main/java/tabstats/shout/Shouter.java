@@ -131,6 +131,12 @@ public final class Shouter {
                 continue;
             }
 
+            if (player.isFailed()) {
+                // Nothing to judge them by. Taken out again before the shout, and named to the player
+                picked.add(player);
+                continue;
+            }
+
             if (taggedOnly ? settings.hasAutoTag(player.getTagKinds())
                     : settings.isGood(gamemode, player.getNumbers(), player.isFlagged())) {
                 picked.add(player);

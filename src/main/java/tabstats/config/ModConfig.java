@@ -7,7 +7,6 @@ import tabstats.util.Handler;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
 import net.minecraft.client.Minecraft;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -49,6 +48,7 @@ import static tabstats.config.ModConfigNames.XADIA_API_KEY;
 import static tabstats.config.ModConfigNames.XADIA_VERIFIED_ONLY;
 
 public class ModConfig {
+    private static final ModConfigNames[] KEYS = {APIKEY, URCHIN_API_KEY, XADIA_API_KEY};
     private static final String CONFIG_FILENAME = "config.json";
     /** Appended to the name of a config.json that could not be read, for the copy kept of it. */
     static final String UNREADABLE_COPY_SUFFIX = ".broken";
@@ -345,13 +345,13 @@ public class ModConfig {
      */
     private JsonObject merged(JsonObject current) {
         JsonObject merged = merge(this.lastInUse, current, this.onDisk);
-        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, SHOUT}) {
+        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, TAB_SORT, SHOUT}) {
             String name = group.toString();
             merged.add(name, merge(getJsonObject(this.lastInUse, group), current.getAsJsonObject(name),
                     getJsonObject(this.onDisk, group)));
         }
         // These are taken over from the file as soon as they are edited, so the ones in use are right
-        for (ModConfigNames key : new ModConfigNames[]{APIKEY, URCHIN_API_KEY, XADIA_API_KEY}) {
+        for (ModConfigNames key : KEYS) {
             merged.add(key.toString(), current.get(key.toString()));
         }
         return merged;
@@ -366,14 +366,19 @@ public class ModConfig {
             merged.add(name, changed || other == null || other.isJsonNull() ? entry.getValue() : other);
         }
         if (stored != null) {
-            // Unknown here, so from a later version
+            // Unknown here, so from a later version. One known before was removed here, so stays out
             for (Map.Entry<String, JsonElement> entry : stored.entrySet()) {
-                if (!current.has(entry.getKey())) {
+                if (!has(current, entry.getKey()) && !has(before, entry.getKey())) {
                     merged.add(entry.getKey(), entry.getValue());
                 }
             }
         }
         return merged;
+    }
+
+    /** Whatever the case: a gamemode written by hand may be in lower case. */
+    private static boolean has(JsonObject object, String name) {
+        return object != null && object.entrySet().stream().anyMatch(entry -> entry.getKey().equalsIgnoreCase(name));
     }
 
     /** Every setting as it is in use, in the shape of config.json. */
@@ -427,22 +432,7 @@ public class ModConfig {
         }
 
         try {
-            JsonObject defaults = new JsonObject();
-            defaults.addProperty(MOD_ENABLED.toString(), true);
-            defaults.addProperty(RENDER_HEADER_FOOTER.toString(), true);
-            defaults.addProperty(BED_ALERT.toString(), false);
-            defaults.addProperty(OBSIDIAN_ALERT.toString(), false);
-            defaults.addProperty(STATS_SOURCE.toString(), StatsSource.BORDIC.configValue());
-            defaults.addProperty(APIKEY.toString(), "");
-            defaults.addProperty(URCHIN_API_KEY.toString(), "");
-            defaults.addProperty(XADIA_API_KEY.toString(), "");
-            defaults.add(TAG_SOURCES.toString(), new JsonArray());
-            defaults.addProperty(XADIA_VERIFIED_ONLY.toString(), true);
-            defaults.add(STAT_COLUMNS.toString(), Handler.getGson().toJsonTree(this.statColumns.toSerializable()));
-            defaults.add(TAB_SORT.toString(), new JsonObject());
-            defaults.add(SHOUT.toString(), Handler.getGson().toJsonTree(this.shoutSettings.toSerializable()));
-
-            writeAtomically(file, Handler.getGson().toJson(defaults));
+            writeAtomically(file, Handler.getGson().toJson(inUse()));
         } catch (Exception ex) {
             Log.warn("Could not create the config file " + file, ex);
         }
@@ -458,10 +448,9 @@ public class ModConfig {
 
         // One parse for every setting, instead of one per setting
         JsonObject config;
-        JsonObject readable = null;
+        boolean salvaged = false;
         try {
             config = readConfig(attempts);
-            readable = config;
         } catch (IOException ex) {
             logReadFailure(ex);
             return false;
@@ -472,13 +461,13 @@ public class ModConfig {
              */
             keepUnreadable(ex);
             config = salvageKeys(ex.text);
+            salvaged = true;
         }
         apiKey = currentKey(config, APIKEY, apiKey);
         urchinApiKey = currentKey(config, URCHIN_API_KEY, urchinApiKey);
         xadiaApiKey = currentKey(config, XADIA_API_KEY, xadiaApiKey);
         xadiaVerifiedOnly = getBoolean(config, XADIA_VERIFIED_ONLY, true);
         // The settings of an unreadable file are unknown, which is not the same as from before they existed
-        boolean salvaged = config != null && readable == null;
         loadTagSources(config, salvaged);
         renderHeaderFooter = getBoolean(config, RENDER_HEADER_FOOTER, true);
         modEnabled = getBoolean(config, MOD_ENABLED, true);
@@ -495,7 +484,7 @@ public class ModConfig {
         statColumns.loadSortFrom(getJsonObject(config, TAB_SORT));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
         configLastLoaded = modified;
-        onDisk = readable;
+        onDisk = salvaged ? null : config;
         lastInUse = inUse();
         settingsRead = true;
         readFailureLogged = false;
@@ -725,7 +714,7 @@ public class ModConfig {
      */
     static JsonObject salvageKeys(String text) {
         JsonObject keys = new JsonObject();
-        for (ModConfigNames name : new ModConfigNames[]{APIKEY, URCHIN_API_KEY, XADIA_API_KEY}) {
+        for (ModConfigNames name : KEYS) {
             // The quote in front keeps "ApiKey" from matching the end of "UrchinApiKey"
             Matcher matcher = Pattern.compile("\"" + Pattern.quote(name.toString()) + "\"\\s*:\\s*\"([^\"\\\\]*)\"")
                     .matcher(text == null ? "" : text);

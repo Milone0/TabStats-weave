@@ -64,17 +64,19 @@ public class BedAlertListener {
             return;
         }
 
-        if (!ModConfig.getInstance().isModEnabled() && GameTeams.teamOf(mc, mc.thePlayer.getUniqueID()) != null) {
-            this.bedWatch.missed();
-        }
-
-        if (!TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
+        boolean modOn = ModConfig.getInstance().isModEnabled();
+        if (modOn && (!TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS))) {
             return;
         }
 
         /* The pre-game lobby gives nobody a team; the game gives everyone one. */
-        String ownTeam = GameTeams.teamOf(mc, mc.thePlayer.getUniqueID());
+        String ownTeam = GameTeams.ownTeam(mc);
         if (ownTeam == null) {
+            return;
+        }
+
+        if (!modOn) {
+            this.bedWatch.missed();
             return;
         }
 
@@ -97,7 +99,8 @@ public class BedAlertListener {
     private static BlockPos nearestBed(World world, BlockPos center) {
         BlockPos nearest = null;
         double nearestDistance = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.getAllInBox(center.add(-SEARCH_RADIUS, -SEARCH_HEIGHT, -SEARCH_RADIUS),
+        // One position moved along, as this looks at some 28,000 blocks
+        for (BlockPos pos : BlockPos.getAllInBoxMutable(center.add(-SEARCH_RADIUS, -SEARCH_HEIGHT, -SEARCH_RADIUS),
                 center.add(SEARCH_RADIUS, SEARCH_HEIGHT, SEARCH_RADIUS))) {
             if (world.getBlockState(pos).getBlock() != Blocks.bed) {
                 continue;
@@ -106,7 +109,7 @@ public class BedAlertListener {
             double distance = pos.distanceSq(center);
             if (distance < nearestDistance) {
                 nearestDistance = distance;
-                nearest = pos;
+                nearest = new BlockPos(pos);
             }
         }
         return nearest;

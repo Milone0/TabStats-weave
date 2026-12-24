@@ -55,10 +55,7 @@ class StatColumnsGuiTest {
     @Test
     void oneClickOnTheGamemodePressesNothingElse() throws ReflectiveOperationException {
         for (int[] size : new int[][]{{960, 540}, {640, 360}, {480, 270}, {427, 240}}) {
-            StatColumnsGui screen = new StatColumnsGui(null);
-            screen.width = size[0];
-            screen.height = size[1];
-            screen.initGui();
+            StatColumnsGui screen = Screens.open(new StatColumnsGui(null), size[0], size[1]);
             // Twice around the gamemodes, at the top and the bottom edge of the button
             for (int i = 0; i < 2 * StatColumnLayout.GAMEMODES.length; i++) {
                 GuiButton gamemode = Screens.buttons(screen).get(0);
@@ -78,10 +75,7 @@ class StatColumnsGuiTest {
     @Test
     void everythingFitsOnTheSmallestScreensInEveryGamemode() throws ReflectiveOperationException {
         for (int[] size : new int[][]{{320, 240}, {427, 240}, {480, 270}, {960, 540}}) {
-            StatColumnsGui screen = new StatColumnsGui(null);
-            screen.width = size[0];
-            screen.height = size[1];
-            screen.initGui();
+            StatColumnsGui screen = Screens.open(new StatColumnsGui(null), size[0], size[1]);
             for (int i = 0; i < StatColumnLayout.GAMEMODES.length; i++) {
                 Screens.assertFits(screen);
                 GuiButton gamemode = Screens.buttons(screen).get(0);

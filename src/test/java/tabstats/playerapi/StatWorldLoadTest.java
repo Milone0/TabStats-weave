@@ -452,4 +452,15 @@ class StatWorldLoadTest {
         this.environment.tasks.remove().run();
         assertTrue(this.environment.tasks.isEmpty());
     }
+
+    @Test
+    void aPartyMemberWhoWroteSomethingFirstGetsTheRetriesToo() {
+        this.environment.profiles.addAll(Arrays.asList(MojangAPI.Profile.FAILED, MojangAPI.Profile.NOT_FOUND));
+        this.world.revealFromChat("Shadow");
+        this.world.revealPartyMember("Shadow");
+        this.environment.tasks.remove().run();
+        this.environment.tasks.remove().run();
+
+        assertEquals("Shadow", this.world.getChatRevealedPlayers().get(0).getName());
+    }
 }

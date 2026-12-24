@@ -516,14 +516,15 @@ breath as the new world, before the tick that would otherwise notice it.
 one a second (`ChatQueue`); a world change drops whatever has not been sent. `ShoutRequest` reads
 the words behind it: teams, names, `all`, or nothing for the players the rules in `ShoutSettings`
 call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
-puts it together. A player whose lookup failed is left out, named or not, and only the player is told.
+puts it together. A player whose lookup failed is left out, named or not, and only the player is told -
+also when just the good ones are asked for, as nobody can say whether they are.
 
 `/sw shout` and `/duels shout` do the same with minimums of their own. They read teams off the tab
 prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
 them players are listed without a team, teammates included.
 
 `AutoShoutListener` runs the same thing once per Bed Wars game, coming back into it (the same server
-name in `/locraw`) included. The game has started when the tab
+name in `/locraw`, not seen as a pre-game lobby first) included. The game has started when the tab
 shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
 everyone's stats. What it adds to a shout by hand:
 
@@ -582,7 +583,8 @@ tells each one as it counts it. A snapshot of the API's totals was no option: wi
 would be up to a day off. `bedwars-history.json` (`skywars-`, `duels-`), next to `config.json`, holds the counts by account
 UUID and local day; the week starts on Monday. Results are written 5 s after they happen, or when the
 game closes, on top of what the file holds by then. From reading to writing a save holds a lock on
-`bedwars-history.json.lock`, so two clients at once lose nothing. A file that is not valid JSON is moved to
+`bedwars-history.json.lock`, so two clients at once lose nothing. After 5 s without the lock
+it goes on without, as the other game may hang. A file that is not valid JSON is moved to
 `bedwars-history.json.unreadable`, and the same goes for the other two.
 
 ### Game Info: bed and obsidian alerts

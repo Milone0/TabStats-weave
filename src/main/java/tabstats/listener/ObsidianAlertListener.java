@@ -121,7 +121,7 @@ public class ObsidianAlertListener {
         }
 
         /* The pre-game lobby gives nobody a team; the game gives everyone one. */
-        String ownTeam = GameTeams.teamOf(mc, mc.thePlayer.getUniqueID());
+        String ownTeam = GameTeams.ownTeam(mc);
         if (ownTeam == null) {
             return;
         }

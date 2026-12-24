@@ -126,7 +126,7 @@ public class XadiaAPI {
         request.setHeader("Accept", "application/json");
         request.setHeader("User-Agent", USER_AGENT);
         // A header rather than a query parameter, so the key never ends up in a logged URL
-        request.setHeader("X-API-Key", key);
+        request.setHeader(Http.X_API_KEY, key);
         request.setEntity(new StringEntity(payload.toString(), ContentType.APPLICATION_JSON));
 
         try {

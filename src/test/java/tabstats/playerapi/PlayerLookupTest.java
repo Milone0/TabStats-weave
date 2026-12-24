@@ -1,10 +1,13 @@
 package tabstats.playerapi;
 
+import com.google.gson.JsonParser;
+import com.google.gson.JsonObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -30,5 +33,11 @@ class PlayerLookupTest {
         PlayerLookup.clearCache();
         PlayerLookup.remember("Hans", this.hans, askedIn);
         assertNull(PlayerLookup.getRecentByUuid(HANS));
+    }
+
+    @Test
+    void theCurrentNameReplacesTheOldOneOfTheApi() {
+        JsonObject whole = new JsonParser().parse("{\"player\":{\"displayname\":\"OldName\"}}").getAsJsonObject();
+        assertEquals("NewName", HPlayer.fromApi(HANS, "NewName", whole).named("NewName").getPlayerName());
     }
 }
