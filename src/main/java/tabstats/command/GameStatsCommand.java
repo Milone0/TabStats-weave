@@ -401,7 +401,7 @@ public class GameStatsCommand extends Command {
                     .append(' ').append(value);
         }
 
-        String name = player.getRankedName(result.getName());
+        String name = player.getRankedName();
         if (values.length() == 0) {
             return prefix + name + ChatColor.DARK_GRAY + " - " + ChatColor.RED + "no " + this.tag + " stats";
         }

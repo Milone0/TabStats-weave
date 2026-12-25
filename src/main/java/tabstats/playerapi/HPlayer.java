@@ -31,7 +31,7 @@ public class HPlayer {
      * straight from Hypixel; 0 for stats from Hypixel itself.
      */
     private long cachedAt;
-    private String playerName;
+    private final String playerName;
     private String playerRank = "";
     private boolean nicked;
     private boolean gameData;
@@ -48,17 +48,17 @@ public class HPlayer {
     }
 
     /**
-     * Builds a player from a Hypixel API answer: rank, real name, and the stats of every supported
+     * Builds a player from a Hypixel API answer: rank and the stats of every supported
      * game. The one place this happens, for the tab list and the chat commands alike.
      *
      * @param wholeObject an answer {@link tabstats.playerapi.api.HypixelAPI#getWholeObject} returned,
      *                    so it holds a "player" object
-     * @param fallbackName the name to use when the answer carries none
+     * @param playerName the player's current name; the one in the answer is older after a rename
      */
-    public static HPlayer fromApi(UUID uuid, String fallbackName, JsonObject wholeObject) {
+    public static HPlayer fromApi(UUID uuid, String playerName, JsonObject wholeObject) {
         JsonObject playerObject = wholeObject.getAsJsonObject("player");
 
-        HPlayer player = new HPlayer(uuid, fallbackName);
+        HPlayer player = new HPlayer(uuid, playerName);
         player.setPlayerRank(playerObject);
 
         JsonElement cachedAt = wholeObject.get(BordicStatsAPI.AS_OF);
@@ -66,13 +66,8 @@ public class HPlayer {
             player.cachedAt = cachedAt.getAsLong();
         }
 
-        JsonElement displayName = playerObject.get("displayname");
-        if (displayName != null && displayName.isJsonPrimitive()) {
-            player.playerName = displayName.getAsString();
-        }
-
         player.addGames(
-                new Bedwars(playerObject, TagCell.lookUp(uuid, player.playerName)),
+                new Bedwars(playerObject, TagCell.lookUp(uuid, playerName)),
                 new Duels(playerObject),
                 new Skywars(playerObject)
         );
@@ -106,12 +101,6 @@ public class HPlayer {
 
     public UUID getUuid() {
         return this.uuid;
-    }
-
-    /** For a name known to be the current one, as the API's is older after a rename. */
-    HPlayer named(String currentName) {
-        this.playerName = currentName;
-        return this;
     }
 
     public String getPlayerName() {
@@ -212,8 +201,8 @@ public class HPlayer {
     }
 
     /** Rank and name the way a line of chat or a tab row shows them. */
-    public String getRankedName(String fallbackName) {
-        return getPlayerRank() + (this.playerName == null ? fallbackName : this.playerName);
+    public String getRankedName() {
+        return getPlayerRank() + this.playerName;
     }
 
     public String getPlayerRankColor() {

@@ -214,7 +214,7 @@ final class TabRows {
             return ChatColor.GRAY + row.getName();
         }
 
-        return hPlayer.getRankedName(row.getName());
+        return hPlayer.getRankedName();
     }
 
     /** Looks a row's player up once per frame. Spectators get no stats, only their name. */

@@ -135,7 +135,7 @@ public final class PlayerLookup {
             }
 
             if (known != null) {
-                callback.onResult(new Result(displayName(known, name), Status.OK, known));
+                callback.onResult(new Result(known.getPlayerName(), Status.OK, known));
                 return;
             }
 
@@ -218,13 +218,13 @@ public final class PlayerLookup {
             HPlayer known = fromCache(resolvedName);
             if (known != null) {
                 remember(name, known, askedIn);
-                return new Result(displayName(known, resolvedName), Status.OK, known);
+                return new Result(known.getPlayerName(), Status.OK, known);
             }
         }
 
         try {
             JsonObject wholeObject = new HypixelAPI().getWholeObject(uuid);
-            HPlayer player = HPlayer.fromApi(uuid, resolvedName, wholeObject).named(resolvedName);
+            HPlayer player = HPlayer.fromApi(uuid, resolvedName, wholeObject);
 
             remember(name, player, askedIn);
             remember(resolvedName, player, askedIn);
@@ -324,11 +324,6 @@ public final class PlayerLookup {
                 CACHE.put(key(name), new CachedPlayer(player));
             }
         }
-    }
-
-    private static String displayName(HPlayer player, String fallback) {
-        String name = player == null ? null : player.getPlayerName();
-        return name == null || name.trim().isEmpty() ? fallback : name;
     }
 
     private static String key(String name) {

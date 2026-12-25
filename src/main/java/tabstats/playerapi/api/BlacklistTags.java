@@ -207,7 +207,7 @@ public final class BlacklistTags {
         StatWorld statWorld = tabStats == null ? null : tabStats.getStatWorld();
         HPlayer player = statWorld == null ? null : statWorld.getPlayerByName(playerName);
         if (player != null) {
-            return player.getRankedName("");
+            return player.getRankedName();
         }
 
         if (playerName == null || playerName.trim().isEmpty()) {

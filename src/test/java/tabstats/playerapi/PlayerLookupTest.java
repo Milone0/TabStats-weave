@@ -38,6 +38,6 @@ class PlayerLookupTest {
     @Test
     void theCurrentNameReplacesTheOldOneOfTheApi() {
         JsonObject whole = new JsonParser().parse("{\"player\":{\"displayname\":\"OldName\"}}").getAsJsonObject();
-        assertEquals("NewName", HPlayer.fromApi(HANS, "NewName", whole).named("NewName").getPlayerName());
+        assertEquals("NewName", HPlayer.fromApi(HANS, "NewName", whole).getPlayerName());
     }
 }

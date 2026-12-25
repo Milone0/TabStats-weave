@@ -42,7 +42,7 @@ public final class ShoutPlayer {
     }
 
     /**
-     * @param name     as the game shows it now; after a rename the stats may still hold the old one
+     * @param name     as the game shows it now
      * @param player   the cached stats, or null while they are still loading
      * @param nicked   known to be nicked even without stats - a chat reveal of a name nobody owns
      */
