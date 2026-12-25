@@ -16,7 +16,24 @@ class EncountersTest {
     private static final long MINUTE = 60_000L;
     private static final long START = 100 * MINUTE;
 
-    private final Encounters encounters = new Encounters();
+    private final GameState game = new GameState();
+    private final Encounters encounters = new Encounters(this.game);
+
+    private void enterWorld(long now) {
+        this.game.enterWorld(new Object(), now);
+    }
+
+    private void waiting(boolean waiting, long now) {
+        this.game.observe(true, waiting, false, false, now);
+    }
+
+    /** A new world with a pre-game lobby, whose game starts at that time. */
+    private void start(long now) {
+        enterWorld(now - MINUTE);
+        waiting(true, now - MINUTE);
+        this.game.started(now);
+        waiting(false, now);
+    }
 
     private void meet(UUID player, String name, long now) {
         this.encounters.meet(player, name, now);
@@ -24,10 +41,9 @@ class EncountersTest {
 
     /** A whole game with that player, starting at that time, and the way out of it. */
     private void play(UUID player, String name, long start) {
-        this.encounters.enterWorld(new Object(), start - MINUTE);
-        this.encounters.gameStarted(start);
+        start(start);
         meet(player, name, start + 6_000L);
-        this.encounters.enterWorld(new Object(), start + 5 * MINUTE);
+        enterWorld(start + 5 * MINUTE);
     }
 
     @Test
@@ -37,7 +53,7 @@ class EncountersTest {
         assertEquals(2, this.encounters.gamesWith(HANS, "Hans", false));
 
         long start = START + 20 * MINUTE;
-        this.encounters.gameStarted(start);
+        start(start);
         assertEquals(3, this.encounters.gamesWith(HANS, "Hans", false), "the running game is included at once");
         meet(HANS, "Hans", start + 6_000L);
         meet(HANS, "Hans", start + 7_000L);
@@ -56,21 +72,46 @@ class EncountersTest {
 
     @Test
     void theMoveIntoTheGameRightAfterTheBannerKeepsTheGame() {
-        this.encounters.enterWorld(new Object(), START - MINUTE);
-        this.encounters.gameStarted(START);
-        this.encounters.enterWorld(new Object(), START + 1_000L);
+        start(START);
+        enterWorld(START + 1_000L);
         meet(HANS, "Hans", START + 6_000L);
-        this.encounters.enterWorld(new Object(), START + MINUTE);
+        enterWorld(START + MINUTE);
 
         assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
     }
 
     @Test
-    void aSecondBannerInTheSameWorldStartsNoSecondGame() {
-        this.encounters.enterWorld(new Object(), START - MINUTE);
-        this.encounters.gameStarted(START);
+    void aBannerInAGameThePlayerCameBackIntoStartsNoSecondOne() {
+        play(HANS, "Hans", START);
+        this.game.started(START + 6 * MINUTE);
+        meet(HANS, "Hans", START + 7 * MINUTE);
+
+        assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
+    }
+
+    @Test
+    void theNextLobbyCountsAGameToComeForWhoWasInTheLastOne() {
+        play(HANS, "Hans", START);
+        waiting(true, START + 6 * MINUTE);
+
+        assertEquals(2, this.encounters.gamesWith(HANS, "Hans", true));
+    }
+
+    @Test
+    void whoIsCountedStaysSoWhenTheGameIsOver() {
+        start(START);
         meet(HANS, "Hans", START + 6_000L);
-        this.encounters.gameStarted(START + 5 * MINUTE);
+        this.game.over();
+
+        assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
+        assertEquals(1, this.encounters.gamesWith(HANS, "Hans", true), "revealed by a chat line");
+    }
+
+    @Test
+    void aSecondBannerInTheSameWorldStartsNoSecondGame() {
+        start(START);
+        meet(HANS, "Hans", START + 6_000L);
+        this.game.started(START + 5 * MINUTE);
         meet(HANS, "Hans", START + 6 * MINUTE);
 
         assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
@@ -112,8 +153,8 @@ class EncountersTest {
     void aBannerAboutRewardsAfterTheResultStartsNoGame() {
         play(HANS, "Hans", START);
         // Back into the running game, to see its end
-        this.encounters.gameEnded();
-        this.encounters.gameStarted(START + 6 * MINUTE);
+        this.game.over();
+        this.game.started(START + 6 * MINUTE);
         meet(HANS, "Hans", START + 7 * MINUTE);
         assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
 
@@ -123,10 +164,9 @@ class EncountersTest {
 
     @Test
     void leavingRightAfterTheBannerDoesNotCountTheNextLobby() {
-        this.encounters.enterWorld(new Object(), START - MINUTE);
-        this.encounters.gameStarted(START);
-        this.encounters.enterWorld(new Object(), START + 2_000L);
-        this.encounters.waiting();
+        start(START);
+        enterWorld(START + 2_000L);
+        waiting(true, START + 2_000L);
         meet(HANS, "Hans", START + 20_000L);
         assertEquals(0, this.encounters.gamesWith(HANS, "Hans", false));
     }

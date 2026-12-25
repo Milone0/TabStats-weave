@@ -11,6 +11,8 @@ class DuelsSessionTest {
     private final GameCounts history = new GameCounts();
     private final SessionStats stats = new DuelsSession(0L, (result, count, now) -> this.history.add(result, count));
 
+    private final GameState game = new GameState();
+
     private void feed(String... lines) {
         SessionLines.feed(this.stats, 0L, lines);
     }
@@ -18,10 +20,12 @@ class DuelsSessionTest {
     private void start() {
         feed(BAR, "§f§l                 Sumo Duel", "      §e§lEliminate your opponents!", "",
                 "        §f§lOpponent: §b[MVP§c+§b] Hans", BAR);
+        this.game.started(0L);
     }
 
     private void end(String result) {
         feed(BAR, "              §f§lSumo Duel §7- §a§l00:23", "", result, "", BAR);
+        this.game.over();
     }
 
     @Test
@@ -94,7 +98,7 @@ class DuelsSessionTest {
     @Test
     void leavingBeforeTheEndCountsAsNothing() {
         start();
-        this.stats.enterWorld(new Object(), 600_000L);
+        SessionLines.enterWorld(this.stats, this.game, 600_000L);
         end("       Hans WINNER!  Me");
         assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
     }
@@ -128,7 +132,7 @@ class DuelsSessionTest {
         start();
         feed("Hans was killed by Me.");
         end("       Me WINNER!  Hans");
-        this.stats.enterWorld(new Object(), 1_000L);
+        SessionLines.enterWorld(this.stats, this.game, 1_000L);
         feed("§eYour stats did not change because you /duel'ed your opponent!");
         assertCounts(this.stats.getCounts(), 1, 0, 1, 0);
         assertCounts(this.history, 1, 0, 1, 0);
@@ -137,19 +141,29 @@ class DuelsSessionTest {
     @Test
     void aDuelLeftRightAfterItsStartDoesNotGoOnInTheLobby() {
         start();
-        this.stats.enterWorld(new Object(), 1_000L);
-        this.stats.inLobby();
+        SessionLines.enterWorld(this.stats, this.game, 1_000L);
+        this.game.observe(true, false, true, false, 2_000L);
+        this.stats.follow(this.game, 2_000L);
         feed("Hans was killed by Me.", "YOU WON! Want to play again? CLICK HERE! ");
         assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
     }
 
     @Test
-    void aLobbyNotedBeforeTheStartEndsNothing() {
-        this.stats.enterWorld(new Object(), 0L);
-        this.stats.inLobby();
+    void theDuelGoesOnInItsOwnWorld() {
         start();
-        this.stats.inLobby();
-        feed("Hans was killed by Me.");
-        assertCounts(this.stats.getCounts(), 0, 0, 1, 0);
+        SessionLines.enterWorld(this.stats, this.game, 1_000L);
+        this.game.observe(true, false, false, true, 60_000L);
+        this.stats.follow(this.game, 60_000L);
+        end("       Hans WINNER!  Me");
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+    }
+
+    @Test
+    void theModSwitchedOffAndOnDuringADuelStillSeesItsEnd() {
+        start();
+        this.game.observe(false, false, false, false, 60_000L);
+        this.stats.follow(this.game, 60_000L);
+        end("       Me WINNER!  Hans");
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 0);
     }
 }

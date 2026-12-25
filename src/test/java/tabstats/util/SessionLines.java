@@ -16,6 +16,15 @@ final class SessionLines {
         }
     }
 
+    /** The player changes worlds, with what the chat listener tells the state ahead of it. */
+    static void enterWorld(SessionStats stats, GameState game, long now) {
+        if (stats.isOut()) {
+            game.died();
+        }
+        game.enterWorld(new Object(), now);
+        stats.follow(game, now);
+    }
+
     static void assertCounts(GameCounts counts, int wins, int losses, int kills, int deaths) {
         assertEquals(wins, counts.get(GameResult.WIN), "wins");
         assertEquals(losses, counts.get(GameResult.LOSS), "losses");

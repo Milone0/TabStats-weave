@@ -22,7 +22,7 @@ final class DuelsSession extends SessionStats {
         String text = clean(line);
         if (text.startsWith("Opponent") && inBanner(now)) {
             /* "Opponent: [MVP+] Hans", the start banner */
-            startGame(now);
+            startGame();
             return;
         }
 

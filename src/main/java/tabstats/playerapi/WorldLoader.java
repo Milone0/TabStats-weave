@@ -7,6 +7,7 @@ import net.minecraft.util.IChatComponent;
 import tabstats.TabStats;
 import tabstats.listener.GameOverlayListener;
 import tabstats.util.ChatColor;
+import tabstats.util.GameState;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
@@ -16,9 +17,7 @@ import tabstats.util.SessionStats;
 import tabstats.util.TabList;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
-import net.minecraft.world.World;
 
-import java.lang.ref.WeakReference;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -26,8 +25,8 @@ import java.util.UUID;
 
 public class WorldLoader extends StatWorld {
     private final Minecraft mc = Minecraft.getMinecraft();
-    /** Weak, or a world left while the mod is off would stay in memory. */
-    private WeakReference<World> lastObservedWorld = new WeakReference<>(null);
+    /** The world the stats were last loaded for, see {@link GameState#getWorldId}. */
+    private int lastWorldId;
     private boolean lastModEnabled = TabStats.isActive();
 
     public boolean loadOrRender(EntityPlayer player) {
@@ -71,8 +70,7 @@ public class WorldLoader extends StatWorld {
         PartyTracker.tick();
 
         /*
-         * Switched off, or not on Hypixel. Coming back is a world change like any other, so the
-         * location is asked again then.
+         * Switched off, or not on Hypixel. A world change meanwhile is made up for on coming back.
          */
         if (!TabStats.isActive()) {
             // Just reset scroll when disabling, preserve cache
@@ -84,12 +82,8 @@ public class WorldLoader extends StatWorld {
         }
 
         lastModEnabled = true;
-        World currentWorld = mc.theWorld;
-
-        if (currentWorld != lastObservedWorld.get()) {
-            lastObservedWorld = new WeakReference<>(currentWorld);
-            // A new world is a new Hypixel server, so where we are has to be asked again.
-            HypixelLocation.reset();
+        if (GameState.get().getWorldId() != lastWorldId) {
+            lastWorldId = GameState.get().getWorldId();
             // Only reset scroll position on world change, preserve cache
             resetTabScroll();
             // A new game: the cached stats are kept on screen but loaded again
@@ -152,7 +146,6 @@ public class WorldLoader extends StatWorld {
      */
     private void revealOwnParty() {
         LobbyParties parties = LobbyParties.get();
-        parties.enterWorld(mc.theWorld);
         List<String> names = parties.takeOwnPartyNames(HypixelLocation.teamSize(), SessionStats::isSelf,
                 System.currentTimeMillis(), TabList::lists);
         for (String name : names) {

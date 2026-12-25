@@ -6,6 +6,7 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.render.TabRow.LookupState;
 import tabstats.util.ChatColor;
+import tabstats.util.GameState;
 import tabstats.util.GameTeams;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
@@ -393,9 +394,7 @@ public class StatsTab extends GuiPlayerTabOverlay {
 
     /** Whether the game is still to start, for everyone in the tab alike - however they got there. */
     private boolean inPreGameLobby() {
-        LobbyParties parties = LobbyParties.get();
-        parties.enterWorld(this.mc.theWorld);
-        return parties.isWaiting();
+        return GameState.get().getPhase() == GameState.Phase.LOBBY;
     }
 
     /**

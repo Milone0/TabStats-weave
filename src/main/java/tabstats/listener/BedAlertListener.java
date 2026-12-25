@@ -2,7 +2,6 @@ package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
-import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.scoreboard.ScorePlayerTeam;
@@ -11,13 +10,12 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
-import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.util.ApproachTracker;
 import tabstats.util.BedWatch;
 import tabstats.util.ChatColor;
+import tabstats.util.GameState;
 import tabstats.util.GameTeams;
-import tabstats.util.Gamemodes;
 import tabstats.util.OwnChat;
 import tabstats.util.RespawnWatch;
 
@@ -53,14 +51,15 @@ public class BedAlertListener {
     private final BedWatch<BlockPos> bedWatch = new BedWatch<>();
     /** Watches the player alone, by their team. */
     private final RespawnWatch<String> respawns = new RespawnWatch<>();
-    private World lastWorld;
+    private int worldId;
     private int ticks;
 
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld != this.lastWorld) {
-            this.lastWorld = mc.theWorld;
+        GameState game = GameState.get();
+        if (game.getWorldId() != this.worldId) {
+            this.worldId = game.getWorldId();
             this.tracker.reset();
             this.bedWatch.reset();
             this.respawns.reset();
@@ -70,25 +69,22 @@ public class BedAlertListener {
             return;
         }
 
-        boolean modOn = ModConfig.getInstance().isModEnabled();
-        if (modOn && (!TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS))) {
+        if (!ModConfig.getInstance().isModEnabled()) {
+            // Nothing else is followed then, but a game that goes on without the mod has to be noticed
+            if (GameTeams.ownTeam(mc) != null) {
+                this.bedWatch.missed();
+            }
             return;
         }
 
-        /* The pre-game lobby gives nobody a team; the game gives everyone one. */
-        NetworkPlayerInfo own = GameTeams.ownEntry(mc);
-        String ownTeam = GameTeams.teamOf(own);
-        if (ownTeam == null) {
-            return;
-        }
-
-        if (!modOn) {
-            this.bedWatch.missed();
+        String ownTeam = game.getTeam();
+        // Being out for good must not pass for having respawned
+        if (ownTeam == null || game.isOut()) {
             return;
         }
 
         long now = System.currentTimeMillis();
-        boolean respawning = GameTeams.isRespawning(own);
+        boolean respawning = game.isRespawning();
         this.respawns.update(ownTeam, respawning, now);
         if (!this.respawns.atSpawn(now).isEmpty()) {
             this.respawns.done(ownTeam);

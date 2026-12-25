@@ -132,7 +132,7 @@ final class BedwarsSession extends SessionStats {
         } else if (namesOwn(text, ownName)) {
             this.ownNameInBanner = true;
         } else if (text.toLowerCase(Locale.ROOT).startsWith("protect your bed")) {
-            startGame(now);
+            startGame();
         }
     }
 }

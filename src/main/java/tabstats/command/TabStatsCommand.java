@@ -7,6 +7,7 @@ import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
 import tabstats.update.Updater;
 import tabstats.util.ChatColor;
+import tabstats.util.GameState;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
 import tabstats.util.HypixelServer;
@@ -85,6 +86,7 @@ public class TabStatsCommand extends Command {
                 + (Gamemodes.inSupportedGame() ? ChatColor.GREEN + "on" : ChatColor.RED + "off");
 
         OwnChat.tell(message);
+        OwnChat.tell(ChatColor.GRAY + "game: " + ChatColor.WHITE + GameState.get().describe());
 
         /*
          * Version 2 UUIDs are mostly NPCs on Hypixel, and each one costs an API call. If hardly

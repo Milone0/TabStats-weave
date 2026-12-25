@@ -78,6 +78,16 @@ public final class GameTeams {
         return null;
     }
 
+    /** Whether the tab lists anyone in a team: a game does, its pre-game lobby does not. Client thread only, in a world. */
+    public static boolean areShown(Minecraft mc) {
+        for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
+            if (teamOf(info) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The team a player is listed under in the tab, or null when they have none. Client thread only, in a world. */
     public static String teamOf(Minecraft mc, UUID id) {
         return teamOf(mc.thePlayer.sendQueue.getPlayerInfo(id));

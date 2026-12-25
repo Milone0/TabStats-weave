@@ -9,7 +9,6 @@ import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.util.Encounters;
 import tabstats.util.Gamemodes;
-import tabstats.util.LobbyParties;
 import tabstats.util.SessionStats;
 
 /**
@@ -27,12 +26,6 @@ public class EncounterListener {
         Minecraft mc = Minecraft.getMinecraft();
         Encounters encounters = Encounters.get();
         long now = System.currentTimeMillis();
-        encounters.enterWorld(mc.theWorld, now);
-        LobbyParties.get().enterWorld(mc.theWorld);
-        if (LobbyParties.get().isWaiting()) {
-            encounters.waiting();
-        }
-
         if (mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0 || !encounters.isMeeting(now)
                 || !TabStats.isActive() || !Gamemodes.inSupportedGame()) {
             return;

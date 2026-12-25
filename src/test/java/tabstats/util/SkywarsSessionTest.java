@@ -9,12 +9,15 @@ class SkywarsSessionTest {
 
     private final SessionStats stats = new SkywarsSession(0L, (result, count, now) -> { });
 
+    private final GameState game = new GameState();
+
     private void feed(String... lines) {
         SessionLines.feed(this.stats, LATER, lines);
     }
 
     private void start() {
         feed("§eCages opened! §cFIGHT!");
+        this.game.started(LATER);
     }
 
     private void end(String winners) {
@@ -59,7 +62,7 @@ class SkywarsSessionTest {
         start();
         feed("Me was thrown into the void by Hans.", "§cYou died! §eWant to play again? §b§lClick here!");
         assertCounts(0, 0, 0, 1);
-        this.stats.enterWorld(new Object(), LATER);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
         assertCounts(0, 1, 0, 1);
     }
 
@@ -68,7 +71,7 @@ class SkywarsSessionTest {
         start();
         feed("Me fell into the void.");
         end("     Winners - Hans, Me");
-        this.stats.enterWorld(new Object(), 2 * LATER);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
         assertCounts(1, 0, 0, 1);
     }
 
@@ -92,7 +95,7 @@ class SkywarsSessionTest {
     @Test
     void leavingAliveCountsAsNothing() {
         start();
-        this.stats.enterWorld(new Object(), 2 * LATER);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
         assertCounts(0, 0, 0, 0);
     }
 
@@ -104,7 +107,7 @@ class SkywarsSessionTest {
         assertCounts(0, 1, 0, 1);
 
         this.stats.leave(LATER + 50L);
-        this.stats.enterWorld(new Object(), 2 * LATER);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
         assertCounts(0, 1, 0, 1);
     }
 

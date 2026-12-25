@@ -1,6 +1,5 @@
 package tabstats.util;
 
-import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -16,81 +15,55 @@ import java.util.UUID;
  * <p>A nicked player is counted under the nick, for as long as they keep it: nothing tells who is
  * behind it, so neither a new nick nor the real name carries the count on.
  *
- * <p>A game counts from its start banner on, so a pre-game lobby that is left again does not.
+ * <p>A game counts from its start on, if that was seen (see {@link GameState}), so a pre-game lobby that is left again does not.
  * Use it on the client thread.
  */
 public final class Encounters {
-    private static final Encounters INSTANCE = new Encounters();
+    private static final Encounters INSTANCE = new Encounters(GameState.get());
 
     /**
-     * Players are noted this long after the start banner, when the tab lists the game and no longer
-     * the lobby. A world change until then may be the move into the game itself.
+     * Players are noted this long after the start, when the tab lists the game and no longer the
+     * lobby.
      */
-    private static final long SETTLE_MS = 5_000L;
+    static final long SETTLE_MS = 5_000L;
 
+    private final GameState game;
     /** Keyed by what {@link #identity} makes of a player. */
     private final Map<Object, Integer> games = new HashMap<>();
-
-    private WeakReference<Object> world = new WeakReference<>(null);
-    private boolean playing;
-    private long startedAt;
-    /** Whether the result of the game in this world was shown: any banner after that starts nothing. */
-    private boolean over;
-    /** Who is already counted for the game being played. */
+    /** Who is already counted for the game that started at {@link #countedAt}. */
     private final Set<Object> counted = new HashSet<>();
+    private long countedAt;
 
-    Encounters() {
+    Encounters(GameState game) {
+        this.game = game;
     }
 
     public static Encounters get() {
         return INSTANCE;
     }
 
-    /** Leaving the world ends the game, unless it has only just started. */
-    public void enterWorld(Object current, long now) {
-        if (current == null || current == this.world.get()) {
-            return;
-        }
-
-        this.world = new WeakReference<>(current);
-        this.over = false;
-        if (this.playing && now - this.startedAt >= SETTLE_MS) {
-            this.playing = false;
-            this.counted.clear();
-        }
-    }
-
-    /** The start banner was shown. A second one in the same world does not make a second game. */
-    public void gameStarted(long now) {
-        if (!this.playing && !this.over) {
-            this.playing = true;
-            this.startedAt = now;
-        }
-    }
-
-    /** The result banner was shown. Banners about rewards or a new level may follow it. */
-    public void gameEnded() {
-        this.over = true;
-    }
-
-    /**
-     * The player is waiting in a pre-game lobby. A game thought to be on was left right after its
-     * start, and whoever waits here was not in it.
-     */
-    public void waiting() {
-        this.playing = false;
-        this.counted.clear();
+    /** Whether the player is in a game that counts. Not one they came back into: it did already. */
+    private boolean isPlaying() {
+        return this.game.getPhase() == GameState.Phase.RUNNING && this.game.sawStart();
     }
 
     /** Whether a game is on whose players should be offered to {@link #meet}. */
     public boolean isMeeting(long now) {
-        return this.playing && now - this.startedAt >= SETTLE_MS;
+        return isPlaying() && now - this.game.getStartedAt() >= SETTLE_MS;
     }
 
     /** Counts a player of the running game, once however often they are offered. */
     public void meet(UUID uuid, String name, long now) {
         Object player = identity(uuid, name);
-        if (player != null && isMeeting(now) && this.counted.add(player)) {
+        if (player == null || !isMeeting(now)) {
+            return;
+        }
+
+        if (this.countedAt != this.game.getStartedAt()) {
+            this.countedAt = this.game.getStartedAt();
+            this.counted.clear();
+        }
+        if (this.counted.add(player)) {
             this.games.merge(player, 1, Integer::sum);
         }
     }
@@ -107,9 +80,11 @@ public final class Encounters {
             return 0;
         }
 
+        // In the next lobby, what was counted belongs to the game before
+        boolean inGame = this.game.getPhase() == GameState.Phase.RUNNING || this.game.getPhase() == GameState.Phase.OVER;
+        boolean isCounted = inGame && this.countedAt == this.game.getStartedAt() && this.counted.contains(player);
         int count = this.games.getOrDefault(player, 0);
-        boolean uncounted = (preGame || this.playing) && !this.counted.contains(player);
-        return uncounted ? count + 1 : count;
+        return (preGame || isPlaying()) && !isCounted ? count + 1 : count;
     }
 
     /**

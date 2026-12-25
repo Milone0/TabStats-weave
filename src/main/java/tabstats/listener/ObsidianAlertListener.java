@@ -14,21 +14,17 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
-import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.util.BedOwners;
 import tabstats.util.ChatColor;
-import tabstats.util.GameStart;
+import tabstats.util.GameState;
 import tabstats.util.GameTeams;
-import tabstats.util.Gamemodes;
-import tabstats.util.LobbyParties;
 import tabstats.util.Log;
 import tabstats.util.ObsidianWatch;
 import tabstats.util.OwnChat;
 import tabstats.util.RespawnWatch;
 import tabstats.util.SessionStats;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -81,13 +77,7 @@ public class ObsidianAlertListener {
     /** Everyone in sight, again and again and in that order, until the beds are found that belong to them. */
     private final List<Start> starts = new ArrayList<>();
 
-    /** Weak, as nothing comes along here to clear it once the world is left. */
-    private WeakReference<World> lastWorld = new WeakReference<>(null);
-    private final GameStart start = new GameStart();
-    /** When this world first showed the player in a team, or 0. */
-    private long teamsSeenAt;
-    /** Whether the player was there at the start, rather than coming back into a running game. */
-    private boolean sawStart;
+    private int worldId;
     /** Whether the last look for beds ended before every loaded chunk was looked through. */
     private boolean moreToScan;
     private int ticks;
@@ -95,63 +85,46 @@ public class ObsidianAlertListener {
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
-        long now = System.currentTimeMillis();
-        boolean newWorld = mc.theWorld != this.lastWorld.get();
-        if (newWorld) {
-            reset(mc.theWorld);
+        GameState game = GameState.get();
+        if (game.getWorldId() != this.worldId) {
+            this.worldId = game.getWorldId();
+            reset();
         }
 
-        LobbyParties parties = LobbyParties.get();
-        parties.enterWorld(mc.theWorld);
-        boolean active = TabStats.isActive();
-        this.start.tick(parties.isWaiting(), active, newWorld, now);
-
-        if (mc.theWorld == null || mc.thePlayer == null || !active
-                || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
+        // Only Bed Wars has teams, and none are known while the mod is off
+        String ownTeam = game.getTeam();
+        if (mc.theWorld == null || mc.thePlayer == null || ownTeam == null) {
             return;
         }
 
+        long now = System.currentTimeMillis();
+        long playedFor = now - game.getTeamsSince();
         boolean checkNow = ++this.ticks % CHECK_EVERY_TICKS == 0;
-        boolean starting = this.sawStart && now - this.teamsSeenAt < START_SCAN_MS;
-        if (this.teamsSeenAt != 0L && !starting && (checkNow || this.moreToScan)) {
+        boolean starting = game.sawStart() && playedFor < START_SCAN_MS;
+        if (!starting && (checkNow || this.moreToScan)) {
             this.moreToScan = scanForBeds(mc);
         }
         if (!checkNow) {
             return;
         }
 
-        /* The pre-game lobby gives nobody a team; the game gives everyone one. */
-        String ownTeam = GameTeams.ownTeam(mc);
-        if (ownTeam == null) {
-            return;
-        }
-
-        if (this.teamsSeenAt == 0L) {
-            this.teamsSeenAt = now;
-            this.sawStart = this.start.isStarting(now);
-        }
-        // On every check, as the banner that ends the lobby may come after the teams
-        this.start.done();
-        long playedFor = now - this.teamsSeenAt;
-        watchPlayers(mc, now, this.sawStart && playedFor >= START_SETTLE_MS && playedFor < START_SCAN_MS);
+        watchPlayers(mc, now, starting && playedFor >= START_SETTLE_MS);
         // With some beds still to be found, the nearest one may be the neighbours'
         if (!this.moreToScan && !this.scannedChunks.isEmpty()) {
             learnOwners(mc, now);
         }
-        checkBeds(mc, ownTeam, this.sawStart && playedFor < START_OVER_MS);
+        checkBeds(mc, ownTeam, game.sawStart(), playedFor < START_OVER_MS);
     }
 
     /** An exception thrown from here makes the client drop the chat line. */
     @SubscribeEvent
     public void onChatReceived(ChatEvent.Received event) {
         try {
-            Minecraft mc = Minecraft.getMinecraft();
-            if (event.getMessage() == null || mc.theWorld == null || mc.thePlayer == null
-                    || !TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
+            if (event.getMessage() == null || GameState.get().getTeamsSince() == 0L) {
                 return;
             }
 
-            String team = GameTeams.ofDestroyedBed(event.getMessage().getUnformattedText(), GameTeams.ownTeam(mc));
+            String team = GameTeams.ofDestroyedBed(event.getMessage().getUnformattedText(), GameState.get().getTeam());
             if (team != null) {
                 this.owners.bedDestroyed(team);
             }
@@ -160,15 +133,12 @@ public class ObsidianAlertListener {
         }
     }
 
-    private void reset(World world) {
-        this.lastWorld = new WeakReference<>(world);
+    private void reset() {
         this.watch.reset();
         this.owners.reset();
         this.respawns.reset();
         this.beds.clear();
         this.scannedChunks.clear();
-        this.teamsSeenAt = 0L;
-        this.sawStart = false;
         this.starts.clear();
         this.moreToScan = false;
     }
@@ -301,20 +271,24 @@ public class ObsidianAlertListener {
         return nearest;
     }
 
-    private void checkBeds(Minecraft mc, String ownTeam, boolean gameStarting) {
+    /**
+     * @param sawStart whether the player was there at the start, rather than coming back into a running game
+     * @param early    whether nobody can have placed obsidian yet, had they been there since the start
+     */
+    private void checkBeds(Minecraft mc, String ownTeam, boolean sawStart, boolean early) {
         boolean alertOn = ModConfig.getInstance().isObsidianAlertEnabled();
         for (BlockPos bed : this.beds) {
             if (!isLoaded(mc.theWorld, bed) || !isBed(mc.theWorld.getBlockState(bed))) {
                 continue;
             }
 
-            lookAround(mc.theWorld, bed, gameStarting);
+            lookAround(mc.theWorld, bed, sawStart && early);
             if (!alertOn) {
                 continue;
             }
 
-            String owner = this.owners.ownerOf(bed, this.sawStart);
-            if (owner == null && !this.sawStart && this.owners.isBedSought(ownTeam)) {
+            String owner = this.owners.ownerOf(bed, sawStart);
+            if (owner == null && !sawStart && this.owners.isBedSought(ownTeam)) {
                 // Back in a running game, this may be the player's own bed until they respawned at theirs
                 continue;
             }

@@ -44,8 +44,9 @@ public class TabStats implements ModInitializer {
 
         this.statWorld = new WorldLoader();
         this.gameOverlayListener = new GameOverlayListener();
-        this.registerListeners(statWorld, gameOverlayListener, new GuiOpenListener(), new InputListener(),
-                new ChatListener(), new AutoShoutListener(), new BedAlertListener(),
+        // They are called in this order, and the ChatListener keeps the GameState that the others read
+        this.registerListeners(new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
+                new InputListener(), new AutoShoutListener(), new BedAlertListener(),
                 new ObsidianAlertListener(), new EncounterListener());
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());

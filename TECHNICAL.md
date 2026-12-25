@@ -284,10 +284,10 @@ a looked-up player is usually not in the same game.
 - `SEEN` is the number of games since the start of Minecraft that a player was in, all gamemodes
   together and this one included, from the second on: `×2` gray, `×3` gold, `×5` and up red.
   `Encounters` holds it and `EncounterListener` feeds it from the tab list, also while the column
-  is off, which it is by default. A game counts from 5 seconds after its start banner
-  (`SummaryBanner`, end banners and whatever banner follows one excluded), once per world, so a pre-game lobby that is left again
-  does not count, nor does coming back into a running game. In a pre-game lobby (`LobbyParties.isWaiting`,
-  so once a join line was seen) everyone already shows the count the coming game would make,
+  is off, which it is by default. A game counts from 5 seconds after its start,
+  if that was seen (`GameState`), so a pre-game lobby that is left again
+  does not count, nor does coming back into a running game. In a pre-game lobby (`GameState`, so once a
+  join line or the countdown was seen) everyone already shows the count the coming game would make,
   whether revealed by chat or listed in the tab. Real accounts go by their v4 UUID;
   nicks by their name, since their UUID belongs to nobody. The player's own nick is left out when
   `SessionStats` saw it being taken. Kept in memory only; nothing is stored or sent anywhere. That
@@ -527,6 +527,24 @@ so they cannot be counted. Counts are dropped on the game's start summary, and w
 changes - noticed by the counter itself, since the player's own join line arrives in the same
 breath as the new world, before the tick that would otherwise notice it.
 
+### Where the player is in a game
+
+`GameState` follows this in one place: the phase (`NONE`, `LOBBY`, `RUNNING`, `OVER`), whether the start was
+seen, the player's team, and whether they are respawning or out for good. `ChatListener` feeds it every
+tick - ahead of the other listeners, which is why it is registered first - and before and after every chat line, as the first lines of a new world come ahead of its first tick.
+`/tabstats where` prints it. A feature that keeps notes of its own drops them when `getWorldId` changes.
+
+- A game starts when its pre-game lobby ends in the same world, or with a team in the tab list, whichever
+  comes first; SkyWars also with `Cages opened! FIGHT!`. The start was seen if the player was in the lobby;
+  a banner without one starts a game too, but not a seen one.
+- A world change ends the game. Within 15 s of a start, and before any team was shown, it may be the move
+  into the game itself, so the game goes on unless the new world turns out to be a lobby, or is not
+  known to be a game after 30 s. `getLeaves` goes up when a game was left, however that came out.
+- While the mod is off nothing is known, and a game found running afterwards was not seen from its start.
+- Teams, and so respawns, are known in Bed Wars only. Anybody's show that a game is on, as the player's own is
+  not known under a nick the mod did not see them take. Out is who loses their team, or dies for good by
+  the chat (`SessionStats.isOut`).
+
 ### Shouting stats
 
 `/bw shout` writes what the tab shows into the chat the player is in, one message per player and
@@ -540,10 +558,9 @@ also when just the good ones are asked for, as nobody can say whether they are.
 prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
 them players are listed without a team, teammates included.
 
-`AutoShoutListener` runs the same thing once per Bed Wars game, at its start only. The game has started
-when the tab shows at least two teams, and the player was there if its pre-game lobby was seen
-(`LobbyParties.isWaiting`) and ended less than 15 s before (`GameStart`). A game without one was running
-already: the player came back into it, or the mod was off when it started. It then waits 3 s for the
+`AutoShoutListener` runs the same thing once per Bed Wars game, at its start only, and so only if that
+was seen (`GameState.sawStart`): otherwise the player came back into a running game, or the mod was off
+when it started. From the moment the tab shows teams it waits 3 s for the
 start banner to pass, and up to 12 s for everyone's stats. What it adds to a shout by hand:
 
 - Switched on in a running game, it begins with the next one, also after leaving and coming back.
@@ -595,8 +612,8 @@ Lines known to have that shape without a death (`gifted`, `found`, `scored`) are
   because you /duel'ed your opponent!` takes the game back, each result from the day it was counted on - only in the same
   world, or it would hit the duel before when one was not recognised.
 
-A world change within 10 s of the start may be the move into the game itself, so the game goes on,
-unless the new world turns out to be a lobby (`SessionStats.inLobby`).
+Whether a game was left is up to `GameState` (`getLeaves`), as a world change right after the start may
+be the move into the game itself. Switching the mod off and on does not end a game for the session.
 
 These formats come from the tests of Prism, from AutoGG's patterns and from forum posts. **None has been
 checked in a game of our own.**
@@ -639,8 +656,8 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
   beds are found, a team's first position near one decides. After that every respawn counts (`RespawnWatch`: a tab entry that was a
   spectator and is none any more). Its position is read 0.5 s later, as the player may still seem to
   be where they died; one that was not watched, as with the mod off, does not count. A respawn
-  overrules the start. Coming back into a running game, only respawns count. A start is told as for the
-  auto shout (`GameStart`), so leaving a lobby for a running game is none.
+  overrules the start. Coming back into a running game, only respawns count. Whether the
+  start was seen is up to `GameState`, so leaving a lobby for a running game is none.
 - **By exclusion**: if only one team is left whose bed is neither found nor destroyed, a standing bed
   without a team is theirs. Destroyed beds are read from the chat (`BED DESTRUCTION > Blue Bed`). Who is
   still in the tab list does not matter, as a bed might outlast players who left. Only in games watched

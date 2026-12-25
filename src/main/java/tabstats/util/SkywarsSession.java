@@ -22,8 +22,8 @@ final class SkywarsSession extends SessionStats {
         }
 
         String text = clean(line);
-        if (text.equals("Cages opened! FIGHT!")) {
-            startGame(now);
+        if (isStart(text)) {
+            startGame();
             return;
         }
 
@@ -61,6 +61,11 @@ final class SkywarsSession extends SessionStats {
                 count(GameResult.KILL, now);
             }
         }
+    }
+
+    /** @param text a chat line without its colour codes */
+    static boolean isStart(String text) {
+        return text.equals("Cages opened! FIGHT!");
     }
 
     /** The team can still win; leaving from here on is a loss. */

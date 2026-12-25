@@ -11,6 +11,8 @@ class BedwarsSessionTest {
 
     private final SessionStats stats = new BedwarsSession(0L, (result, count, now) -> { });
 
+    private final GameState game = new GameState();
+
     /** The nick is the player's, not the session's, so it would outlive the test. */
     @AfterEach
     void dropTheNick() {
@@ -23,6 +25,7 @@ class BedwarsSessionTest {
 
     private void start() {
         feed(BAR, "§f§l              Bed Wars", "", "  §e§lProtect your bed and destroy the enemy beds.", "", BAR);
+        this.game.started(0L);
     }
 
     private void end(String winners) {
@@ -152,7 +155,7 @@ class BedwarsSessionTest {
         start();
         feed("Me was killed by Klaus. FINAL KILL!");
         end("          Pink - Me, Hans");
-        this.stats.enterWorld(new Object(), LATER);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
         assertGames(1, 0);
     }
 
@@ -160,9 +163,8 @@ class BedwarsSessionTest {
     void leavingAfterTheFinalDeathIsOneLoss() {
         start();
         feed("Me was killed by Klaus. FINAL KILL!");
-        Object lobby = new Object();
-        this.stats.enterWorld(lobby, LATER);
-        this.stats.enterWorld(lobby, LATER);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        this.stats.follow(this.game, LATER);
         assertGames(0, 1);
     }
 
@@ -172,7 +174,7 @@ class BedwarsSessionTest {
         assertGames(0, 0);
 
         start();
-        this.stats.enterWorld(new Object(), LATER);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
         end("          Red - Klaus");
         assertGames(0, 0);
     }
@@ -180,7 +182,7 @@ class BedwarsSessionTest {
     @Test
     void theWorldChangeAtTheStartKeepsTheGame() {
         start();
-        this.stats.enterWorld(new Object(), 1_000L);
+        SessionLines.enterWorld(this.stats, this.game, 1_000L);
         end("          Red - Klaus");
         assertGames(0, 1);
     }

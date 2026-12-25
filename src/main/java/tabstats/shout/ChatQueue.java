@@ -2,7 +2,7 @@ package tabstats.shout;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.World;
-import tabstats.util.GameTeams;
+import tabstats.util.GameState;
 import tabstats.util.Handler;
 
 import java.util.ArrayList;
@@ -32,8 +32,7 @@ public final class ChatQueue {
         }
 
         int batch = ++generation;
-        boolean playing = mc.thePlayer != null && GameTeams.ownTeam(mc) != null;
-        sendFrom(new ArrayList<>(messages), 0, batch, mc.theWorld, playing);
+        sendFrom(new ArrayList<>(messages), 0, batch, mc.theWorld, GameState.get().isOut());
     }
 
     /** Drops whatever is still waiting. */
@@ -41,11 +40,11 @@ public final class ChatQueue {
         generation++;
     }
 
-    /** @param playing whether the player had a team when the batch began, which a final death takes away */
-    private static void sendFrom(List<String> messages, int index, int batch, World world, boolean playing) {
+    /** @param wasOut whether the player was out already when the batch began, and so asked for it as a spectator */
+    private static void sendFrom(List<String> messages, int index, int batch, World world, boolean wasOut) {
         Minecraft mc = Minecraft.getMinecraft();
         if (batch != generation || mc.thePlayer == null || mc.theWorld == null || mc.theWorld != world
-                || playing && GameTeams.ownTeam(mc) == null) {
+                || !wasOut && GameState.get().isOut()) {
             return;
         }
 
@@ -53,7 +52,7 @@ public final class ChatQueue {
 
         int next = index + 1;
         if (next < messages.size()) {
-            Handler.scheduleOnClientThread(() -> sendFrom(messages, next, batch, world, playing), DELAY_MS);
+            Handler.scheduleOnClientThread(() -> sendFrom(messages, next, batch, world, wasOut), DELAY_MS);
         }
     }
 }

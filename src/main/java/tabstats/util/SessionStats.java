@@ -3,7 +3,6 @@ package tabstats.util;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,8 +38,6 @@ public abstract class SessionStats {
     }
 
     private static final Pattern NICKED = Pattern.compile("^You are now nicked as (\\w+)!$");
-    /** A world change this soon after the start of a game may be the move into the game itself. */
-    private static final long START_GRACE_MS = 10_000L;
     /** A banner arrives in one burst; one still open after this long has lost its closing bar. */
     static final long BANNER_MS = 3_000L;
 
@@ -55,13 +52,12 @@ public abstract class SessionStats {
     /** What the game being played, or the last one, has brought so far, and when: a game may go on past midnight. */
     private final List<Counted> game = new ArrayList<>();
     private long startedAt;
-    private WeakReference<Object> world = new WeakReference<>(null);
+    /** What {@link GameState} said when it was last looked at. */
+    private int worldId;
+    private int leaves;
 
-    /** Whether the player is in a game whose result is still open, and since when. */
+    /** Whether the player is in a game whose result is still open. */
     private boolean playing;
-    private long playingSince;
-    /** Whether the world changed right after the start, which may be the game's own or mean it was left. */
-    private boolean moved;
     /** Whether the player is out for good, so that leaving now is a loss. */
     private boolean out;
 
@@ -120,47 +116,32 @@ public abstract class SessionStats {
         this.counts.clear();
     }
 
-    /** Leaving once out for good gives the game up: its result will not be seen any more. */
-    public void enterWorld(Object current, long now) {
-        if (current == null || current == this.world.get()) {
-            return;
-        }
-
-        this.world = new WeakReference<>(current);
-        leaveWorld();
-        if (this.out) {
-            finish(false, now);
-        } else if (now - this.playingSince > START_GRACE_MS) {
-            this.playing = false;
-        }
-        this.moved = this.playing;
-        forgetEndedGame();
-    }
-
     /**
-     * The player is in a lobby, a pre-game one included. A game that seemed to go on in this world was
-     * left right after its start.
+     * Notices that the game was left, or the world changed. Call every tick and before every line: a
+     * command may ask for the session, or reset it, before the next line.
      */
-    public void inLobby() {
-        if (this.moved) {
-            this.moved = false;
-            this.playing = false;
-            forgetEndedGame();
+    public void follow(GameState state, long now) {
+        if (state.getLeaves() != this.leaves) {
+            this.leaves = state.getLeaves();
+            leave(now);
+        }
+        if (state.getWorldId() != this.worldId) {
+            this.worldId = state.getWorldId();
+            leaveWorld();
+            if (!this.playing) {
+                // What takes a game back comes in the same world: later it would be about one that was not recognised
+                this.game.clear();
+            }
         }
     }
 
-    /** What takes a game back follows in the same world: later it would be about one that was not recognised. */
-    private void forgetEndedGame() {
-        if (!this.playing) {
-            this.game.clear();
-        }
-    }
-
-    /** Disconnecting or quitting gives up the game just like {@link #enterWorld another world} does. */
+    /** The game is given up, which is a loss once out for good: its result will not be seen any more. */
     public void leave(long now) {
         if (this.out) {
             finish(false, now);
         }
+        this.playing = false;
+        this.game.clear();
     }
 
     /** Follows /nick, since a nicked player's lines name the nick. Offer lines from anywhere on Hypixel. */
@@ -176,24 +157,22 @@ public abstract class SessionStats {
 
     /** Counts one result, which also shows that a game is being played. */
     void count(GameResult result, long now) {
-        play(now);
+        play();
         this.counts.add(result, 1);
         this.game.add(new Counted(result, now));
         this.history.add(result, 1, now);
     }
 
     /** A new game has begun, whatever became of the last one. */
-    void startGame(long now) {
+    void startGame() {
         this.out = false;
         this.playing = false;
-        this.moved = false;
-        play(now);
+        play();
     }
 
-    private void play(long now) {
+    private void play() {
         if (!this.playing) {
             this.playing = true;
-            this.playingSince = now;
             this.game.clear();
         }
     }
@@ -206,7 +185,8 @@ public abstract class SessionStats {
         this.out = true;
     }
 
-    boolean isOut() {
+    /** Whether the player died for good in a game whose result is still open. */
+    public boolean isOut() {
         return this.out;
     }
 

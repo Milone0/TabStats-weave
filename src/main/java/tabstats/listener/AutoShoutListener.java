@@ -1,20 +1,16 @@
 package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.World;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
-import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
 import tabstats.shout.ShoutPlayer;
 import tabstats.shout.Shouter;
 import tabstats.shout.TabSnapshot;
-import tabstats.util.GameStart;
-import tabstats.util.GameTeams;
+import tabstats.util.GameState;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
-import tabstats.util.LobbyParties;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,7 +25,7 @@ import java.util.Set;
  * then waits a moment, so it does not land in the middle of the start banner, and for the stats of
  * everyone in the tab; whoever is still loading after {@link #MAX_WAIT_MS} is left out.
  *
- * <p>Only when the player was there at the start, see {@link GameStart}: not after coming back into
+ * <p>Only when the player was there at the start, see {@link GameState#sawStart}: not after coming back into
  * a running game, nor when the mod or the setting is switched on in the middle of one.
  */
 public class AutoShoutListener {
@@ -39,53 +35,35 @@ public class AutoShoutListener {
     /** A snapshot walks the whole tab list, which every tick would be wasted on. */
     private static final int CHECK_EVERY_TICKS = 10;
 
-    private World lastWorld;
+    private int worldId;
     private boolean doneThisWorld;
-    private long teamsSeenAt;
     private int ticks;
-    private final GameStart start = new GameStart();
 
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
-        long now = System.currentTimeMillis();
-        boolean newWorld = mc.theWorld != this.lastWorld;
-        if (newWorld) {
-            this.lastWorld = mc.theWorld;
+        GameState game = GameState.get();
+        if (game.getWorldId() != this.worldId) {
+            this.worldId = game.getWorldId();
             this.doneThisWorld = false;
-            this.teamsSeenAt = 0L;
         }
 
-        LobbyParties parties = LobbyParties.get();
-        parties.enterWorld(mc.theWorld);
-        boolean active = TabStats.isActive();
-        this.start.tick(parties.isWaiting(), active, newWorld, now);
-
-        if (this.doneThisWorld || mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
+        if (this.doneThisWorld || mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0
+                || game.getPhase() != GameState.Phase.RUNNING || game.getTeamsSince() == 0L) {
             return;
         }
 
-        if (!active) {
-            // Back on later, the mod could not tell that this game has long begun
-            this.doneThisWorld = Gamemodes.BEDWARS.equals(Gamemodes.resolveCurrent()) && GameTeams.ownTeam(mc) != null;
+        if (!game.sawStart()) {
+            this.doneThisWorld = true;
             return;
         }
 
         TabSnapshot snapshot = Gamemodes.isIn(Gamemodes.BEDWARS) ? TabSnapshot.take(Gamemodes.BEDWARS) : null;
         if (snapshot == null || snapshot.getTeams().size() < 2) {
-            this.teamsSeenAt = 0L;
             return;
         }
 
-        if (this.teamsSeenAt == 0L) {
-            if (!this.start.isStarting(now)) {
-                this.doneThisWorld = true;
-                return;
-            }
-            this.teamsSeenAt = now;
-        }
-
-        long waited = now - this.teamsSeenAt;
+        long waited = System.currentTimeMillis() - game.getTeamsSince();
         ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
         boolean ready = !settings.isAutoShout() || snapshot.allLoaded() && (!settings.isAutoTaggedOnly() || snapshot.allTagsKnown());
         if (waited < MIN_WAIT_MS || (waited < MAX_WAIT_MS && !ready)) {
@@ -93,7 +71,6 @@ public class AutoShoutListener {
         }
 
         this.doneThisWorld = true;
-        this.start.done();
         // Switched on after this moment, it begins with the next game instead of shouting into this one
         if (!settings.isAutoShout()) {
             return;
