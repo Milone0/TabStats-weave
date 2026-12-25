@@ -11,6 +11,7 @@ import org.apache.http.ProtocolException;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.config.SocketConfig;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.DefaultRedirectStrategy;
 import org.apache.http.impl.client.HttpClients;
@@ -19,6 +20,7 @@ import org.apache.http.protocol.HttpContext;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -33,9 +35,10 @@ public final class Http {
     private static final int TIMEOUT_MS = 5_000;
     /** How long an answer may take as a whole: the timeout above starts over with every byte that arrives. */
     private static final long DEADLINE_MS = 30_000L;
+    /** A file is larger than an answer, and may come over a slow line. */
+    private static final long DOWNLOAD_DEADLINE_MS = 5L * 60_000L;
     /** Far above any real answer, a batch of a hundred players included. */
     private static final int MAX_BODY_BYTES = 64 * 1024 * 1024;
-    /** The headers the APIs take a key in. */
     /** The headers an API key is sent in. One that is missing here would follow a redirect. */
     static final String API_KEY = "API-Key";
     static final String X_API_KEY = "X-API-Key";
@@ -43,12 +46,17 @@ public final class Http {
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(
             new ThreadFactoryBuilder().setNameFormat("TabStats-Watchdog").setDaemon(true).build());
 
-    public static final CloseableHttpClient CLIENT;
+    private static final CloseableHttpClient CLIENT;
 
     static {
         PoolingHttpClientConnectionManager connections = new PoolingHttpClientConnectionManager();
         connections.setMaxTotal(32);
         connections.setDefaultMaxPerRoute(16);
+        /*
+         * The request's own timeout only counts once the connection stands. The httpclient 4.3.3 of
+         * Minecraft 1.8.9 would wait for the TLS handshake without any limit.
+         */
+        connections.setDefaultSocketConfig(SocketConfig.custom().setSoTimeout(TIMEOUT_MS).build());
 
         CLIENT = HttpClients.custom()
                 .setConnectionManager(connections)
@@ -92,10 +100,44 @@ public final class Http {
     }
 
     static Response execute(HttpUriRequest request, long deadlineMs, int maxBytes) throws IOException {
+        return send(request, deadlineMs, response -> new Response(response.getStatusLine().getStatusCode(),
+                read(response.getEntity(), maxBytes), response.getAllHeaders()));
+    }
+
+    /**
+     * Writes the file a request answers with to {@code out}, which stays open. Blocks.
+     *
+     * @return its length
+     * @throws IOException when there was no file, it broke off, or it was too long or too slow
+     */
+    public static long download(HttpUriRequest request, OutputStream out, long maxBytes) throws IOException {
+        return download(request, out, maxBytes, DOWNLOAD_DEADLINE_MS);
+    }
+
+    static long download(HttpUriRequest request, OutputStream out, long maxBytes, long deadlineMs) throws IOException {
+        return send(request, deadlineMs, response -> {
+            int status = response.getStatusLine().getStatusCode();
+            HttpEntity entity = response.getEntity();
+            if (status != 200 || entity == null) {
+                throw new IOException("download answered " + status);
+            }
+
+            long length = ByteStreams.copy(ByteStreams.limit(entity.getContent(), maxBytes + 1L), out);
+            if (length > maxBytes) {
+                throw new IOException("download is longer than " + maxBytes + " bytes");
+            }
+            return length;
+        });
+    }
+
+    private interface Reader<T> {
+        T read(HttpResponse response) throws IOException;
+    }
+
+    private static <T> T send(HttpUriRequest request, long deadlineMs, Reader<T> reader) throws IOException {
         ScheduledFuture<?> deadline = WATCHDOG.schedule(request::abort, deadlineMs, TimeUnit.MILLISECONDS);
         try (CloseableHttpResponse response = CLIENT.execute(request)) {
-            return new Response(response.getStatusLine().getStatusCode(),
-                    read(response.getEntity(), maxBytes), response.getAllHeaders());
+            return reader.read(response);
         } finally {
             deadline.cancel(false);
         }

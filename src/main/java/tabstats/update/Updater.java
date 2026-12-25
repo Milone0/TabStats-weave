@@ -1,10 +1,7 @@
 package tabstats.update;
 
 import com.google.gson.JsonObject;
-import org.apache.http.HttpEntity;
-import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
-import org.apache.http.util.EntityUtils;
 import tabstats.playerapi.api.Http;
 import tabstats.util.BuildInfo;
 import tabstats.util.ChatColor;
@@ -15,10 +12,9 @@ import tabstats.util.OwnChat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.security.DigestInputStream;
+import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
@@ -185,30 +181,9 @@ public final class Updater {
             throw new IOException("SHA-256 is not available", ex);
         }
 
-        long written = 0L;
-        try (CloseableHttpResponse response = Http.CLIENT.execute(request)) {
-            int status = response.getStatusLine().getStatusCode();
-            HttpEntity entity = response.getEntity();
-            try {
-                if (status != 200 || entity == null) {
-                    throw new IOException("download answered " + status);
-                }
-
-                try (InputStream in = new DigestInputStream(entity.getContent(), sha256);
-                     OutputStream out = new FileOutputStream(target)) {
-                    byte[] buffer = new byte[8192];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) {
-                        written += read;
-                        if (written > MAX_JAR_BYTES) {
-                            throw new IOException("download is larger than any TabStats jar");
-                        }
-                        out.write(buffer, 0, read);
-                    }
-                }
-            } finally {
-                EntityUtils.consumeQuietly(entity);
-            }
+        long written;
+        try (OutputStream out = new DigestOutputStream(new FileOutputStream(target), sha256)) {
+            written = Http.download(request, out, MAX_JAR_BYTES);
         }
 
         if (release.jarSize >= 0L && written != release.jarSize) {

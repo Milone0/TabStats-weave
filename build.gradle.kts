@@ -44,6 +44,18 @@ dependencies {
 // Minecraft and its libraries, which the Weave plugin only puts on the compile classpath.
 configurations.testImplementation.get().extendsFrom(configurations.compileOnly.get())
 
+// The Weave loader pulls in newer versions of libraries the game brings along itself. Built and
+// tested against those of 1.8.9, so nothing slips in that is missing or different in the game.
+listOf(configurations.compileClasspath, configurations.testCompileClasspath, configurations.testRuntimeClasspath).forEach {
+    it.configure {
+        resolutionStrategy.force(
+            "com.google.code.gson:gson:2.2.4",
+            "org.apache.httpcomponents:httpclient:4.3.3",
+            "org.apache.httpcomponents:httpcore:4.3.2",
+        )
+    }
+}
+
 java {
     withSourcesJar()
 }

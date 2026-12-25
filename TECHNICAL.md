@@ -721,6 +721,9 @@ runs only the tests. If `java` is not on your `PATH`, run
   Guava and LWJGL. All are vanilla 1.8.9 libraries and verified present on Lunar's runtime
   classpath — no `NoClassDefFoundError` appears in the game log. If a future Lunar build
   trims them, shade with relocation.
+- The Weave loader brings newer Gson and HttpClient versions onto the classpath. `build.gradle.kts`
+  forces the ones 1.8.9 ships (2.2.4, 4.3.3), as they differ: without `setDefaultSocketConfig` in
+  `Http`, 4.3.3 waits for a TLS handshake without any limit, while 4.5 times out.
 
 ## 8. Where things live
 

@@ -6,10 +6,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -90,5 +92,37 @@ class HttpTest {
     void anAnswerThatIsTooLongIsRefused() throws IOException {
         assertEquals("hello", Http.execute(new HttpGet(url("/target")), 5_000L, 5).body);
         assertThrows(IOException.class, () -> Http.execute(new HttpGet(url("/target")), 5_000L, 4));
+    }
+
+    /** A server that takes the connection and then says nothing, so the TLS handshake never ends. */
+    @Test
+    void aHandshakeWithoutAnAnswerTimesOut() throws IOException {
+        try (ServerSocket silent = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            long start = System.nanoTime();
+            assertThrows(IOException.class, () -> Http.execute(new HttpGet("https://127.0.0.1:" + silent.getLocalPort() + "/")));
+            assertTrue(System.nanoTime() - start < 15_000_000_000L, "far below the deadline for the whole answer");
+        }
+    }
+
+    @Test
+    void aDownloadIsWrittenOut() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertEquals(5L, Http.download(new HttpGet(url("/redirect")), out, 5L));
+        assertEquals("hello", out.toString());
+    }
+
+    @Test
+    void aDownloadThatFailsIsNotTakenForAFile() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThrows(IOException.class, () -> Http.download(new HttpGet(url("/missing")), out, 1_000L));
+        assertEquals(0, out.size());
+        assertThrows(IOException.class, () -> Http.download(new HttpGet(url("/target")), out, 4L));
+    }
+
+    @Test
+    void aDownloadThatNeverEndsIsBrokenOff() {
+        long start = System.nanoTime();
+        assertThrows(IOException.class, () -> Http.download(new HttpGet(url("/drip")), new ByteArrayOutputStream(), 1_000L, 500L));
+        assertTrue(System.nanoTime() - start < 5_000_000_000L);
     }
 }
