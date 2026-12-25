@@ -65,12 +65,14 @@ public class HypixelAPI {
 
     /** What the answer to the probe request says about the key. */
     static KeyCheck keyCheckOf(Http.Response response) {
+        if (!isHypixels(response.json())) {
+            return KeyCheck.UNREACHABLE;
+        }
         if (response.status == 200 || response.status == 429) {
             // A throttled key is a key Hypixel knows
             return KeyCheck.VALID;
         }
-        // Without JSON a 403 is the error page of a proxy, which says nothing about the key
-        return response.status == 403 && response.json() != null ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
+        return response.status == 403 ? KeyCheck.INVALID : KeyCheck.UNREACHABLE;
     }
 
     /** Lifts any pause, so one test does not leave the next waiting. */
@@ -227,11 +229,11 @@ public class HypixelAPI {
     static JsonObject interpret(String apiKey, int status, long remaining, long resetMs, long retryAfterMs, JsonObject obj)
             throws PlayerNullException, ApiRequestException, BadJsonException {
         // An error page's throttle may be about the address rather than the key
-        boolean errorPage = obj == null;
+        boolean errorPage = !isHypixels(obj);
         if (errorPage) {
             /*
-             * No JSON: an error page of whatever sits in front of the API, not an answer of
-             * Hypixel's own. A 429 is a throttle all the same, and a 5xx means the API is down or
+             * An error page of whatever sits in front of the API, not an answer of Hypixel's
+             * own. A 429 is a throttle all the same, and a 5xx means the API is down or
              * overloaded - either way every request pauses, instead of each player asking again
              * within a second and keeping it that way.
              */
@@ -243,7 +245,7 @@ public class HypixelAPI {
                 throw new ApiThrottleException(false, pause);
             } else {
                 // A 403 included: from a proxy it says nothing about the key, so the source stays
-                throw new BadJsonException("Hypixel API answered with no JSON object (HTTP " + status + ")");
+                throw new BadJsonException("Hypixel API gave no answer of its own (HTTP " + status + ")");
             }
         }
 
@@ -289,6 +291,15 @@ public class HypixelAPI {
         }
 
         return obj;
+    }
+
+    /**
+     * Whether Hypixel itself answered: it always says whether there was success. Cloudflare in front
+     * of it reports its own errors as JSON too, and those say nothing about the key.
+     */
+    private static boolean isHypixels(JsonObject obj) {
+        JsonElement success = obj == null ? null : obj.get("success");
+        return success != null && success.isJsonPrimitive() && success.getAsJsonPrimitive().isBoolean();
     }
 
     /** @param apiKey the key to pause, or null for every one */

@@ -301,7 +301,8 @@ alike). It asks Hypixel only while `ModConfig.getStatsSource()` is `HYPIXEL`, an
 
 The source is picked in `StatsSourceGui` and stored as `StatsSource` in `config.json`; Bordic is
 the default. `HYPIXEL` is only chosen with a key `HypixelAPI.checkKey` accepted (one player
-request: 200 or 429 is a known key, 403 an unknown one) - by the *Use* button in the list, which
+request: 200 or 429 is a known key, 403 an unknown one; Cloudflare in front of the API
+reports its own errors as JSON too, so only an answer with a `success` field counts as Hypixel's) - by the *Use* button in the list, which
 checks the stored key first, or by `HypixelApiKeyGui` when the list sent the player there for
 lack of a key. Both list screens share `SourceListGui` (name button opens the settings, a
 narrow button switches the source); keyed settings screens share `CheckedKeyGui`, and keys a

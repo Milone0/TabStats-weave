@@ -27,6 +27,10 @@ class HypixelAPITest {
     private static final String OTHER_KEY = "other-key";
     private static final String KEY_THROTTLE = "{\"success\":false,\"cause\":\"Key throttle\",\"throttle\":true}";
 
+    /** The shape of an error of Cloudflare's own, which it sends to clients that accept JSON. */
+    private static final String CLOUDFLARE = "{\"type\":\"https://developers.cloudflare.com/\",\"title\":\"Error\","
+            + "\"status\":522,\"cloudflare_error\":true,\"retryable\":true,\"retry_after\":120}";
+
     private static JsonObject interpret(int status, long remaining, long resetMs, long retryAfterMs, JsonObject obj)
             throws Exception {
         return HypixelAPI.interpret(KEY, status, remaining, resetMs, retryAfterMs, obj);
@@ -96,7 +100,25 @@ class HypixelAPITest {
                 new Http.Response(403, "{\"success\":false,\"cause\":\"Invalid API key\"}")));
         assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(403, "<html>Forbidden</html>")));
         assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(403, "")));
-        assertEquals(KeyCheck.VALID, HypixelAPI.keyCheckOf(new Http.Response(429, "")));
+        assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(403, CLOUDFLARE)));
+    }
+
+    @Test
+    void theKeyCheckTakesOnlyHypixelsOwn429ForAKnownKey() {
+        assertEquals(KeyCheck.VALID, HypixelAPI.keyCheckOf(new Http.Response(429, KEY_THROTTLE)));
+        assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(429, "")));
+        assertEquals(KeyCheck.UNREACHABLE, HypixelAPI.keyCheckOf(new Http.Response(429, CLOUDFLARE)));
+    }
+
+    @Test
+    void anErrorOfCloudflareInJsonIsAnErrorPageAsWell() {
+        assertThrows(BadJsonException.class, () -> interpret(403, NONE, NONE, NONE, json(CLOUDFLARE)));
+        assertEquals(0L, HypixelAPI.millisUntilAllowed(KEY));
+
+        ApiThrottleException ex = assertThrows(ApiThrottleException.class,
+                () -> interpret(522, NONE, NONE, 120_000L, json(CLOUDFLARE)));
+        assertEquals(120_000L, ex.getRetryAfterMs());
+        assertTrue(HypixelAPI.millisUntilAllowed(OTHER_KEY) > 0L, "an outage holds up every key");
     }
 
     @Test
