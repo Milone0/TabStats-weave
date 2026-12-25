@@ -10,6 +10,7 @@ import tabstats.config.ShoutSettings;
 import tabstats.shout.ShoutPlayer;
 import tabstats.shout.Shouter;
 import tabstats.shout.TabSnapshot;
+import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
@@ -63,15 +64,14 @@ public class AutoShoutListener {
             return;
         }
 
-        ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
-        if (!settings.isAutoShout() || !TabStats.isActive()
-                || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
-            this.teamsSeenAt = 0L;
+        if (!TabStats.isActive()) {
+            // Back on later, the mod could not tell that this game has long begun
+            this.doneThisWorld = Gamemodes.BEDWARS.equals(Gamemodes.resolveCurrent()) && GameTeams.ownTeam(mc) != null;
             return;
         }
 
-        TabSnapshot snapshot = TabSnapshot.take(Gamemodes.BEDWARS);
-        if (snapshot.getTeams().size() < 2) {
+        TabSnapshot snapshot = Gamemodes.isIn(Gamemodes.BEDWARS) ? TabSnapshot.take(Gamemodes.BEDWARS) : null;
+        if (snapshot == null || snapshot.getTeams().size() < 2) {
             this.teamsSeenAt = 0L;
             return;
         }
@@ -82,7 +82,8 @@ public class AutoShoutListener {
         }
 
         long waited = now - this.teamsSeenAt;
-        boolean ready = snapshot.allLoaded() && (!settings.isAutoTaggedOnly() || snapshot.allTagsKnown());
+        ShoutSettings settings = ModConfig.getInstance().getShoutSettings();
+        boolean ready = !settings.isAutoShout() || snapshot.allLoaded() && (!settings.isAutoTaggedOnly() || snapshot.allTagsKnown());
         if (waited < MIN_WAIT_MS || (waited < MAX_WAIT_MS && !ready)) {
             return;
         }
@@ -92,7 +93,8 @@ public class AutoShoutListener {
         boolean cameBack = isSameGame(server, this.lastServer, now - this.lastServerAt, this.sawLobby);
         this.lastServer = server;
         this.lastServerAt = now;
-        if (cameBack) {
+        // Switched on after this moment, it begins with the next game instead of shouting into this one
+        if (cameBack || !settings.isAutoShout()) {
             return;
         }
         if (!settings.isAutoShoutInSolo() && isSolo(HypixelLocation.teamSize(), teamOfEachPlayer(snapshot))) {

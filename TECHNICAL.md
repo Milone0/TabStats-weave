@@ -537,6 +537,7 @@ name in `/locraw`, not seen as a pre-game lobby first) included. The game has st
 shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
 everyone's stats. What it adds to a shout by hand:
 
+- Switched on in a running game, it begins with the next one.
 - At most four lines go out (`MAX_AUTO_LINES`); the rest is shown to the player only.
 - In Solo it stays quiet unless *In Solo* is on, since there is no team chat there. The team size
   comes from `/locraw`; without one, a game in which nobody shares a team counts as Solo.
