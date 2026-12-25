@@ -1,6 +1,7 @@
 package tabstats.shout;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.World;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
@@ -145,11 +146,15 @@ public final class Shouter {
         return loading;
     }
 
-    /** Named players the tab does not show are asked for, then everything goes out together. */
+    /**
+     * Named players the tab does not show are asked for, then everything goes out together - unless
+     * the world changed meanwhile: the chat is another one by then.
+     */
     private static void lookUp(List<String> names, List<ShoutPlayer> picked, ShoutRequest request,
                                String gamemode, boolean toEveryone) {
         final PlayerLookup.Result[] results = new PlayerLookup.Result[names.size()];
         final AtomicInteger remaining = new AtomicInteger(names.size());
+        final World askedIn = Minecraft.getMinecraft().theWorld;
 
         for (int i = 0; i < names.size(); i++) {
             final int index = i;
@@ -162,6 +167,11 @@ public final class Shouter {
 
                 /* Reading the stats touches the column layout, which belongs to the client thread. */
                 Handler.onClientThread(() -> {
+                    if (Minecraft.getMinecraft().theWorld != askedIn) {
+                        info(ChatColor.GRAY + "Nothing sent: you changed the world before the stats were there.");
+                        return;
+                    }
+
                     for (int j = 0; j < results.length; j++) {
                         PlayerLookup.Status status = results[j] == null ? PlayerLookup.Status.FAILED : results[j].getStatus();
                         if (saysSomething(status)) {
