@@ -40,4 +40,12 @@ class PlayerLookupTest {
         JsonObject whole = new JsonParser().parse("{\"player\":{\"displayname\":\"OldName\"}}").getAsJsonObject();
         assertEquals("NewName", HPlayer.fromApi(HANS, "NewName", whole).getPlayerName());
     }
+
+    @Test
+    void aPauseSaysHowLongItLasts() {
+        assertEquals("the stats source is paused, try again in 1s", PlayerLookup.Result.paused("Hans", 0L).getReason());
+        assertEquals("the stats source is paused, try again in 13s", PlayerLookup.Result.paused("Hans", 12_001L).getReason());
+        assertEquals("the stats source is paused, try again in 1 minute", PlayerLookup.Result.paused("Hans", 60_000L).getReason());
+        assertEquals("the stats source is paused, try again in 5 minutes", PlayerLookup.Result.paused("Hans", 290_000L).getReason());
+    }
 }

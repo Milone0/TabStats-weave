@@ -371,13 +371,9 @@ public class GameStatsCommand extends Command {
 
     private String line(PlayerLookup.Result result, List<String> statKeys) {
         String prefix = ChatColor.GOLD + "[" + this.tag + "] " + ChatColor.RESET;
-        if (result == null) {
-            return prefix + ChatColor.RED + "Lookup failed.";
-        }
-
         if (!result.isOk()) {
             return prefix + ChatColor.WHITE + result.getName() + ChatColor.DARK_GRAY + " - "
-                    + ChatColor.RED + result.getStatus().getReason();
+                    + ChatColor.RED + result.getReason();
         }
 
         HPlayer player = result.getPlayer();

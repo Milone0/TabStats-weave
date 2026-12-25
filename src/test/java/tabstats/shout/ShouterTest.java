@@ -26,9 +26,8 @@ class ShouterTest {
 
     @Test
     void aLookupThatDidNotGetThroughIsNotShoutedAsNoStats() {
-        for (Status status : new Status[]{Status.FAILED, Status.RATE_LIMITED, Status.COOLDOWN, Status.NOT_CACHED}) {
+        for (Status status : new Status[]{Status.FAILED, Status.RATE_LIMITED, Status.COOLDOWN, Status.PAUSED, Status.NOT_CACHED}) {
             assertFalse(Shouter.saysSomething(status), status.name());
-            assertFalse(status.getReason().isEmpty(), "the player is told why");
         }
     }
 

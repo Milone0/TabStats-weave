@@ -9,6 +9,7 @@ import tabstats.TabStats;
 import tabstats.playerapi.api.HypixelAPI;
 import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
+import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerCooldownException;
@@ -51,18 +52,15 @@ public final class PlayerLookup {
         NO_HYPIXEL_DATA("never played on Hypixel"),
         /** Bordic is the stats source, and its cache has nothing on the player. */
         NOT_CACHED("bordic.xyz has no stats for them - a Hypixel key (/tabstats -> Stats Source) looks anyone up"),
-        /** Network trouble, throttling, anything else worth retrying. */
+        /** The stats source asked for a pause, or is down: until that is over every try ends like this. */
+        PAUSED("the stats source is paused"),
+        /** Network trouble, anything else worth retrying. */
         FAILED("lookup failed, try again");
 
         private final String reason;
 
         Status(String reason) {
             this.reason = reason;
-        }
-
-        /** Why there are no stats, as the player is told; empty for {@link #OK}. */
-        public String getReason() {
-            return this.reason;
         }
     }
 
@@ -74,11 +72,25 @@ public final class PlayerLookup {
         private final String name;
         private final Status status;
         private final HPlayer player;
+        private final String reason;
 
         private Result(String name, Status status, HPlayer player) {
+            this(name, status, player, status.reason);
+        }
+
+        private Result(String name, Status status, HPlayer player, String reason) {
             this.name = name;
             this.status = status;
             this.player = player;
+            this.reason = reason;
+        }
+
+        /** @param waitMs how long the pause still lasts */
+        static Result paused(String name, long waitMs) {
+            long seconds = Math.max(1L, (waitMs + 999L) / 1000L);
+            long minutes = (seconds + 59L) / 60L;
+            String wait = seconds < 60L ? seconds + "s" : minutes + (minutes == 1L ? " minute" : " minutes");
+            return new Result(name, Status.PAUSED, null, Status.PAUSED.reason + ", try again in " + wait);
         }
 
         /** The name as the lookup resolved it, falling back to the one that was asked for. */
@@ -92,6 +104,11 @@ public final class PlayerLookup {
 
         public HPlayer getPlayer() {
             return this.player;
+        }
+
+        /** Why there are no stats, as the player is told; empty when there are some. */
+        public String getReason() {
+            return this.reason;
         }
 
         public boolean isOk() {
@@ -235,6 +252,8 @@ public final class PlayerLookup {
             return new Result(resolvedName, Status.NO_HYPIXEL_DATA, null);
         } catch (PlayerCooldownException ex) {
             return new Result(resolvedName, Status.COOLDOWN, null);
+        } catch (ApiThrottleException ex) {
+            return Result.paused(resolvedName, ex.getRetryAfterMs());
         } catch (ApiRequestException | BadJsonException ex) {
             return new Result(resolvedName, Status.FAILED, null);
         } catch (RuntimeException ex) {

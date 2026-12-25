@@ -173,11 +173,10 @@ public final class Shouter {
                     }
 
                     for (int j = 0; j < results.length; j++) {
-                        PlayerLookup.Status status = results[j] == null ? PlayerLookup.Status.FAILED : results[j].getStatus();
-                        if (saysSomething(status)) {
+                        if (saysSomething(results[j].getStatus())) {
                             picked.add(fromLookup(results[j], gamemode));
                         } else {
-                            info(ChatColor.RED + "Left out " + names.get(j) + ": " + status.getReason());
+                            info(ChatColor.RED + "Left out " + names.get(j) + ": " + results[j].getReason());
                         }
                     }
                     if (picked.isEmpty()) {
