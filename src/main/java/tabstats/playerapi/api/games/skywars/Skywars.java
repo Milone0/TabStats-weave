@@ -12,9 +12,7 @@ import java.util.List;
 
 public class Skywars extends SkywarsUtil {
 
-    public Skywars(String playerName, String playerUUID, JsonObject player) {
-        super(playerName, playerUUID);
-
+    public Skywars(JsonObject player) {
         JsonObject skywarsJson = gameStats(player, HypixelGames.SKYWARS);
         if (skywarsJson == null) {
             // No stats: the list stays empty, so they show only their name

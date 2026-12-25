@@ -15,7 +15,7 @@ import java.util.Set;
 
 /** One player the way a shout reports them: team, name and the stats the tab shows, as plain text. */
 public final class ShoutPlayer {
-    private enum State { LOADING, FAILED, NICKED, NO_STATS, OK }
+    private enum State { LOADING, FAILED, NICKED, DONE }
 
     private final String name;
     private final String team;
@@ -55,11 +55,6 @@ public final class ShoutPlayer {
             return bare(name, team, self, State.LOADING);
         }
 
-        if (!player.hasGameData()) {
-            /* The lookup gave up, which says nothing about the player. */
-            return bare(name, team, self, State.FAILED);
-        }
-
         List<String> shown = new ArrayList<>();
         for (Stat stat : StatFormatting.configuredStats(player, gamemode)) {
             String value = ShoutText.plain(StatFormatting.valueOf(stat));
@@ -86,7 +81,8 @@ public final class ShoutPlayer {
             }
         }
 
-        State state = shown.isEmpty() ? State.NO_STATS : State.OK;
+        /* A lookup that gave up says nothing about the player, unless a blacklist knows them. */
+        State state = player.hasGameData() || hasTag(tag) ? State.DONE : State.FAILED;
         return new ShoutPlayer(name, team, self, state, Collections.unmodifiableList(shown),
                 Collections.unmodifiableMap(numbers), tag,
                 hasTag(tag) ? BlacklistTags.kindsOf(player.getUuid().toString()) : Collections.<TagKind>emptySet());
@@ -94,7 +90,7 @@ public final class ShoutPlayer {
 
     /** A player looked up by name who could not be resolved to any stats. */
     public static ShoutPlayer unresolved(String name, boolean nicked) {
-        return bare(name, null, false, nicked ? State.NICKED : State.NO_STATS);
+        return bare(name, null, false, nicked ? State.NICKED : State.DONE);
     }
 
     private static ShoutPlayer bare(String name, String team, boolean self, State state) {
@@ -123,7 +119,7 @@ public final class ShoutPlayer {
         return this.state != State.LOADING;
     }
 
-    /** Whether the stats could not be loaded, so that nothing is known about the player. */
+    /** Whether the stats could not be loaded and no blacklist has a tag, so that nothing is known about the player. */
     public boolean isFailed() {
         return this.state == State.FAILED;
     }
@@ -150,7 +146,8 @@ public final class ShoutPlayer {
     /**
      * The player as one entry of a chat message.
      *
-     * @param withTag names the blacklist tag even when the TAG column is hidden
+     * @param withTag names the blacklist tag even when the TAG column is hidden, as it always is
+     *                when there is nothing else to say
      */
     public String describe(boolean withTag) {
         switch (this.state) {
@@ -160,11 +157,15 @@ public final class ShoutPlayer {
                 return this.name + " (loading)";
             case NICKED:
                 return this.name + " (nick)";
-            case NO_STATS:
-                return this.name + " (no stats)";
             default:
+                boolean addTag = (withTag || this.shown.isEmpty()) && hasTag(this.tag)
+                        && !this.shown.contains("TAG:" + this.tag);
+                if (this.shown.isEmpty() && !addTag) {
+                    return this.name + " (no stats)";
+                }
+
                 StringBuilder out = new StringBuilder(this.name);
-                if (withTag && hasTag(this.tag) && !this.shown.contains("TAG:" + this.tag)) {
+                if (addTag) {
                     out.append(" TAG:").append(this.tag);
                 }
                 for (String stat : this.shown) {

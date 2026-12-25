@@ -12,9 +12,7 @@ import java.util.List;
 
 public class Duels extends DuelsUtil {
 
-    public Duels(String playerName, String playerUUID, JsonObject player) {
-        super(playerName, playerUUID);
-
+    public Duels(JsonObject player) {
         JsonObject duelJson = gameStats(player, HypixelGames.DUELS);
         if (duelJson == null) {
             // No stats: the list stays empty, so they show only their name

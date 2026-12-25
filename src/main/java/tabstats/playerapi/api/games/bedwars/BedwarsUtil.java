@@ -7,10 +7,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 public abstract class BedwarsUtil extends HGameBase {
-    public BedwarsUtil(String playerName, String playerUUID) {
-        super(playerName, playerUUID);
-    }
-
     public static ChatColor getFkdrColor(double fkdr) {
         if (fkdr < 1.5) return ChatColor.GRAY;
         if (fkdr < 3.5) return ChatColor.WHITE;
@@ -92,16 +88,6 @@ public abstract class BedwarsUtil extends HGameBase {
         if (wins < 5000) return ChatColor.DARK_RED;
         if (wins < 10000) return ChatColor.LIGHT_PURPLE;
         return ChatColor.DARK_PURPLE;
-    }
-
-    /** The identity the tag sources are asked about: the player's UUID. */
-    protected String getLookupIdentity() {
-        String uuid = getPlayerUUID();
-        if (uuid == null) {
-            return null;
-        }
-        String trimmed = uuid.trim();
-        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static class PrestigeStyle {

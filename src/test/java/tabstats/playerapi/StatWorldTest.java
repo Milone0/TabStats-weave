@@ -1,5 +1,6 @@
 package tabstats.playerapi;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
@@ -136,7 +137,7 @@ class StatWorldTest {
     @Test
     void anErrorInAReloadKeepsTheOldStats() {
         StatWorld failing = failingWorld();
-        HPlayer old = new HPlayer(HANS, "Hans");
+        HPlayer old = HPlayer.fromApi(HANS, "Hans", new JsonParser().parse("{\"player\":{}}").getAsJsonObject());
         failing.addPlayer(HANS, old);
         assertTrue(failing.loads.claim(HANS));
         PlayerLoads.Load load = failing.loads.open(HANS, "Hans", null);

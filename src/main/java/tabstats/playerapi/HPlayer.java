@@ -1,6 +1,7 @@
 package tabstats.playerapi;
 
 import tabstats.playerapi.api.BordicStatsAPI;
+import tabstats.playerapi.api.TagCell;
 import tabstats.playerapi.api.games.HGameBase;
 import tabstats.playerapi.api.games.bedwars.Bedwars;
 import tabstats.playerapi.api.games.duels.Duels;
@@ -33,9 +34,10 @@ public class HPlayer {
     private String playerName;
     private String playerRank = "";
     private boolean nicked;
+    private boolean gameData;
 
     /**
-     * A bare entry without stats, for nicked players and for players the API had nothing on.
+     * A bare entry without stats, as for nicked players.
      *
      * @param uuid Player's UUID
      * @param playerName Player's Name
@@ -69,13 +71,25 @@ public class HPlayer {
             player.playerName = displayName.getAsString();
         }
 
-        // The game classes identify the player the way the APIs spell a UUID: without dashes
-        String playerUUID = uuid.toString().replace("-", "");
         player.addGames(
-                new Bedwars(player.playerName, playerUUID, playerObject),
-                new Duels(player.playerName, playerUUID, playerObject),
-                new Skywars(player.playerName, playerUUID, playerObject)
+                new Bedwars(playerObject, TagCell.lookUp(uuid, player.playerName)),
+                new Duels(playerObject),
+                new Skywars(playerObject)
         );
+        player.gameData = true;
+        return player;
+    }
+
+    /**
+     * A player whose stats could not be loaded. The blacklists are asked all the same: an account
+     * no stats source knows is the kind they are there for.
+     */
+    public static HPlayer withoutStats(UUID uuid, String playerName) {
+        HPlayer player = new HPlayer(uuid, playerName);
+        Stat tag = TagCell.lookUp(uuid, playerName);
+        if (tag != null) {
+            player.addGames(new Bedwars(tag));
+        }
         return player;
     }
 
@@ -87,7 +101,7 @@ public class HPlayer {
 
     /** Whether any game stats were loaded for this player, as opposed to a bare entry. */
     public boolean hasGameData() {
-        return !this.gameMap.isEmpty();
+        return this.gameData;
     }
 
     public UUID getUuid() {

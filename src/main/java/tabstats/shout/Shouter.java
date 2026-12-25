@@ -132,7 +132,7 @@ public final class Shouter {
                 continue;
             }
 
-            if (player.isFailed()) {
+            if (player.isFailed() && (!taggedOnly || player.isTagPending())) {
                 // Nothing to judge them by. Taken out again before the shout, and named to the player
                 picked.add(player);
                 continue;

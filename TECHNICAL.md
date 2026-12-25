@@ -366,8 +366,10 @@ is in the config's `TagSources` list **and** has a key; it gets onto the list on
 
 Lookups made within 125 ms share one request per source. Each source's answers are cached apart
 for the session, by compact UUID, as its most serious tag or none. A tag is *pending* while no
-active source answered and *complete* once all did; Bedwars shows what is there and asks again
-(three times, 15 s apart and growing) for the sources still missing. All tags sit on one scale,
+active source answered and *complete* once all did; `TagCell` shows what is there and asks again
+(three times, 15 s apart and growing) for the sources still missing. It needs only the UUID, so players
+without stats get their tag too, beside the `?` of a failed lookup, and while the stats source is
+paused the chat already names whoever is tagged. All tags sit on one scale,
 the order of `TagKind`
 (confirmed > blatant/hacker > closet/risky > sniper > possible > legit sniper > caution/replays
 needed > account/alt > anything else; Urchin's short forms as on urchin.gg: S, BC,
@@ -520,7 +522,7 @@ breath as the new world, before the tick that would otherwise notice it.
 one a second (`ChatQueue`); a world change drops whatever has not been sent. `ShoutRequest` reads
 the words behind it: teams, names, `all`, or nothing for the players the rules in `ShoutSettings`
 call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
-puts it together. A player whose lookup failed is left out, named or not, and only the player is told -
+puts it together. A player whose lookup failed is left out unless a blacklist has a tag on them, named or not, and only the player is told -
 also when just the good ones are asked for, as nobody can say whether they are.
 
 `/sw shout` and `/duels shout` do the same with minimums of their own. They read teams off the tab

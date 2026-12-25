@@ -40,8 +40,7 @@ import java.util.function.Consumer;
  * has not answered for yet, and turning one off just leaves its answers out. The TAG column shows the
  * most serious tag any source has; the chat names every source that has one.
  *
- * <p>A game class asks for a tag by the player's compact UUID and puts the answer into its TAG
- * column; nothing in here knows which game that is.
+ * <p>{@link TagCell} asks for a player's tag and shows it.
  */
 public final class BlacklistTags {
     /** Shown for a player no source has anything on. */

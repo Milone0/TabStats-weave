@@ -2,6 +2,7 @@ package tabstats.playerapi;
 
 import tabstats.playerapi.PlayerLoads.Load;
 import tabstats.playerapi.api.HypixelAPI;
+import tabstats.playerapi.api.TagCell;
 import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
@@ -314,7 +315,9 @@ public class StatWorld {
             }
             cachePlayer(load, hPlayer, playerName, displayComponent);
         } catch (ApiThrottleException ex) {
-            // Requests are paused for everyone; come back once the pause is over
+            // Requests are paused for everyone; come back once the pause is over. That can take
+            // minutes, which a warning about a tagged player must not wait for
+            TagCell.lookUp(uuid, playerName);
             long jitter = ThreadLocalRandom.current().nextLong(THROTTLE_JITTER_MS);
             waitOut(load, ex.getRetryAfterMs() + jitter);
         } catch (PlayerCooldownException ex) {
@@ -381,15 +384,15 @@ public class StatWorld {
 
     /** Shows the player without stats rather than not at all, and stops asking for them in this world. */
     private void giveUp(Load load) {
-        if (getPlayerByUUID(load.uuid) != null) {
+        HPlayer existing = getPlayerByUUID(load.uuid);
+        if (existing != null && existing.hasGameData()) {
             // A failed reload: the stats from an earlier game stay, and are not asked for again in this world
             this.refreshed.add(load.uuid);
             this.loads.finish(load);
             return;
         }
 
-        HPlayer bare = new HPlayer(load.uuid, load.playerName);
-        cachePlayer(load, bare, load.playerName, load.displayComponent);
+        cachePlayer(load, HPlayer.withoutStats(load.uuid, load.playerName), load.playerName, load.displayComponent);
     }
 
     /** Exponential backoff for failed calls: 0, 250, 500, 1000 ... 16000 ms. */

@@ -127,7 +127,7 @@ class StatWorldLoadTest {
 
     /** Hans with stats from before the world that is on now. */
     private HPlayer outdatedHans() {
-        HPlayer old = new HPlayer(HANS, "Hans");
+        HPlayer old = HPlayer.fromApi(HANS, "Hans", stats());
         this.world.addPlayer(HANS, old);
         this.environment.ahead = 60_000L;
         this.world.startNewWorld();

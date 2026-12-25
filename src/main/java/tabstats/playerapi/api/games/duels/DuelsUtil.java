@@ -7,10 +7,6 @@ import org.apache.commons.lang3.text.WordUtils;
 import java.util.Locale;
 
 public abstract class DuelsUtil extends HGameBase {
-    public DuelsUtil(String playerName, String playerUUID) {
-        super(playerName, playerUUID);
-    }
-
     public static ChatColor getWlrColor(double wlr) {
         if (wlr < 2) return ChatColor.GRAY;
         if (wlr < 4) return ChatColor.WHITE;

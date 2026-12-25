@@ -4,10 +4,6 @@ import tabstats.playerapi.api.games.HGameBase;
 import tabstats.util.ChatColor;
 
 public abstract class SkywarsUtil extends HGameBase {
-    public SkywarsUtil(String playerName, String playerUUID) {
-        super(playerName, playerUUID);
-    }
-
     public static ChatColor getKdrColor(double kdr) {
         if (kdr < 1) return ChatColor.GRAY;
         if (kdr < 2) return ChatColor.WHITE;

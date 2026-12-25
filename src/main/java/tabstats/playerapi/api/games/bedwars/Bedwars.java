@@ -1,39 +1,33 @@
 package tabstats.playerapi.api.games.bedwars;
 
-import tabstats.playerapi.api.BlacklistTags;
 import tabstats.playerapi.api.games.HypixelGames;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatInt;
 import tabstats.playerapi.api.stats.StatString;
 import tabstats.util.ChatColor;
-import tabstats.util.Handler;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public class Bedwars extends BedwarsUtil {
-    /** A failed tag lookup is tried again this often, this much later each time. */
-    private static final int TAG_MAX_RETRIES = 3;
-    private static final long TAG_RETRY_DELAY_MS = 15_000L;
-
-    /** Null when no tag source was active while this player was loaded. */
-    private final StatString tagStat;
-    private final AtomicBoolean tagLookupScheduled = new AtomicBoolean();
-    private int tagRetries;
-
-    public Bedwars(String playerName, String playerUUID, JsonObject player) {
-        super(playerName, playerUUID);
-
+    /**
+     * @param tag the TAG cell, or null when no blacklist is on
+     */
+    public Bedwars(JsonObject player, Stat tag) {
         JsonObject bedwarsJson = gameStats(player, HypixelGames.BEDWARS);
         // "bedwars_level" is the star. Unlike every other Bedwars stat it lives in the achievements.
         int star = new StatInt("Level", "bedwars_level", child(player, "achievements")).getValue();
 
         List<Stat> stats = new ArrayList<>();
+        // TAG stays the first column, so it is added before everything else
+        if (tag != null) {
+            stats.add(tag);
+        }
+
         if (bedwarsJson == null) {
-            // No Bedwars stats at all: only the star column, which reads "-"
-            this.tagStat = null;
+            // No Bedwars stats at all: besides the tag only the star column, which reads "-"
             stats.add(new StatString("STAR", this.getStarWithColor(star)));
             setFormattedStats(stats);
             return;
@@ -51,12 +45,6 @@ public class Bedwars extends BedwarsUtil {
         double wlr = ratio(wins, losses);
         double bblr = ratio(bedsBroken, bedsLost);
 
-        // TAG stays the first column, so it is added before everything else
-        this.tagStat = BlacklistTags.anyActive() ? new StatString("TAG", "") : null;
-        if (this.tagStat != null) {
-            stats.add(this.tagStat);
-        }
-
         stats.add(new StatString("STAR", this.getStarWithColor(star)));
         stats.add(new StatString("WS", formatWsValue(winstreak)));
         stats.add(new StatString("FKDR", this.getFkdrColor(fkdr).toString() + fkdr));
@@ -65,66 +53,16 @@ public class Bedwars extends BedwarsUtil {
         stats.add(new StatString("WINS", this.getWinsColor(wins).toString() + wins));
         stats.add(new StatString("BBLR", this.getBblrColor(bblr).toString() + bblr));
         setFormattedStats(stats);
+    }
 
-        if (this.tagStat != null) {
-            scheduleTagLookup();
-        }
+    /** For a player whose stats could not be loaded: only the TAG cell. */
+    public Bedwars(Stat tag) {
+        setFormattedStats(Collections.singletonList(tag));
     }
 
     @Override
     public HypixelGames getGame() {
         return HypixelGames.BEDWARS;
-    }
-
-    private void scheduleTagLookup() {
-        if (!BlacklistTags.anyActive()) {
-            return;
-        }
-
-        String identity = getLookupIdentity();
-        if (identity == null) {
-            return;
-        }
-
-        BlacklistTags.Tag cached = BlacklistTags.cached(identity);
-        if (cached != null) {
-            applyTag(cached);
-            return;
-        }
-
-        if (!this.tagLookupScheduled.compareAndSet(false, true)) {
-            return;
-        }
-
-        BlacklistTags.lookUp(identity, result -> {
-            this.tagLookupScheduled.set(false);
-            if (!result.isPending()) {
-                applyTag(result);
-            }
-            if (!result.isComplete()) {
-                // Some source did not answer: what the others said shows meanwhile
-                retryTagLookupLater();
-            }
-        });
-    }
-
-    /** A source did not answer. Its part of the TAG cell is missing until a later attempt gets through. */
-    private void retryTagLookupLater() {
-        if (this.tagRetries >= TAG_MAX_RETRIES) {
-            return;
-        }
-
-        this.tagRetries++;
-        Handler.schedule(this::scheduleTagLookup, TAG_RETRY_DELAY_MS * this.tagRetries);
-    }
-
-    private void applyTag(BlacklistTags.Tag data) {
-        if (data == null) {
-            return;
-        }
-
-        this.tagStat.setValue(data.getDisplayValue());
-        BlacklistTags.announce(data, getPlayerName());
     }
 
     private String formatWsValue(StatInt wsStat) {

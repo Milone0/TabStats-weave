@@ -16,14 +16,8 @@ import java.util.Map;
  * finished values.
  */
 public abstract class HGameBase {
-    private final String playerName, playerUUID;
     private List<Stat> formattedStats = Collections.emptyList();
     private Map<String, Stat> statsByKey = Collections.emptyMap();
-
-    protected HGameBase(String playerName, String playerUUID) {
-        this.playerName = playerName;
-        this.playerUUID = playerUUID;
-    }
 
     /**
      * @return Game Enumeration of sub-classes Game
@@ -52,14 +46,6 @@ public abstract class HGameBase {
 
         this.formattedStats = Collections.unmodifiableList(stats);
         this.statsByKey = Collections.unmodifiableMap(byKey);
-    }
-
-    public String getPlayerName() {
-        return this.playerName;
-    }
-
-    public String getPlayerUUID() {
-        return this.playerUUID;
     }
 
     /** The stats of one game inside the API's player object, or null when the player never played it. */

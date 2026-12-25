@@ -137,7 +137,7 @@ class BordicStatsAPITest {
     void duelsWithoutAWinstreakShowADashNotAZero() throws Exception {
         JsonObject player = BordicStatsAPI.toWholeObject(ANSWER).getAsJsonObject("player");
 
-        Map<String, Stat> stats = new Duels("Manhal_IQ_", "fe15273ac6604a6f95daee3f9458eeba", player).getStatsByKey();
+        Map<String, Stat> stats = new Duels(player).getStatsByKey();
 
         assertEquals("-", ChatColor.stripColor(((tabstats.playerapi.api.stats.StatString) stats.get("WS")).getValue()));
         assertEquals("-", ChatColor.stripColor(((tabstats.playerapi.api.stats.StatString) stats.get("BWS")).getValue()));
