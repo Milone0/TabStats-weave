@@ -34,4 +34,12 @@ class GameTeamsTest {
         assertEquals("§cRed", GameTeams.colored("Red"));
         assertEquals("Nobody", GameTeams.colored("Nobody"));
     }
+
+    @Test
+    void tellsWhoseBedWasDestroyed() {
+        assertEquals("Blue", GameTeams.ofDestroyedBed("§f§lBED DESTRUCTION > §9Blue Bed §7was destroyed by §cMe§7!", "Red"));
+        assertEquals("Red", GameTeams.ofDestroyedBed("\nBED DESTRUCTION > Your Bed was destroyed by Hans!\n", "Red"));
+        assertNull(GameTeams.ofDestroyedBed("Hans: BED DESTRUCTION > Blue Bed was destroyed by Me!", "Red"));
+        assertNull(GameTeams.ofDestroyedBed("Hans was killed by Klaus.", "Red"));
+    }
 }

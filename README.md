@@ -181,7 +181,8 @@ Every row does the same thing, each command for its own gamemode.
 - **Game Info...**: messages during a Bed Wars game that only you see, both off by default.
   **Bed Alert** plays a sound and writes a chat line when a player of another team comes
   within 30 blocks of your bed. **Obsidian Alert** writes a chat line, without a sound, when
-  another team places obsidian - as far as the server shows you the map.
+  another team's bed has obsidian around it. For a bed too far away you are told once you get closer.
+  It says `Someone` until it is known whose bed it is, which the mod learns from where players spawn.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 
 In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small

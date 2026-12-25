@@ -73,7 +73,7 @@ public class GameInfoGui extends GuiScreen {
         this.drawDefaultBackground();
         drawCenteredString(this.fontRendererObj, "Game Info", this.width / 2, this.top - 24, 0xFFFFFF);
         drawHint("Sound and chat line when an enemy nears your bed", this.top);
-        drawHint("Chat line when another team places obsidian", this.top + ROW_STRIDE);
+        drawHint("Chat line when another team's bed has obsidian", this.top + ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 

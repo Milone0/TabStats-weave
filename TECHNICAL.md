@@ -600,20 +600,31 @@ no alert in that game: the nearest bed may be anybody's by now. Once it is broke
 the alert is done for that game. A bed whose chunk the client does not have right now does not
 count as broken.
 
-**Obsidian Alert** (`ObsidianAlertListener`, no sound) says `Red placed obbi`. The client is not
-told what other teams buy, so the alert is about placing, and only within the part of the map the
-server has sent. It reads block changes (`S22`, `S23`) on the network thread; everything that
-needs the game is handed to the client thread. `ObsidianWatch` decides what is news:
+**Obsidian Alert** (`ObsidianAlertListener`, no sound) says `Red has obbi` when there is obsidian
+within 4 blocks of another team's bed. Obsidian anywhere else is ignored. It reads the client's own
+copy of the map four times a second instead of block change packets, so obsidian placed while its
+chunk was not loaded is found once it is; it cannot be known any earlier.
 
-- The server also re-sends a block that did not change, when somebody clicks it. So a block counts
-  only if it was not known as obsidian yet, neither from an earlier packet nor in the client's
-  world. The world is asked on the client thread, in a task queued ahead of the packet itself, so it
-  still has the old block at that point. Broken and placed again counts as new. What is known of a
-  chunk is dropped when it is sent or unloaded (`S21`, `S26`), as changes in between go unheard.
-- The packet does not say who placed it. The guess is whoever is within 7 blocks, players with
-  obsidian in hand first, then the nearest. With nobody near it says `Someone`.
-- The player's own team is never reported. Any other is reported once, then not again until it has
-  placed none for 30 s, as covering a bed takes several blocks.
+- **Beds**: every loaded chunk is searched once, 4 per tick, from 6 s into the game on, when the map
+  has arrived. Beds and teams are noted also while the alert is off.
+- **News** (`ObsidianWatch`): a bed is reported once while any of its obsidian stands. Blocks
+  in chunks that are not loaded keep their last known state. Obsidian already there in the first 30 s
+  belongs to the map, if the player was there at the start.
+- **Whose bed** (`BedOwners`): all beds look alike in 1.8.9, so the team is learned from who spawns
+  within 25 blocks of one. At the start, everyone's positions from 1 s on are kept. Once the
+  beds are found, a team's first position near one decides. After that every respawn counts (`RespawnWatch`: a tab entry that was a
+  spectator and is none any more). Its position is read 0.5 s later, as the player may still seem to
+  be where they died; one that was not watched, as with the mod off, does not count. A respawn
+  overrules the start. Coming back into a running game, only respawns count; a start is one shortly
+  after a pre-game lobby.
+- **By exclusion**: if only one team is left whose bed is neither found nor destroyed, a standing bed
+  without a team is theirs. Destroyed beds are read from the chat (`BED DESTRUCTION > Blue Bed`). Who is
+  still in the tab list does not matter, as a bed might outlast players who left. Only in games watched
+  from the start, since earlier lines are missing otherwise.
+- Failing all that it says `Someone has obbi`, and names the team in a second line once it is known.
+  The player's own team is never reported.
+
+**Not checked in a real game yet**: the distance between spawn and bed, and the timing of the respawn.
 
 ### Chat lines of the mod
 

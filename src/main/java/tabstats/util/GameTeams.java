@@ -12,11 +12,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** The Bed Wars teams: what they are called, and who plays for which as the tab list has it. */
 public final class GameTeams {
     private static final Pattern TEAM_LETTER = Pattern.compile("[A-Z]");
+    /** "BED DESTRUCTION > Blue Bed was ... by Klaus!". Players' own lines open with their name. */
+    private static final Pattern DESTROYED_BED = Pattern.compile("^BED DESTRUCTION > (\\w+) Bed\\b");
 
     /** Colour code to team name, for the colours Hypixel gives its teams. */
     private static final Map<Character, String> TEAM_NAMES = new LinkedHashMap<>();
@@ -127,6 +130,20 @@ public final class GameTeams {
         }
 
         return null;
+    }
+
+    /**
+     * The team whose bed a chat line says was destroyed, or null when it says no such thing.
+     *
+     * @param ownTeam the player's own team, whose bed is called "Your Bed"
+     */
+    public static String ofDestroyedBed(String line, String ownTeam) {
+        String text = ChatColor.stripColor(line);
+        Matcher bed = DESTROYED_BED.matcher(text == null ? "" : text.trim());
+        if (!bed.find()) {
+            return null;
+        }
+        return bed.group(1).equals("Your") ? ownTeam : fromWord(bed.group(1));
     }
 
     /** The team a word asks for - "red", "Blue", "grey" - or null when it names no team. */

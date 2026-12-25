@@ -1,122 +1,124 @@
 package tabstats.listener;
 
+import net.minecraft.block.BlockBed;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.network.Packet;
-import net.minecraft.network.play.server.S01PacketJoinGame;
-import net.minecraft.network.play.server.S07PacketRespawn;
-import net.minecraft.network.play.server.S21PacketChunkData;
-import net.minecraft.network.play.server.S22PacketMultiBlockChange;
-import net.minecraft.network.play.server.S23PacketBlockChange;
-import net.minecraft.network.play.server.S26PacketMapChunkBulk;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
-import net.weavemc.api.event.PacketEvent;
+import net.minecraft.world.WorldSettings;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.SubscribeEvent;
+import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
+import tabstats.util.BedOwners;
 import tabstats.util.ChatColor;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
-import tabstats.util.Handler;
+import tabstats.util.LobbyParties;
 import tabstats.util.Log;
 import tabstats.util.ObsidianWatch;
 import tabstats.util.OwnChat;
+import tabstats.util.RespawnWatch;
+import tabstats.util.SessionStats;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Says in the chat when another team places obsidian in Bed Wars, when that is switched on under
- * Game Info. Only the player sees the line, and there is no sound.
+ * Says in the chat when the bed of another team has obsidian around it in Bed Wars, when that is
+ * switched on under Game Info. Only the player sees the line, and there is no sound.
  *
- * <p>Nothing tells the client what other teams buy. It does hear of every block placed in the part
- * of the map the server has sent it, so islands further away than that go unnoticed.
+ * <p>It looks at the client's own copy of the map rather than waiting for the server to announce a
+ * block, so obsidian placed while its chunk was not loaded is found as soon as it is. Beds and their
+ * teams are noted also while the alert is off, so that it can be switched on at any time.
  */
 public class ObsidianAlertListener {
+    private static final int CHECK_EVERY_TICKS = 5;
+    /** Obsidian counts this far around the bed, sideways and up. */
+    private static final int OBSIDIAN_RADIUS = 4;
+    /** A spawn is this close to its bed, sideways and up or down. */
+    private static final double SPAWN_RADIUS = 25.0;
+    private static final double SPAWN_HEIGHT = 12.0;
 
-    private final ObsidianWatch watch = new ObsidianWatch();
+    /** Beds are looked for in the chunks this far around, a few new ones per tick. */
+    private static final int SCAN_RADIUS = 12;
+    private static final int CHUNKS_PER_TICK = 4;
+
+    /** The pre-game lobby was seen this shortly before a game that has only just started. */
+    private static final long LOBBY_BEFORE_START_MS = 15_000L;
+    /** Lets everyone be moved to their island. */
+    private static final long START_SETTLE_MS = 1_000L;
+    /** Lets the map arrive before the beds in it are looked for. */
+    private static final long START_SCAN_MS = 6_000L;
+    /** Nobody can afford obsidian until then. */
+    private static final long START_OVER_MS = 30_000L;
+
+    /** Where a player was as the game started. With the team, as the player may leave before it is needed. */
+    private static final class Start {
+        private final String team;
+        private final Vec3 position;
+
+        private Start(String team, Vec3 position) {
+            this.team = team;
+            this.position = position;
+        }
+    }
+
+    private final ObsidianWatch<BlockPos> watch = new ObsidianWatch<>();
+    private final BedOwners<BlockPos> owners = new BedOwners<>();
+    private final RespawnWatch<UUID> respawns = new RespawnWatch<>();
+    private final Set<BlockPos> beds = new HashSet<>();
+    private final Set<Long> scannedChunks = new HashSet<>();
+    /** Everyone in sight, again and again and in that order, until the beds are found that belong to them. */
+    private final List<Start> starts = new ArrayList<>();
+
     /** Weak, as nothing comes along here to clear it once the world is left. */
     private WeakReference<World> lastWorld = new WeakReference<>(null);
+    private long lobbySeenAt;
+    /** When this world first showed the player in a team, or 0. */
+    private long teamsSeenAt;
+    /** Whether the player was there at the start, rather than coming back into a running game. */
+    private boolean sawStart;
+    /** Whether the last look for beds ended before every loaded chunk was looked through. */
+    private boolean moreToScan;
+    private int ticks;
 
-    /** Runs on the network thread, where an exception would end the connection. */
     @SubscribeEvent
-    public void onPacket(PacketEvent.Receive event) {
-        try {
-            List<BlockPos> placed = obsidianIn(event.getPacket());
-            if (!placed.isEmpty() && ModConfig.getInstance().isObsidianAlertEnabled()) {
-                Handler.onClientThread(() -> handlePlaced(placed));
-            }
-        } catch (RuntimeException ex) {
-            Log.warn("Could not read a block change", ex);
-        }
-    }
-
-    /** The blocks of a packet that are obsidian and were not known to be. Called for every packet, so the blocks stay up to date. */
-    private List<BlockPos> obsidianIn(Packet<?> packet) {
-        if (packet instanceof S01PacketJoinGame || packet instanceof S07PacketRespawn) {
-            this.watch.forgetBlocks();
-            return Collections.emptyList();
-        }
-
-        if (packet instanceof S21PacketChunkData) {
-            // Also what tells the client to drop a chunk it has left behind
-            S21PacketChunkData chunk = (S21PacketChunkData) packet;
-            forgetChunk(chunk.getChunkX(), chunk.getChunkZ());
-            return Collections.emptyList();
-        }
-        if (packet instanceof S26PacketMapChunkBulk) {
-            S26PacketMapChunkBulk chunks = (S26PacketMapChunkBulk) packet;
-            for (int i = 0; i < chunks.getChunkCount(); i++) {
-                forgetChunk(chunks.getChunkX(i), chunks.getChunkZ(i));
-            }
-            return Collections.emptyList();
-        }
-
-        List<BlockPos> found = new ArrayList<>();
-        if (packet instanceof S23PacketBlockChange) {
-            S23PacketBlockChange change = (S23PacketBlockChange) packet;
-            if (this.watch.changed(change.getBlockPosition(), isObsidian(change.getBlockState()))) {
-                found.add(change.getBlockPosition());
-            }
-        } else if (packet instanceof S22PacketMultiBlockChange) {
-            for (S22PacketMultiBlockChange.BlockUpdateData change : ((S22PacketMultiBlockChange) packet).getChangedBlocks()) {
-                if (this.watch.changed(change.getPos(), isObsidian(change.getBlockState()))) {
-                    found.add(change.getPos());
-                }
-            }
-        }
-        return found;
-    }
-
-    private void forgetChunk(int x, int z) {
-        this.watch.forgetBlocks(pos -> ((BlockPos) pos).getX() >> 4 == x && ((BlockPos) pos).getZ() >> 4 == z);
-    }
-
-    private static boolean isObsidian(IBlockState state) {
-        return state != null && state.getBlock() == Blocks.obsidian;
-    }
-
-    /**
-     * Runs on the client thread, queued ahead of the packet itself: the world still has the blocks as
-     * they were, with every chunk that came before.
-     */
-    private void handlePlaced(List<BlockPos> placed) {
+    public void onClientTick(TickEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
+        long now = System.currentTimeMillis();
         if (mc.theWorld != this.lastWorld.get()) {
-            this.lastWorld = new WeakReference<>(mc.theWorld);
-            this.watch.reset();
+            reset(mc.theWorld);
+        }
+
+        LobbyParties parties = LobbyParties.get();
+        parties.enterWorld(mc.theWorld);
+        if (parties.isWaiting()) {
+            this.lobbySeenAt = now;
         }
 
         if (mc.theWorld == null || mc.thePlayer == null || !TabStats.isActive()
                 || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
+            return;
+        }
+
+        boolean checkNow = ++this.ticks % CHECK_EVERY_TICKS == 0;
+        boolean starting = this.sawStart && now - this.teamsSeenAt < START_SCAN_MS;
+        if (this.teamsSeenAt != 0L && !starting && (checkNow || this.moreToScan)) {
+            this.moreToScan = scanForBeds(mc);
+        }
+        if (!checkNow) {
             return;
         }
 
@@ -126,34 +128,209 @@ public class ObsidianAlertListener {
             return;
         }
 
-        for (BlockPos pos : placed) {
-            if (isObsidian(mc.theWorld.getBlockState(pos))) {
-                // There from before it came into view, and only sent again
+        if (this.teamsSeenAt == 0L) {
+            this.teamsSeenAt = now;
+            this.sawStart = now - this.lobbySeenAt < LOBBY_BEFORE_START_MS;
+        }
+        long playedFor = now - this.teamsSeenAt;
+        watchPlayers(mc, now, this.sawStart && playedFor >= START_SETTLE_MS && playedFor < START_SCAN_MS);
+        // With some beds still to be found, the nearest one may be the neighbours'
+        if (!this.moreToScan && !this.scannedChunks.isEmpty()) {
+            learnOwners(mc, now);
+        }
+        checkBeds(mc, ownTeam, this.sawStart && playedFor < START_OVER_MS);
+    }
+
+    /** An exception thrown from here makes the client drop the chat line. */
+    @SubscribeEvent
+    public void onChatReceived(ChatEvent.Received event) {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (event.getMessage() == null || mc.theWorld == null || mc.thePlayer == null
+                    || !TabStats.isActive() || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
+                return;
+            }
+
+            String team = GameTeams.ofDestroyedBed(event.getMessage().getUnformattedText(), GameTeams.ownTeam(mc));
+            if (team != null) {
+                this.owners.bedDestroyed(team);
+            }
+        } catch (RuntimeException ex) {
+            Log.warn("Could not read a chat line", ex);
+        }
+    }
+
+    private void reset(World world) {
+        this.lastWorld = new WeakReference<>(world);
+        this.watch.reset();
+        this.owners.reset();
+        this.respawns.reset();
+        this.beds.clear();
+        this.scannedChunks.clear();
+        this.teamsSeenAt = 0L;
+        this.sawStart = false;
+        this.starts.clear();
+        this.moreToScan = false;
+    }
+
+    /**
+     * Looks through the loaded chunks that were not looked through yet, the nearest first.
+     *
+     * @return whether some may be left
+     */
+    private boolean scanForBeds(Minecraft mc) {
+        int centerX = mc.thePlayer.chunkCoordX;
+        int centerZ = mc.thePlayer.chunkCoordZ;
+        int left = CHUNKS_PER_TICK;
+        for (int ring = 0; ring <= SCAN_RADIUS; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                // Only the edge of the square: the inside was the rings before
+                int step = Math.abs(dx) == ring ? 1 : 2 * ring;
+                for (int dz = -ring; dz <= ring; dz += step) {
+                    if (scan(mc.theWorld, centerX + dx, centerZ + dz) && --left == 0) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** @return whether there was anything to look through, void not counting */
+    private boolean scan(World world, int chunkX, int chunkZ) {
+        long key = (long) chunkX << 32 | chunkZ & 0xFFFFFFFFL;
+        if (this.scannedChunks.contains(key) || !isLoaded(world, new BlockPos(chunkX << 4, 0, chunkZ << 4))) {
+            return false;
+        }
+
+        this.scannedChunks.add(key);
+        Chunk chunk = world.getChunkFromChunkCoords(chunkX, chunkZ);
+        boolean anything = false;
+        for (ExtendedBlockStorage section : chunk.getBlockStorageArray()) {
+            if (section == null) {
                 continue;
             }
 
-            String team = this.watch.placed(candidates(mc, pos), ownTeam, System.currentTimeMillis());
-            if (team != null) {
-                String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : GameTeams.colored(team);
-                OwnChat.tell(who + ChatColor.GRAY + " placed obbi");
+            anything = true;
+            for (int i = 0; i < 4096; i++) {
+                int x = i & 15;
+                int y = i >> 8;
+                int z = i >> 4 & 15;
+                if (isBed(section.get(x, y, z))) {
+                    this.beds.add(new BlockPos((chunkX << 4) + x, section.getYLocation() + y, (chunkZ << 4) + z));
+                }
+            }
+        }
+        return anything;
+    }
+
+    /** Only the head, so that a bed counts once. */
+    private static boolean isBed(IBlockState state) {
+        return state.getBlock() == Blocks.bed && state.getValue(BlockBed.PART) == BlockBed.EnumPartType.HEAD;
+    }
+
+    private static boolean isLoaded(World world, BlockPos pos) {
+        // Without the "false" the client calls every chunk loaded, and one out of range reads as air
+        return world.isBlockLoaded(pos, false);
+    }
+
+    /** Notes which teams play, who dies and respawns, and at the start where everyone is. */
+    private void watchPlayers(Minecraft mc, long now, boolean starting) {
+        for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
+            // Whoever is finally killed has lost the team
+            String team = GameTeams.teamOf(info);
+            if (team == null) {
+                continue;
+            }
+
+            UUID id = info.getGameProfile().getId();
+            this.owners.plays(team);
+            this.respawns.update(id, info.getGameType() == WorldSettings.GameType.SPECTATOR, now);
+
+            Vec3 position = starting ? positionOf(mc, info) : null;
+            if (position != null) {
+                this.starts.add(new Start(team, position));
             }
         }
     }
 
-    private static List<ObsidianWatch.Candidate> candidates(Minecraft mc, BlockPos pos) {
-        List<ObsidianWatch.Candidate> candidates = new ArrayList<>();
-        for (EntityPlayer player : mc.theWorld.playerEntities) {
-            UUID id = player.getUniqueID();
-            String team = GameTeams.teamOf(mc, id);
-            if (team == null || GameTeams.isRespawning(mc, id)) {
+    /** Notes who spawned at which bed. */
+    private void learnOwners(Minecraft mc, long now) {
+        // A team's first position near a bed decides: before may be the lobby, after that they walk away
+        for (Start start : this.starts) {
+            BlockPos bed = bedAt(start.position);
+            if (bed != null) {
+                this.owners.startedAt(bed, start.team);
+            }
+        }
+        this.starts.clear();
+
+        for (UUID id : this.respawns.atSpawn(now)) {
+            NetworkPlayerInfo info = mc.thePlayer.sendQueue.getPlayerInfo(id);
+            String team = GameTeams.teamOf(info);
+            Vec3 position = team == null ? null : positionOf(mc, info);
+            BlockPos bed = position == null ? null : bedAt(position);
+            if (bed != null) {
+                this.owners.respawnedAt(bed, team);
+                this.respawns.done(id);
+            }
+        }
+    }
+
+    /** Null when the player is out of sight. */
+    private static Vec3 positionOf(Minecraft mc, NetworkPlayerInfo info) {
+        // The player's own entity may have another UUID than the tab entry while they are nicked
+        EntityPlayer player = SessionStats.isSelf(info.getGameProfile()) ? mc.thePlayer
+                : mc.theWorld.getPlayerEntityByUUID(info.getGameProfile().getId());
+        return player == null ? null : player.getPositionVector();
+    }
+
+    /** The bed of the island a position is on, or null when none is known there. */
+    private BlockPos bedAt(Vec3 position) {
+        BlockPos nearest = null;
+        double nearestDistance = SPAWN_RADIUS * SPAWN_RADIUS;
+        for (BlockPos bed : this.beds) {
+            double dx = bed.getX() + 0.5 - position.xCoord;
+            double dz = bed.getZ() + 0.5 - position.zCoord;
+            double distance = dx * dx + dz * dz;
+            if (distance <= nearestDistance && Math.abs(bed.getY() - position.yCoord) <= SPAWN_HEIGHT) {
+                nearestDistance = distance;
+                nearest = bed;
+            }
+        }
+        return nearest;
+    }
+
+    private void checkBeds(Minecraft mc, String ownTeam, boolean gameStarting) {
+        boolean alertOn = ModConfig.getInstance().isObsidianAlertEnabled();
+        for (BlockPos bed : this.beds) {
+            if (!isLoaded(mc.theWorld, bed) || !isBed(mc.theWorld.getBlockState(bed))) {
                 continue;
             }
 
-            ItemStack held = player.getHeldItem();
-            boolean obsidian = held != null && held.getItem() == Item.getItemFromBlock(Blocks.obsidian);
-            candidates.add(new ObsidianWatch.Candidate(team,
-                    player.getDistance(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5), obsidian));
+            lookAround(mc.theWorld, bed, gameStarting);
+            if (!alertOn) {
+                continue;
+            }
+
+            String team = this.watch.report(bed, this.owners.ownerOf(bed, this.sawStart), ownTeam);
+            if (team != null) {
+                String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : GameTeams.colored(team);
+                OwnChat.tell(who + ChatColor.GRAY + " has obbi");
+            }
         }
-        return candidates;
+    }
+
+    private void lookAround(World world, BlockPos bed, boolean gameStarting) {
+        // One position moved along, as this looks at some 500 blocks per bed
+        for (BlockPos pos : BlockPos.getAllInBoxMutable(bed.add(-OBSIDIAN_RADIUS, -1, -OBSIDIAN_RADIUS),
+                bed.add(OBSIDIAN_RADIUS, OBSIDIAN_RADIUS, OBSIDIAN_RADIUS))) {
+            // The area may reach into a chunk that is not loaded
+            if (isLoaded(world, pos)) {
+                boolean obsidian = world.getBlockState(pos).getBlock() == Blocks.obsidian;
+                // Kept only if it is obsidian, and what is kept must not move along
+                this.watch.saw(bed, obsidian ? new BlockPos(pos) : pos, obsidian, gameStarting);
+            }
+        }
     }
 }
