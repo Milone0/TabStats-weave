@@ -187,14 +187,17 @@ public class ModConfig {
      * one asked for the key - so the recheck is handed to the client thread, which owns the
      * player cache, the chat reveals and the tab list. Also while the mod is off, or the old stats
      * would still be there once it is back on.
+     *
+     * <p>Through the scheduler, as the caller holds the lock of this config: Minecraft runs the
+     * tasks of the client thread under a lock of its own, and one of them may be waiting for this one.
      */
     private void onApiKeyChanged() {
-        Handler.onClientThread(() -> {
+        Handler.scheduleOnClientThread(() -> {
             TabStats tabStats = TabStats.getTabStats();
             if (tabStats != null && tabStats.getStatWorld() != null) {
                 tabStats.getStatWorld().recheckAllPlayers();
             }
-        });
+        }, 0L);
     }
 
     public synchronized void setApiKey(String key) {
