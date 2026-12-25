@@ -10,6 +10,7 @@ import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.playerapi.WorldLoader;
+import tabstats.shout.ChatQueue;
 import tabstats.shout.ShoutRequest;
 import tabstats.shout.Shouter;
 import tabstats.util.ChatArrivals;
@@ -172,6 +173,7 @@ public class ChatListener {
         Encounters.get().enterWorld(Minecraft.getMinecraft().theWorld, now);
         if (this.banner.wasResult()) {
             Encounters.get().gameEnded();
+            ChatQueue.stop();
             return;
         }
         if (Gamemodes.resolveCurrent() == null) {

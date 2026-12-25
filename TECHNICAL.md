@@ -528,7 +528,7 @@ breath as the new world, before the tick that would otherwise notice it.
 ### Shouting stats
 
 `/bw shout` writes what the tab shows into the chat the player is in, one message per player and
-one a second (`ChatQueue`); a world change drops whatever has not been sent. `ShoutRequest` reads
+one a second (`ChatQueue`); a world change, the final death or the end of the game drops whatever has not been sent. `ShoutRequest` reads
 the words behind it: teams, names, `all`, or nothing for the players the rules in `ShoutSettings`
 call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the lines, `Shouter`
 puts it together. A player whose lookup failed is left out unless a blacklist has a tag on them, named or not, and only the player is told -
