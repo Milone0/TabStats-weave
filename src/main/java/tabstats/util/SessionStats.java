@@ -60,6 +60,8 @@ public abstract class SessionStats {
     /** Whether the player is in a game whose result is still open, and since when. */
     private boolean playing;
     private long playingSince;
+    /** Whether the world changed right after the start, which may be the game's own or mean it was left. */
+    private boolean moved;
     /** Whether the player is out for good, so that leaving now is a loss. */
     private boolean out;
 
@@ -131,6 +133,27 @@ public abstract class SessionStats {
         } else if (now - this.playingSince > START_GRACE_MS) {
             this.playing = false;
         }
+        this.moved = this.playing;
+        forgetEndedGame();
+    }
+
+    /**
+     * The player is in a lobby, a pre-game one included. A game that seemed to go on in this world was
+     * left right after its start.
+     */
+    public void inLobby() {
+        if (this.moved) {
+            this.moved = false;
+            this.playing = false;
+            forgetEndedGame();
+        }
+    }
+
+    /** What takes a game back follows in the same world: later it would be about one that was not recognised. */
+    private void forgetEndedGame() {
+        if (!this.playing) {
+            this.game.clear();
+        }
     }
 
     /** Disconnecting or quitting gives up the game just like {@link #enterWorld another world} does. */
@@ -163,6 +186,7 @@ public abstract class SessionStats {
     void startGame(long now) {
         this.out = false;
         this.playing = false;
+        this.moved = false;
         play(now);
     }
 

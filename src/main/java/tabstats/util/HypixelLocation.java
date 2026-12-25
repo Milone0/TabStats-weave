@@ -194,6 +194,11 @@ public final class HypixelLocation {
         return !"LOBBY".equalsIgnoreCase(mode);
     }
 
+    /** Whether Hypixel said that this is no game, nor the pre-game lobby of one. False while that is not known. */
+    public static boolean inLobby() {
+        return resolved && !inGame();
+    }
+
     /** True once Hypixel has been asked {@value #MAX_ATTEMPTS} times without ever answering. */
     public static boolean gaveUp() {
         return !resolved

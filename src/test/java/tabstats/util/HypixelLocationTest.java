@@ -147,6 +147,8 @@ class HypixelLocationTest {
 
         HypixelLocation.handleChatMessage("{\"server\":\"dyn1\",\"gametype\":\"BEDWARS\",\"lobbyname\":\"bedwarslobby1\"}");
         assertFalse(HypixelLocation.lacksMode(), "a lobby has none");
+        assertTrue(HypixelLocation.inLobby());
         HypixelLocation.reset();
+        assertFalse(HypixelLocation.inLobby(), "not known yet");
     }
 }

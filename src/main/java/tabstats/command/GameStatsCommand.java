@@ -240,9 +240,6 @@ public class GameStatsCommand extends Command {
         sendOnClientThread(() -> {
             long now = System.currentTimeMillis();
             SessionStats session = SessionStats.of(this.gamemode);
-            /* The game just left may not have been followed by a chat line yet. */
-            session.enterWorld(Minecraft.getMinecraft().theWorld, now);
-
             return ownStats("session", session.duration(now), session.getCounts());
         });
     }
@@ -257,8 +254,6 @@ public class GameStatsCommand extends Command {
     private void printPeriod(GameHistory.Period period) {
         Handler.onClientThread(() -> {
             long now = System.currentTimeMillis();
-            /* As for the session: a game just given up counts before its loss shows in chat. */
-            SessionStats.of(this.gamemode).enterWorld(Minecraft.getMinecraft().theWorld, now);
             String account = SessionStats.account();
             Handler.asExecutor(() -> sendLines(periodLines(period, account, now)));
         });

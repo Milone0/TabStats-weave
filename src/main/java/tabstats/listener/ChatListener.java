@@ -3,6 +3,7 @@ package tabstats.listener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.play.server.S02PacketChat;
 import net.minecraft.util.IChatComponent;
+import net.minecraft.world.World;
 import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.PacketEvent;
 import net.weavemc.api.event.SubscribeEvent;
@@ -69,10 +70,20 @@ public class ChatListener {
         if (!TabStats.isActive() && LobbyParties.get().isWaiting()) {
             LobbyParties.get().reset();
         }
-        if (Minecraft.getMinecraft().theWorld == null) {
-            long now = System.currentTimeMillis();
-            for (SessionStats session : this.sessions) {
+
+        World world = Minecraft.getMinecraft().theWorld;
+        long now = System.currentTimeMillis();
+        LobbyParties.get().enterWorld(world);
+        boolean inLobby = LobbyParties.get().isWaiting() || HypixelLocation.inLobby();
+        for (SessionStats session : this.sessions) {
+            if (world == null) {
                 session.leave(now);
+                continue;
+            }
+            // Not only with the next chat line: a command may ask for the session, or reset it, before
+            session.enterWorld(world, now);
+            if (inLobby) {
+                session.inLobby();
             }
         }
     }

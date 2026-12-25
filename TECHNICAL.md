@@ -590,7 +590,11 @@ Lines known to have that shape without a death (`gifted`, `found`, `scored`) are
 - Duels starts with a banner naming `Opponent: Hans`. It ends with `Hans WINNER!  Klaus`, the winner in
   front. How a team game fills that line is not known; if the player is not named in it, `YOU WON!` or
   `You lost!` decides, and without either the game counts as nothing. `Your stats did not change
-  because you /duel'ed your opponent!` takes the game back, each result from the day it was counted on.
+  because you /duel'ed your opponent!` takes the game back, each result from the day it was counted on - only in the same
+  world, or it would hit the duel before when one was not recognised.
+
+A world change within 10 s of the start may be the move into the game itself, so the game goes on,
+unless the new world turns out to be a lobby (`SessionStats.inLobby`).
 
 These formats come from the tests of Prism, from AutoGG's patterns and from forum posts. **None has been
 checked in a game of our own.**

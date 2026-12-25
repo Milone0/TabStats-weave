@@ -122,4 +122,34 @@ class DuelsSessionTest {
         assertEquals(2, kills.size());
         assertCounts(session.getCounts(), 0, 0, 0, 0);
     }
+
+    @Test
+    void aDuelThatWasNotRecognisedDoesNotTakeBackTheOneBefore() {
+        start();
+        feed("Hans was killed by Me.");
+        end("       Me WINNER!  Hans");
+        this.stats.enterWorld(new Object(), 1_000L);
+        feed("§eYour stats did not change because you /duel'ed your opponent!");
+        assertCounts(this.stats.getCounts(), 1, 0, 1, 0);
+        assertCounts(this.history, 1, 0, 1, 0);
+    }
+
+    @Test
+    void aDuelLeftRightAfterItsStartDoesNotGoOnInTheLobby() {
+        start();
+        this.stats.enterWorld(new Object(), 1_000L);
+        this.stats.inLobby();
+        feed("Hans was killed by Me.", "YOU WON! Want to play again? CLICK HERE! ");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+
+    @Test
+    void aLobbyNotedBeforeTheStartEndsNothing() {
+        this.stats.enterWorld(new Object(), 0L);
+        this.stats.inLobby();
+        start();
+        this.stats.inLobby();
+        feed("Hans was killed by Me.");
+        assertCounts(this.stats.getCounts(), 0, 0, 1, 0);
+    }
 }
