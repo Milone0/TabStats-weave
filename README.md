@@ -214,8 +214,11 @@ button beside it turns it on or off, and whatever is on is written green.
   a number as well. Nicked players are counted by their nick, so a new nick starts over. The count
   starts at zero with every start of Minecraft, and runs while the column is off too.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
-- Bordic and the PING column send the UUIDs of the players in your games to
+- Bordic and the PING column send the UUIDs of the players in your games, and of those you look up, to
   [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.
+  With the Hypixel API as the source, they go to Hypixel instead of the Bordic stats.
+- Names the tab does not list - typed into a command, or read in the chat of a game or its lobby - are sent to
+  Mojang to find the player, and to [playerdb.co](https://playerdb.co) if Mojang does not answer.
 - Settings and keys are stored in `tabstats/config.json` in the game folder (`%APPDATA%\.minecraft` on Windows,
   `~/Library/Application Support/minecraft` on macOS), in plain text.
 
