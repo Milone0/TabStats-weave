@@ -155,6 +155,9 @@ Every row does the same thing, each command for its own gamemode.
 
 ### Menu (`/ts`)
 
+<details>
+<summary>Show what each menu entry does</summary>
+
 - **Stats Source...**: where stats come from; always exactly one is in use.
   - **Bordic** (default): no key needed. Stats are up to about a day old, have no
     winstreaks, and in Duels no title or best winstreak. Players Bordic does not know show no
@@ -184,7 +187,12 @@ Every row does the same thing, each command for its own gamemode.
 In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small
 button beside it turns it on or off, and whatever is on is written green.
 
+</details>
+
 ### Good to know
+
+<details>
+<summary>Show details on loading, sessions, SEEN, privacy and where settings are stored</summary>
 
 - A player whose stats are still loading shows `...`; `?` means they could not be loaded,
   and the mod does not ask again until the next game.
@@ -209,7 +217,12 @@ button beside it turns it on or off, and whatever is on is written green.
 - Settings and keys are stored in `tabstats/config.json` in the game folder (`%APPDATA%\.minecraft` on Windows,
   `~/Library/Application Support/minecraft` on macOS), in plain text.
 
+</details>
+
 ## Did it work?
+
+<details>
+<summary>Show how to check that TabStats loaded</summary>
 
 `~/.weave/logs/latest.log` should open with:
 
@@ -222,6 +235,8 @@ button beside it turns it on or off, and whatever is on is written green.
 If `Attached Weave` is missing, the JVM argument never reached the game. Check
 `* Custom JVM Arguments:` in `~/.lunarclient/logs/launcher/main.log`. More troubleshooting
 is in [TECHNICAL.md](TECHNICAL.md#9-debugging).
+
+</details>
 
 ## Notes
 
