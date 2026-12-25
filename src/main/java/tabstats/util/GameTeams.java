@@ -95,12 +95,17 @@ public final class GameTeams {
 
     /** A team's name written in its own colour, for a line only the player sees. */
     public static String colored(String team) {
+        return TEAM_NAMES.containsValue(team) ? "" + ChatColor.COLOR_CHAR + colorCode(team) + team : team;
+    }
+
+    /** The colour code of a team, white for a name that is no team. */
+    public static char colorCode(String team) {
         for (Map.Entry<Character, String> entry : TEAM_NAMES.entrySet()) {
             if (entry.getValue().equals(team)) {
-                return "" + ChatColor.COLOR_CHAR + entry.getKey() + team;
+                return entry.getKey();
             }
         }
-        return team;
+        return 'f';
     }
 
     /**

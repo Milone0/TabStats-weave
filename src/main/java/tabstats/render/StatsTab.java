@@ -6,6 +6,7 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.render.TabRow.LookupState;
 import tabstats.util.ChatColor;
+import tabstats.util.GameTeams;
 import tabstats.util.HypixelLocation;
 import tabstats.util.LobbyParties;
 import tabstats.util.SessionStats;
@@ -48,6 +49,9 @@ public class StatsTab extends GuiPlayerTabOverlay {
     private static final int ROW_COLOR = 0x20FFFFFF;
     /** Twice as strong, behind the client player's own row, so it is found at a glance. */
     private static final int OWN_ROW_COLOR = 0x40FFFFFF;
+    /** How opaque the team colour lies over a teammate's row, and stronger over the client player's own. */
+    private static final int TEAM_TINT_ALPHA = 0x40000000;
+    private static final int OWN_TINT_ALPHA = 0x60000000;
     /** How long each step of the loading dots stays on screen. */
     private static final long LOADING_FRAME_MS = 400L;
     /** The loading dots at their longest; shorter steps are cut from its end. */
@@ -292,7 +296,9 @@ public class StatsTab extends GuiPlayerTabOverlay {
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
         GL11.glScissor(0, this.mc.displayHeight - clipBottom, this.mc.displayWidth, Math.max(0, clipBottom - clipTop));
 
-        RowLayout layout = new RowLayout(leftBound, startingX, contentRight, statColumnStartX, textBaselineOffset, statColumns);
+        String ownTeam = GameTeams.ownTeam(this.mc);
+        int teamColor = ownTeam == null ? 0 : this.mc.fontRendererObj.getColorCode(GameTeams.colorCode(ownTeam)) & 0xFFFFFF;
+        RowLayout layout = new RowLayout(leftBound, startingX, contentRight, statColumnStartX, textBaselineOffset, statColumns, ownTeam, teamColor);
         for (TabRow row : drawnRows) {
             drawRow(row, layout, ySpacer, scoreObjectiveIn, textColor);
             ySpacer += this.entryHeight + 1;
@@ -311,8 +317,12 @@ public class StatsTab extends GuiPlayerTabOverlay {
     /** One player: the skin, the name, the stats, and the objective in front of it all. */
     private void drawRow(TabRow row, RowLayout layout, int y, ScoreObjective objective, int textColor) {
         NetworkPlayerInfo playerInfo = row.info;
-        boolean own = isSelf(playerInfo, this.mc.thePlayer.getGameProfile());
+        boolean own = SessionStats.isSelf(playerInfo.getGameProfile());
         drawRect(layout.left, y, layout.right, y + this.entryHeight, own ? OWN_ROW_COLOR : ROW_COLOR);
+        // By the prefix, not row.team: that one puts teammates waiting to respawn with the spectators
+        if (layout.ownTeam != null && (own || layout.ownTeam.equals(GameTeams.teamOf(playerInfo)))) {
+            drawRect(layout.left, y, layout.right, y + this.entryHeight, (own ? OWN_TINT_ALPHA : TEAM_TINT_ALPHA) | layout.teamColor);
+        }
 
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
         GlStateManager.enableAlpha();
@@ -379,23 +389,6 @@ public class StatsTab extends GuiPlayerTabOverlay {
         }
 
         return Math.min(widest, textWidth(MAX_RANK_SAMPLE)) + COLUMN_GAP;
-    }
-
-    /**
-     * Whether a tab entry is the client player. By UUID, and by name as well: when the client
-     * player is nicked, the server may list them under an identity of its own.
-     */
-    private static boolean isSelf(NetworkPlayerInfo playerInfo, GameProfile self) {
-        GameProfile profile = playerInfo.getGameProfile();
-        if (profile == null || self == null) {
-            return false;
-        }
-
-        if (profile.getId() != null && profile.getId().equals(self.getId())) {
-            return true;
-        }
-
-        return profile.getName() != null && profile.getName().equalsIgnoreCase(self.getName());
     }
 
     /** Whether the game is still to start, for everyone in the tab alike - however they got there. */
@@ -715,14 +708,20 @@ public class StatsTab extends GuiPlayerTabOverlay {
         /** From the top of a row down to its text. */
         private final int textOffset;
         private final List<StatColumn> statColumns;
+        /** The client player's team, whose rows are tinted in its colour, or null for none. */
+        private final String ownTeam;
+        private final int teamColor;
 
-        private RowLayout(int objectiveLeft, int left, int right, int statsLeft, int textOffset, List<StatColumn> statColumns) {
+        private RowLayout(int objectiveLeft, int left, int right, int statsLeft, int textOffset, List<StatColumn> statColumns,
+                          String ownTeam, int teamColor) {
             this.objectiveLeft = objectiveLeft;
             this.left = left;
             this.right = right;
             this.statsLeft = statsLeft;
             this.textOffset = textOffset;
             this.statColumns = statColumns;
+            this.ownTeam = ownTeam;
+            this.teamColor = teamColor;
         }
     }
 

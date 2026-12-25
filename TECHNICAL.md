@@ -231,6 +231,10 @@ permits writing non-static final fields through reflection once access is grante
 `StatsTab` only draws. `TabRows` puts the rows together every frame - who is listed, in what order,
 under what name - as `TabRow`s, and `LiveStats` adds the columns that come from the game itself.
 
+The rows of the player's own team are tinted in the team colour, their own row more strongly. Teams
+are read off the tab prefix by `GameTeams`, so teammates waiting to respawn stay tinted. Without a
+team, as in a pre-game lobby, only the own row stands out, in a lighter white.
+
 The width argument from vanilla is ignored; `StatsTab` sizes the list itself. The name column
 is as wide as the widest name shown, up to a bold `[YOUTUBE]` and 16 characters, and each stat
 column as wide as its header or widest value. If the result is wider than the screen - many

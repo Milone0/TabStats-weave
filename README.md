@@ -197,6 +197,7 @@ button beside it turns it on or off, and whatever is on is written green.
 
 - A player whose stats are still loading shows `...`; `?` means they could not be loaded,
   and the mod does not ask again until the next game.
+- In a game, your own team's rows are tinted in the team colour, your own row the strongest.
 - In a pre-game lobby, players who write in chat are added to the tab with their stats. In
   Bed Wars, a line above the tab counts the full parties that joined after you.
 - `/bw session`, like `/sw session` and `/duels session`, counts what the game writes in chat, so it is live and needs no key. It starts at

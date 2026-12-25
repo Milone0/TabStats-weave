@@ -36,6 +36,13 @@ class GameTeamsTest {
     }
 
     @Test
+    void theColourCodeOfATeam() {
+        assertEquals('9', GameTeams.colorCode("Blue"));
+        assertEquals('8', GameTeams.colorCode("Gray"));
+        assertEquals('f', GameTeams.colorCode("Nobody"));
+    }
+
+    @Test
     void tellsWhoseBedWasDestroyed() {
         assertEquals("Blue", GameTeams.ofDestroyedBed("§f§lBED DESTRUCTION > §9Blue Bed §7was destroyed by §cMe§7!", "Red"));
         assertEquals("Red", GameTeams.ofDestroyedBed("\nBED DESTRUCTION > Your Bed was destroyed by Hans!\n", "Red"));
