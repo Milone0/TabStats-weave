@@ -118,31 +118,40 @@ wheel while Tab is held.
 
 ### Commands
 
+**TabStats itself**
+
 | Command | What it does |
 |---|---|
-| `/tabstats` or `/ts` | opens the menu |
+| `/ts` or `/tabstats` | opens the menu |
 | `/ts where` | says whether TabStats is active where you are, and why |
 | `/ts version` or `/ts v` | shows which version of TabStats you have |
 | `/ts checkupdate` | says whether a newer version is out |
 | `/ts update` | installs the newest version. It loads the next time you start Minecraft |
-| `/bw <player> [player ...]` | Bedwars stats of those players in your chat |
-| `/bw <player> ... <stat> ...` | only those stats, in the order you typed them, e.g. `/bw Hans Klaus fkdr wlr` |
-| `/bw p [stat ...]` | everyone in your party |
-| `/sw ...` | the same three for Skywars, e.g. `/sw Hans kdr` |
-| `/duels ...` | the same three for Duels, e.g. `/duels p wlr` |
-| `/bw session` | your own wins, kills, finals and beds since you started Minecraft |
-| `/bw session reset` | starts that count from zero again |
-| `/bw weekly` | the same stats since Monday, over every start of Minecraft |
-| `/bw monthly` | the same since the 1st of the month |
-| `/bw shout` | *sends* the good players of the other teams into the chat you are in (team chat in a game, party chat after `/chat p`). What counts as good is set under *Shout Settings...* |
-| `/bw shout all` (or `.`) | the same, for everyone in the game |
-| `/bw shout red blue` | the same, for those teams |
-| `/bw shout Hans Klaus` | the same, for those players; works outside a game too |
-| `/shout /bw shout ...` | the same, to everyone in the game, packed into one message. `/shout` works once a minute |
-| `/sw session`, `weekly`, `monthly`, `shout` | the same for Skywars: wins and kills, without finals and beds |
-| `/duels session`, `weekly`, `monthly`, `shout` | the same for Duels, all modes together |
 
-`/bw`, `/sw` or `/duels` on its own lists its commands and all its stat names.
+**Stats per gamemode**
+
+Every row does the same thing, each command for its own gamemode.
+
+| Bedwars | Skywars | Duels | What it does |
+|---|---|---|---|
+| `/bw` | `/sw` | `/duels` | lists the commands and all stat names of that gamemode |
+| `/bw <player ...>` | `/sw <player ...>` | `/duels <player ...>` | stats of one or more players in your chat |
+| `/bw <player ...> <stat ...>` | `/sw <player ...> <stat ...>` | `/duels <player ...> <stat ...>` | only those stats, in the order you typed them, e.g. `/bw Hans Klaus fkdr wlr` |
+| `/bw p [stat ...]` | `/sw p [stat ...]` | `/duels p [stat ...]` | everyone in your party, e.g. `/duels p wlr` |
+| `/bw session` | `/sw session` | `/duels session` | your own stats since you started Minecraft |
+| `/bw session reset` | `/sw session reset` | `/duels session reset` | starts that count from zero again |
+| `/bw weekly` | `/sw weekly` | `/duels weekly` | your own stats since Monday, over every start of Minecraft |
+| `/bw monthly` | `/sw monthly` | `/duels monthly` | the same since the 1st of the month |
+| `/bw shout` | `/sw shout` | `/duels shout` | *sends* the good players of the other teams into the chat you are in (see below) |
+| `/bw shout all` (or `.`) | `/sw shout all` (or `.`) | `/duels shout all` (or `.`) | the same, for everyone in the game |
+| `/bw shout red blue` | `/sw shout red blue` | `/duels shout red blue` | the same, for those teams |
+| `/bw shout Hans Klaus` | `/sw shout Hans Klaus` | `/duels shout Hans Klaus` | the same, for those players; works outside a game too |
+| `/shout /bw shout ...` | `/shout /sw shout ...` | `/shout /duels shout ...` | the same, to everyone in the game, packed into one message. `/shout` works once a minute |
+
+- `session`, `weekly` and `monthly` count wins and kills, in Bedwars also finals and beds. Duels
+  counts all its modes together.
+- `shout` writes into team chat in a game, or party chat after `/chat p`. What counts as good
+  is set under *Shout Settings...*
 
 ### Menu (`/ts`)
 
