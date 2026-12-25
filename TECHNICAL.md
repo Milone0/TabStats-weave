@@ -609,8 +609,9 @@ nothing. Teams come from `GameTeams`, which reads them off the tab list's prefix
 **Bed Alert** (`BedAlertListener`) warns, with a sound, when an enemy comes within 30 blocks of
 the player's bed, and again only after they were 36 blocks away (`ApproachTracker`). The bed is
 the one nearest to the spawn, looked for during the first 10 s of the game (`BedWatch`), also while
-the alert is off, so that it can be switched on at any time. If the whole mod was off then, there is
-no alert in that game: the nearest bed may be anybody's by now. Once it is broken
+the alert is off, so that it can be switched on at any time. If it was not found then,
+as the player came back into a running game or the whole mod was off, it is looked for again
+when they respawn; until then the nearest bed may be anybody's. Once it is broken
 the alert is done for that game. A bed whose chunk the client does not have right now does not
 count as broken.
 

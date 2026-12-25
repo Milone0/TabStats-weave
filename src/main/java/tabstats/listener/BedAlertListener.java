@@ -2,6 +2,7 @@ package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.scoreboard.ScorePlayerTeam;
@@ -18,6 +19,7 @@ import tabstats.util.ChatColor;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.OwnChat;
+import tabstats.util.RespawnWatch;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,7 +34,8 @@ import java.util.UUID;
  * already has for drawing the players around it.
  *
  * <p>The bed is the one nearest to where the player stands when the game starts, which is their
- * own island's spawn. Once that bed is broken there is nothing left to guard, and the warnings
+ * own island's spawn. Coming back into a running game they may still be waiting to respawn, so it is
+ * looked for again when they do. Once that bed is broken there is nothing left to guard, and the warnings
  * stop until the next game. Invisible players are warned about like everyone else; players
  * waiting to respawn, and anyone finally killed, are not.
  */
@@ -48,6 +51,8 @@ public class BedAlertListener {
 
     private final ApproachTracker<UUID> tracker = new ApproachTracker<>(ALERT_DISTANCE, REARM_DISTANCE);
     private final BedWatch<BlockPos> bedWatch = new BedWatch<>();
+    /** Watches the player alone, by their team. */
+    private final RespawnWatch<String> respawns = new RespawnWatch<>();
     private World lastWorld;
     private int ticks;
 
@@ -58,6 +63,7 @@ public class BedAlertListener {
             this.lastWorld = mc.theWorld;
             this.tracker.reset();
             this.bedWatch.reset();
+            this.respawns.reset();
         }
 
         if (mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
@@ -70,7 +76,8 @@ public class BedAlertListener {
         }
 
         /* The pre-game lobby gives nobody a team; the game gives everyone one. */
-        String ownTeam = GameTeams.ownTeam(mc);
+        NetworkPlayerInfo own = GameTeams.ownEntry(mc);
+        String ownTeam = GameTeams.teamOf(own);
         if (ownTeam == null) {
             return;
         }
@@ -80,9 +87,17 @@ public class BedAlertListener {
             return;
         }
 
+        long now = System.currentTimeMillis();
+        boolean respawning = GameTeams.isRespawning(own);
+        this.respawns.update(ownTeam, respawning, now);
+        if (!this.respawns.atSpawn(now).isEmpty()) {
+            this.respawns.done(ownTeam);
+            this.bedWatch.respawned();
+        }
+
         // Also while the alert is off, or switching it on later would find somebody else's bed
-        BlockPos bed = this.bedWatch.update(System.currentTimeMillis(),
-                () -> nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos));
+        BlockPos bed = this.bedWatch.update(now,
+                () -> respawning ? null : nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos));
         if (bed == null || !ModConfig.getInstance().isBedAlertEnabled()) {
             this.tracker.reset();
             return;
@@ -125,7 +140,7 @@ public class BedAlertListener {
         for (EntityPlayer player : mc.theWorld.playerEntities) {
             UUID id = player.getUniqueID();
             String team = GameTeams.teamOf(mc, id);
-            if (team == null || team.equals(ownTeam) || GameTeams.isRespawning(mc, id)) {
+            if (team == null || team.equals(ownTeam) || GameTeams.isRespawning(mc.thePlayer.sendQueue.getPlayerInfo(id))) {
                 continue;
             }
 

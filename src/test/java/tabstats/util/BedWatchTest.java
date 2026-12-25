@@ -57,4 +57,26 @@ class BedWatchTest {
         watch.missed();
         assertEquals("own", watch.update(10L, () -> "other", bed -> false), "found before the mod was off");
     }
+
+    @Test
+    void aBedNotFoundInTimeIsLookedForAgainAtTheNextRespawn() {
+        assertNull(update(START, null));
+        assertNull(update(START + BedWatch.SEARCH_FOR_MS + 1L, "enemy"));
+
+        this.watch.respawned();
+        assertEquals("own", update(START + 60_000L, "own"));
+        this.watch.respawned();
+        assertEquals("own", update(START + 90_000L, "enemy"), "one that is known stays");
+    }
+
+    @Test
+    void aRespawnAlsoMakesUpForAMissedStartButNotForABrokenBed() {
+        this.watch.missed();
+        this.watch.respawned();
+        assertEquals("own", update(START, "own"));
+
+        assertNull(this.watch.update(START + 1_000L, () -> "enemy", bed -> true));
+        this.watch.respawned();
+        assertNull(update(START + 2_000L, "enemy"));
+    }
 }

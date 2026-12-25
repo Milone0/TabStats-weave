@@ -9,7 +9,6 @@ import net.minecraft.init.Blocks;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
-import net.minecraft.world.WorldSettings;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 import net.weavemc.api.event.ChatEvent;
@@ -246,7 +245,7 @@ public class ObsidianAlertListener {
 
             UUID id = info.getGameProfile().getId();
             this.owners.plays(team);
-            this.respawns.update(id, info.getGameType() == WorldSettings.GameType.SPECTATOR, now);
+            this.respawns.update(id, GameTeams.isRespawning(info), now);
 
             Vec3 position = starting ? positionOf(mc, info) : null;
             if (position != null) {

@@ -18,8 +18,10 @@ public final class BedWatch<P> {
     private boolean searching;
     private long searchingSince;
     private long lastSearch;
-    /** Nothing more to do in this game: no bed found, or it is gone. */
+    /** The search is over, until the player respawns if it found nothing. */
     private boolean done;
+    /** The bed is gone, and with it everything to guard in this game. */
+    private boolean broken;
 
     /**
      * Call regularly from the start of the game on.
@@ -29,7 +31,7 @@ public final class BedWatch<P> {
      * @return the bed to guard, or null
      */
     public P update(long now, Supplier<P> nearest, Predicate<P> broken) {
-        if (this.done) {
+        if (this.done || this.broken) {
             return null;
         }
 
@@ -37,7 +39,7 @@ public final class BedWatch<P> {
             search(now, nearest);
         } else if (broken.test(this.bed)) {
             this.bed = null;
-            this.done = true;
+            this.broken = true;
         }
         return this.bed;
     }
@@ -59,10 +61,19 @@ public final class BedWatch<P> {
 
     /**
      * The mod is off while a game is on. By the time it is back the player may be anywhere, so the
-     * search is over; a bed found before that is still the right one.
+     * search is over until they respawn; a bed found before that is still the right one.
      */
     public void missed() {
         this.done |= this.bed == null;
+    }
+
+    /**
+     * The player has just respawned, which only happens at their own bed: one that was not found at
+     * the start, as they were not there yet or the mod was off, is looked for again.
+     */
+    public void respawned() {
+        this.searching = false;
+        this.done = false;
     }
 
     /** Another world, so another game. */
@@ -70,5 +81,6 @@ public final class BedWatch<P> {
         this.bed = null;
         this.searching = false;
         this.done = false;
+        this.broken = false;
     }
 }

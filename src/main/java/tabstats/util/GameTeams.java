@@ -60,17 +60,19 @@ public final class GameTeams {
      * not be listed under their real UUID, so failing that by name. Client thread only, in a world.
      */
     public static String ownTeam(Minecraft mc) {
-        String team = teamOf(mc, mc.thePlayer.getUniqueID());
-        if (team != null) {
-            return team;
+        return teamOf(ownEntry(mc));
+    }
+
+    /** The player's own tab entry, or null when none of theirs has a team. Client thread only, in a world. */
+    public static NetworkPlayerInfo ownEntry(Minecraft mc) {
+        NetworkPlayerInfo own = mc.thePlayer.sendQueue.getPlayerInfo(mc.thePlayer.getUniqueID());
+        if (teamOf(own) != null) {
+            return own;
         }
 
         for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
-            if (SessionStats.isSelf(info.getGameProfile())) {
-                team = teamOf(info);
-                if (team != null) {
-                    return team;
-                }
+            if (SessionStats.isSelf(info.getGameProfile()) && teamOf(info) != null) {
+                return info;
             }
         }
         return null;
@@ -88,8 +90,7 @@ public final class GameTeams {
     }
 
     /** A player waiting to respawn is a spectator for a few seconds, and keeps their team. */
-    public static boolean isRespawning(Minecraft mc, UUID id) {
-        NetworkPlayerInfo info = mc.thePlayer.sendQueue.getPlayerInfo(id);
+    public static boolean isRespawning(NetworkPlayerInfo info) {
         return info != null && info.getGameType() == WorldSettings.GameType.SPECTATOR;
     }
 
