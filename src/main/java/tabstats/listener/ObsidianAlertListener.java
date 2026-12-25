@@ -313,7 +313,13 @@ public class ObsidianAlertListener {
                 continue;
             }
 
-            String team = this.watch.report(bed, this.owners.ownerOf(bed, this.sawStart), ownTeam);
+            String owner = this.owners.ownerOf(bed, this.sawStart);
+            if (owner == null && !this.sawStart && this.owners.isBedSought(ownTeam)) {
+                // Back in a running game, this may be the player's own bed until they respawned at theirs
+                continue;
+            }
+
+            String team = this.watch.report(bed, owner, ownTeam);
             if (team != null) {
                 String who = ObsidianWatch.UNKNOWN.equals(team) ? ChatColor.WHITE + "Someone" : GameTeams.colored(team);
                 OwnChat.tell(who + ChatColor.GRAY + " has obbi");

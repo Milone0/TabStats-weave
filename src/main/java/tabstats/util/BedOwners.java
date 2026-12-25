@@ -57,7 +57,7 @@ public final class BedOwners<P> {
 
         String left = null;
         for (String team : this.teams) {
-            if (this.bedless.contains(team) || this.owners.containsValue(team)) {
+            if (!isBedSought(team)) {
                 continue;
             }
             if (left != null) {
@@ -66,6 +66,11 @@ public final class BedOwners<P> {
             left = team;
         }
         return left;
+    }
+
+    /** Whether the bed of a team still stands as far as known, but not which one it is. */
+    public boolean isBedSought(String team) {
+        return !this.bedless.contains(team) && !this.owners.containsValue(team);
     }
 
     /** Forgets everything, as for a new game. */

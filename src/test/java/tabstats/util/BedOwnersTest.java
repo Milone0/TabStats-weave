@@ -3,7 +3,9 @@ package tabstats.util;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedOwnersTest {
     private final BedOwners<String> owners = new BedOwners<>();
@@ -40,6 +42,17 @@ class BedOwnersTest {
 
         this.owners.bedDestroyed("Green");
         assertNull(this.owners.ownerOf("c", true));
+    }
+
+    @Test
+    void aBedIsSoughtUntilItIsFoundOrDestroyed() {
+        assertTrue(this.owners.isBedSought("Red"));
+        this.owners.respawnedAt("a", "Red");
+        assertFalse(this.owners.isBedSought("Red"));
+
+        assertTrue(this.owners.isBedSought("Blue"));
+        this.owners.bedDestroyed("Blue");
+        assertFalse(this.owners.isBedSought("Blue"));
     }
 
     @Test

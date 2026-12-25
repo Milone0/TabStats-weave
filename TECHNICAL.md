@@ -632,7 +632,8 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
   still in the tab list does not matter, as a bed might outlast players who left. Only in games watched
   from the start, since earlier lines are missing otherwise.
 - Failing all that it says `Someone has obbi`, and names the team in a second line once it is known.
-  The player's own team is never reported.
+  The player's own team is never reported: back in a running game, a bed without a team is held back
+  until it is known which one is the player's own.
 
 **Not checked in a real game yet**: the distance between spawn and bed, and the timing of the respawn.
 
