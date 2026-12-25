@@ -42,9 +42,16 @@ public final class Encounters {
         return INSTANCE;
     }
 
-    /** Whether the player is in a game that counts. Not one they came back into: it did already. */
+    /**
+     * Whether the player is in a game that counts, its end included: that may come before anyone was
+     * noted. Not one they came back into: it did already.
+     */
     private boolean isPlaying() {
-        return this.game.getPhase() == GameState.Phase.RUNNING && this.game.sawStart();
+        return isInGame() && this.game.sawStart();
+    }
+
+    private boolean isInGame() {
+        return this.game.getPhase() == GameState.Phase.RUNNING || this.game.getPhase() == GameState.Phase.OVER;
     }
 
     /** Whether a game is on whose players should be offered to {@link #meet}. */
@@ -81,8 +88,7 @@ public final class Encounters {
         }
 
         // In the next lobby, what was counted belongs to the game before
-        boolean inGame = this.game.getPhase() == GameState.Phase.RUNNING || this.game.getPhase() == GameState.Phase.OVER;
-        boolean isCounted = inGame && this.countedAt == this.game.getStartedAt() && this.counted.contains(player);
+        boolean isCounted = isInGame() && this.countedAt == this.game.getStartedAt() && this.counted.contains(player);
         int count = this.games.getOrDefault(player, 0);
         return (preGame || isPlaying()) && !isCounted ? count + 1 : count;
     }

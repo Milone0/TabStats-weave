@@ -98,6 +98,17 @@ class EncountersTest {
     }
 
     @Test
+    void aGameThatEndsWithinSecondsCountsToo() {
+        start(START);
+        this.game.over();
+        assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
+        meet(HANS, "Hans", START + 6_000L);
+        enterWorld(START + 10_000L);
+
+        assertEquals(1, this.encounters.gamesWith(HANS, "Hans", false));
+    }
+
+    @Test
     void whoIsCountedStaysSoWhenTheGameIsOver() {
         start(START);
         meet(HANS, "Hans", START + 6_000L);
