@@ -1,5 +1,6 @@
 package tabstats.playerapi;
 
+import tabstats.playerapi.api.Pause;
 import tabstats.playerapi.api.PingAPI;
 import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.util.Handler;
@@ -42,7 +43,7 @@ public final class PingCache {
     private final LongSupplier clock;
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
-    private volatile long pausedUntil;
+    private final Pause pause = new Pause();
 
     PingCache(Fetcher fetcher, Executor executor, LongSupplier clock) {
         this.fetcher = fetcher;
@@ -69,7 +70,7 @@ public final class PingCache {
             return entry.ping;
         }
 
-        if (now >= this.pausedUntil && this.inFlight.size() < MAX_IN_FLIGHT && this.inFlight.add(uuid)) {
+        if (this.pause.left(now) == 0L && this.inFlight.size() < MAX_IN_FLIGHT && this.inFlight.add(uuid)) {
             if (this.entries.size() >= MAX_ENTRIES) {
                 this.entries.clear();
             }
@@ -88,13 +89,9 @@ public final class PingCache {
                     int ping = this.fetcher.fetch(compactUuid);
                     this.entries.put(uuid, new Entry(ping, this.clock.getAsLong() + KEEP_MS));
                 } catch (ApiThrottleException ex) {
-                    pause(Math.max(ex.getRetryAfterMs(), PAUSE_AFTER_ERROR_MS));
+                    pause(Math.max(ex.getRetryAfterMs(), PAUSE_AFTER_ERROR_MS), "bordic.xyz is to be left alone");
                 } catch (Exception ex) {
-                    boolean firstFailure = this.clock.getAsLong() >= this.pausedUntil;
-                    pause(PAUSE_AFTER_ERROR_MS);
-                    if (firstFailure) {
-                        Log.warn("Ping lookup failed, pausing for a minute: " + ex.getMessage());
-                    }
+                    pause(PAUSE_AFTER_ERROR_MS, ex.getMessage());
                 } finally {
                     this.inFlight.remove(uuid);
                 }
@@ -105,9 +102,10 @@ public final class PingCache {
         }
     }
 
-    /** A longer pause already running stays: another lookup sent before it must not cut it short. */
-    private synchronized void pause(long millis) {
-        this.pausedUntil = Math.max(this.pausedUntil, this.clock.getAsLong() + millis);
+    private void pause(long millis, String reason) {
+        if (this.pause.start(millis, this.clock.getAsLong())) {
+            Log.warn("Ping lookups pause for " + (millis / 1000L) + "s: " + reason);
+        }
     }
 
     private static final class Entry {

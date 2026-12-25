@@ -26,13 +26,12 @@ public class HypixelAPI {
     public static final long PLAYER_COOLDOWN_MS = 60_000L;
 
     /**
-     * No request goes out before this moment. One throttle answer closes the gate for every
-     * caller at once - retrying each player on its own clock would keep the throttle alive. This one
-     * is about Hypixel as a whole; a throttle of one key is in {@link #KEY_PAUSES}.
+     * While this runs, no request goes out. One throttle answer closes the gate for every caller at
+     * once - retrying each player on its own clock would keep the throttle alive. This one is about Hypixel as a whole; a throttle of one key is in {@link #KEY_PAUSES}.
      */
-    private static volatile long notBefore;
-    /** Until when a key is throttled. Another key has a request window of its own. */
-    private static final Map<String, Long> KEY_PAUSES = new ConcurrentHashMap<>();
+    private static final Pause PAUSE = new Pause();
+    /** The keys that are throttled. Another key has a request window of its own. */
+    private static final Map<String, Pause> KEY_PAUSES = new ConcurrentHashMap<>();
     private static volatile String lastRejectedKey;
     /** Until when Hypixel refuses a player it just handed out, or just refused. */
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
@@ -77,18 +76,19 @@ public class HypixelAPI {
 
     /** Lifts any pause, so one test does not leave the next waiting. */
     static void openGate() {
-        notBefore = 0L;
+        PAUSE.lift();
         KEY_PAUSES.clear();
     }
 
     /** How long requests with a key are paused for, 0 when they may go out right away. */
     static long millisUntilAllowed(String apiKey) {
-        return Math.max(0L, pausedUntil(apiKey) - System.currentTimeMillis());
+        return millisUntilAllowed(apiKey, System.currentTimeMillis());
     }
 
     /** @param apiKey null for what holds for every key */
-    private static long pausedUntil(String apiKey) {
-        return Math.max(notBefore, apiKey == null ? 0L : KEY_PAUSES.getOrDefault(apiKey, 0L));
+    private static long millisUntilAllowed(String apiKey, long now) {
+        Pause ofKey = apiKey == null ? null : KEY_PAUSES.get(apiKey);
+        return Math.max(PAUSE.left(now), ofKey == null ? 0L : ofKey.left(now));
     }
 
     /**
@@ -305,15 +305,14 @@ public class HypixelAPI {
     /** @param apiKey the key to pause, or null for every one */
     private static synchronized void closeGate(String apiKey, long millis, String reason) {
         long now = System.currentTimeMillis();
-        long until = now + millis;
-        if (pausedUntil(apiKey) <= now) {
+        if (millisUntilAllowed(apiKey, now) == 0L) {
             Log.info("Hypixel API throttled (" + reason + ") - pausing requests for " + (millis / 1000L) + "s");
         }
         if (apiKey == null) {
-            notBefore = Math.max(notBefore, until);
+            PAUSE.start(millis, now);
         } else {
-            KEY_PAUSES.values().removeIf(end -> end <= now);
-            KEY_PAUSES.merge(apiKey, until, Math::max);
+            KEY_PAUSES.values().removeIf(pause -> pause.left(now) == 0L);
+            KEY_PAUSES.computeIfAbsent(apiKey, key -> new Pause()).start(millis, now);
         }
     }
 

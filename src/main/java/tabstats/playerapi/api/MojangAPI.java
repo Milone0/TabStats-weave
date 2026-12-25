@@ -52,7 +52,7 @@ public class MojangAPI {
         long now = System.currentTimeMillis();
 
         for (Service service : SERVICES) {
-            if (now < service.skipUntil) {
+            if (service.pause.left(now) > 0L) {
                 rateLimited |= service.lastRefusalWasRateLimit;
                 continue;
             }
@@ -64,7 +64,7 @@ public class MojangAPI {
             }
 
             service.lastRefusalWasRateLimit = answer.rateLimited;
-            service.skipUntil = System.currentTimeMillis() + BACKOFF_MS;
+            service.pause.start(BACKOFF_MS, System.currentTimeMillis());
             rateLimited |= answer.rateLimited;
         }
 
@@ -99,7 +99,7 @@ public class MojangAPI {
         /** playerdb.co wraps the profile in an envelope of its own, Mojang's endpoints do not. */
         private final boolean playerDb;
 
-        private volatile long skipUntil;
+        private final Pause pause = new Pause();
         private volatile boolean lastRefusalWasRateLimit;
 
         private Service(String label, String endpoint, boolean playerDb) {

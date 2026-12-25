@@ -337,6 +337,8 @@ sixteen players at once, each failure retried eight times. So:
   of their own (`Handler.scheduleWaiting`), so 80 players are one batch rather than five, and a
   slow bordic.xyz holds up neither the blacklists nor `/bw`'s other work. Should bordic.xyz turn
   the batch down (400/404/405), the batches go out one player at a time for the next ten minutes.
+- The time of a pause is kept by `Pause`, here as for Hypixel, the pings and the name lookups; a shorter one
+  never cuts a longer one short. What calls for one, and for how long, is up to each API.
 - A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
   through the `ApiThrottleException` the tab already waits on. The ping lookup (`PingAPI`)
   keeps to the same pause and closes it on a 403 of its own, so neither keeps a block alive. A 429 there pauses the pings alone, for

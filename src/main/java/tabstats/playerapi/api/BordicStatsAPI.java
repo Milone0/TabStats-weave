@@ -81,7 +81,8 @@ public class BordicStatsAPI {
      */
     public static final String AS_OF = "tabstatsCachedAt";
 
-    private static volatile long notBefore;
+    /** Holds up every lookup at bordic.xyz, see {@link #pauseFor}. */
+    private static final Pause PAUSE = new Pause();
 
     /**
      * @return an object shaped like Hypixel's: a non-null "player" object, plus {@link #AS_OF}
@@ -89,7 +90,7 @@ public class BordicStatsAPI {
      * @throws ApiThrottleException when bordic.xyz throttles, or asked for a pause a moment ago
      */
     public JsonObject getWholeObject(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
-        long wait = notBefore - System.currentTimeMillis();
+        long wait = millisUntilAllowed();
         if (wait > 0L) {
             throw new ApiThrottleException(false, wait);
         }
@@ -126,7 +127,7 @@ public class BordicStatsAPI {
 
     /** One batch, on the flusher thread: as one request, or one by one where that is not offered. */
     private static Map<String, BordicBatcher.Outcome> sendBatch(List<String> ids) {
-        long wait = notBefore - System.currentTimeMillis();
+        long wait = millisUntilAllowed();
         if (wait > 0L) {
             return allFailed(ids, new ApiThrottleException(false, wait));
         }
@@ -199,7 +200,7 @@ public class BordicStatsAPI {
         long deadline = clock.getAsLong() + ONE_BY_ONE_BUDGET_MS;
         for (String id : ids) {
             long now = clock.getAsLong();
-            long wait = notBefore - now;
+            long wait = PAUSE.left(now);
             if (wait > 0L) {
                 results.put(id, BordicBatcher.Outcome.failed(new ApiThrottleException(false, wait)));
                 continue;
@@ -272,7 +273,7 @@ public class BordicStatsAPI {
      * behind the same Cloudflare front, so it keeps to the same pauses.
      */
     static long millisUntilAllowed() {
-        return Math.max(0L, notBefore - System.currentTimeMillis());
+        return PAUSE.left(System.currentTimeMillis());
     }
 
     /** bordic.xyz refused a request outright (403): every lookup there pauses, stats and ping alike. */
@@ -280,22 +281,18 @@ public class BordicStatsAPI {
         return pause(BLOCKED_PAUSE_MS, "refused the request (HTTP 403, likely a Cloudflare block)");
     }
 
-    /**
-     * Closes the gate for everyone, logging only when it was open. A longer pause already running
-     * stays: the answer to a request sent before it must not cut it short.
-     */
-    static synchronized ApiThrottleException pause(long millis, String reason) {
+    /** Closes the gate for everyone, logging only when it was open. */
+    static ApiThrottleException pause(long millis, String reason) {
         long now = System.currentTimeMillis();
-        if (now >= notBefore) {
+        if (PAUSE.start(millis, now)) {
             Log.warn("bordic.xyz " + reason + " - pausing stat lookups for " + (millis / 1000L) + "s");
         }
-        notBefore = Math.max(notBefore, now + millis);
-        return new ApiThrottleException(false, notBefore - now);
+        return new ApiThrottleException(false, PAUSE.left(now));
     }
 
     /** Lifts any pause, so one test does not leave the next waiting. */
     static void openGate() {
-        notBefore = 0L;
+        PAUSE.lift();
     }
 
     private static Map<String, BordicBatcher.Outcome> allFailed(List<String> ids, Exception error) {
