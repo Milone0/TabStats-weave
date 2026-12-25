@@ -434,7 +434,8 @@ name becomes known is when that player writes something, so `ChatListener` feeds
 1. resolves the name to a UUID against `api.mojang.com` — the Hypixel v2 player endpoint
    takes UUIDs only, and a chat line carries a name. A 404 there means no such account,
    which on Hypixel means a nick: the player is kept under a locally derived placeholder
-   UUID and drawn as `[NICKED]`, and no skin is requested for it.
+   UUID and drawn as `[NICKED]`, and no skin is requested for it. So is a name whose account exists
+   but was never on Hypixel, once Hypixel itself says so.
 2. leaves the stats to the next tick, which loads those players into the same cache as everyone else.
 
 `TabRows.appendChatRevealed` then makes up a `NetworkPlayerInfo` per revealed player and

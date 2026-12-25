@@ -360,6 +360,39 @@ class StatWorldLoadTest {
     }
 
     @Test
+    void aPlayerHypixelDoesNotKnowIsAskedForOnce() {
+        answer(() -> {
+            throw new PlayerNullException();
+        });
+        ensureHans();
+        this.environment.runAll();
+
+        assertEquals(1, this.environment.asked.size());
+        assertFalse(this.world.getPlayerByUUID(HANS).hasGameData());
+        assertFalse(ensureHans());
+    }
+
+    @Test
+    void aNameFromChatWhoseAccountWasNeverOnHypixelIsANick() {
+        this.environment.profiles.add(MojangAPI.Profile.found(HANS, "Hans"));
+        this.world.revealFromChat("Hans");
+        this.environment.runAll();
+        answer(() -> {
+            throw new PlayerNullException();
+        });
+        this.world.ensureChatRevealedLoaded();
+        this.environment.runAll();
+
+        ChatRevealedPlayer hans = this.world.getChatRevealedPlayers().get(0);
+        assertEquals("Hans", hans.getName());
+        assertFalse(hans.hasRealProfile());
+        assertNull(this.world.getPlayerByUUID(HANS), "the account belongs to somebody else");
+
+        this.world.ensureChatRevealedLoaded();
+        assertTrue(this.environment.tasks.isEmpty());
+    }
+
+    @Test
     void bordicsAnswerIsDroppedWhenHypixelWasChosenMeanwhile() {
         answer(() -> {
             this.environment.hypixelChosen = true;

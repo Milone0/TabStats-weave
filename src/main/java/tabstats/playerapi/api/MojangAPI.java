@@ -187,7 +187,7 @@ public class MojangAPI {
 
     private static Answer profileOf(String id, String name) {
         UUID uuid = parseUndashedUuid(id);
-        return uuid == null ? Answer.FAILED : Answer.of(new Profile(Profile.Kind.FOUND, uuid, name));
+        return uuid == null ? Answer.FAILED : Answer.of(Profile.found(uuid, name));
     }
 
     static UUID parseUndashedUuid(String id) {
@@ -216,6 +216,10 @@ public class MojangAPI {
         private final Kind kind;
         private final UUID uuid;
         private final String name;
+
+        public static Profile found(UUID uuid, String name) {
+            return new Profile(Kind.FOUND, uuid, name);
+        }
 
         private Profile(Kind kind, UUID uuid, String name) {
             this.kind = kind;

@@ -339,12 +339,17 @@ public class StatWorld {
                 giveUp(load);
             }
         } catch (PlayerNullException ex) {
-            if (versionTwo && !load.isInterrupted()) {
+            // Hypixel's own answer that there is no such player, which stays the same however often it is asked
+            if (load.isInterrupted()) {
+                retryLater(load, 0L);
+            } else if (versionTwo) {
                 // Version 2 UUIDs with no API data are NPCs and lobby bots - the claim stays so we don't re-fetch
                 this.loads.settle(load);
-                return;
+            } else if (unmaskNick(uuid)) {
+                this.loads.finish(load);
+            } else {
+                giveUp(load);
             }
-            retryLater(load, backoff(load.attempt));
         } catch (ApiRequestException | BadJsonException ex) {
             retryLater(load, backoff(load.attempt));
         } catch (RuntimeException ex) {
@@ -496,13 +501,35 @@ public class StatWorld {
             return new ChatRevealedPlayer(profile.getUuid(), profile.getName(), true);
         }
 
-        /*
-         * No Mojang account behind the name: on Hypixel that means a nick. Kept out of the player
-         * cache on purpose - the placeholder UUID is not a real identity, and an alias under it
-         * would label the real tab entry of that name too.
-         */
+        // No Mojang account behind the name: on Hypixel that means a nick
+        return nick(name, key);
+    }
+
+    /**
+     * Kept out of the player cache on purpose - the placeholder UUID is not a real identity, and an
+     * alias under it would label the real tab entry of that name too.
+     */
+    private static ChatRevealedPlayer nick(String name, String key) {
         UUID placeholder = UUID.nameUUIDFromBytes(("TabStatsNick:" + key).getBytes(StandardCharsets.UTF_8));
         return new ChatRevealedPlayer(placeholder, name, false);
+    }
+
+    /**
+     * Turns a chat reveal into a nick, once Hypixel says that the account of that name was never on it:
+     * whoever wears the name in this lobby is somebody else.
+     *
+     * @return false when the player was not revealed by chat
+     */
+    private boolean unmaskNick(UUID uuid) {
+        synchronized (this.chatRevealed) {
+            for (Map.Entry<String, ChatRevealedPlayer> entry : this.chatRevealed.entrySet()) {
+                if (uuid.equals(entry.getValue().getUuid())) {
+                    entry.setValue(nick(entry.getValue().getName(), entry.getKey()));
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /**
