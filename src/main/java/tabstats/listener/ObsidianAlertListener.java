@@ -19,6 +19,7 @@ import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.util.BedOwners;
 import tabstats.util.ChatColor;
+import tabstats.util.GameStart;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.LobbyParties;
@@ -55,8 +56,6 @@ public class ObsidianAlertListener {
     private static final int SCAN_RADIUS = 12;
     private static final int CHUNKS_PER_TICK = 4;
 
-    /** The pre-game lobby was seen this shortly before a game that has only just started. */
-    private static final long LOBBY_BEFORE_START_MS = 15_000L;
     /** Lets everyone be moved to their island. */
     private static final long START_SETTLE_MS = 1_000L;
     /** Lets the map arrive before the beds in it are looked for. */
@@ -85,7 +84,7 @@ public class ObsidianAlertListener {
 
     /** Weak, as nothing comes along here to clear it once the world is left. */
     private WeakReference<World> lastWorld = new WeakReference<>(null);
-    private long lobbySeenAt;
+    private final GameStart start = new GameStart();
     /** When this world first showed the player in a team, or 0. */
     private long teamsSeenAt;
     /** Whether the player was there at the start, rather than coming back into a running game. */
@@ -98,17 +97,17 @@ public class ObsidianAlertListener {
     public void onClientTick(TickEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
         long now = System.currentTimeMillis();
-        if (mc.theWorld != this.lastWorld.get()) {
+        boolean newWorld = mc.theWorld != this.lastWorld.get();
+        if (newWorld) {
             reset(mc.theWorld);
         }
 
         LobbyParties parties = LobbyParties.get();
         parties.enterWorld(mc.theWorld);
-        if (parties.isWaiting()) {
-            this.lobbySeenAt = now;
-        }
+        boolean active = TabStats.isActive();
+        this.start.tick(parties.isWaiting(), active, newWorld, now);
 
-        if (mc.theWorld == null || mc.thePlayer == null || !TabStats.isActive()
+        if (mc.theWorld == null || mc.thePlayer == null || !active
                 || !Gamemodes.isIn(Gamemodes.BEDWARS)) {
             return;
         }
@@ -130,8 +129,10 @@ public class ObsidianAlertListener {
 
         if (this.teamsSeenAt == 0L) {
             this.teamsSeenAt = now;
-            this.sawStart = now - this.lobbySeenAt < LOBBY_BEFORE_START_MS;
+            this.sawStart = this.start.isStarting(now);
         }
+        // On every check, as the banner that ends the lobby may come after the teams
+        this.start.done();
         long playedFor = now - this.teamsSeenAt;
         watchPlayers(mc, now, this.sawStart && playedFor >= START_SETTLE_MS && playedFor < START_SCAN_MS);
         // With some beds still to be found, the nearest one may be the neighbours'

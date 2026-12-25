@@ -629,8 +629,8 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
   beds are found, a team's first position near one decides. After that every respawn counts (`RespawnWatch`: a tab entry that was a
   spectator and is none any more). Its position is read 0.5 s later, as the player may still seem to
   be where they died; one that was not watched, as with the mod off, does not count. A respawn
-  overrules the start. Coming back into a running game, only respawns count; a start is one shortly
-  after a pre-game lobby.
+  overrules the start. Coming back into a running game, only respawns count. A start is told as for the
+  auto shout (`GameStart`), so leaving a lobby for a running game is none.
 - **By exclusion**: if only one team is left whose bed is neither found nor destroyed, a standing bed
   without a team is theirs. Destroyed beds are read from the chat (`BED DESTRUCTION > Blue Bed`). Who is
   still in the tab list does not matter, as a bed might outlast players who left. Only in games watched

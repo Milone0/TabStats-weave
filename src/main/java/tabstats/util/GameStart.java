@@ -18,14 +18,15 @@ public final class GameStart {
     /**
      * Call every tick.
      *
-     * @param waiting whether the player is in a pre-game lobby
-     * @param left whether a lobby gone since the last call was left, or out of sight, rather than started
+     * @param waiting  whether the player is in a pre-game lobby
+     * @param active   whether the mod is on; switched off in a lobby, it does not see it end
+     * @param newWorld whether the world has changed since the last call
      */
-    public void tick(boolean waiting, boolean left, long now) {
-        if (this.waiting && !waiting && !left) {
+    public void tick(boolean waiting, boolean active, boolean newWorld, long now) {
+        if (this.waiting && !waiting && active && !newWorld) {
             this.lobbyEndedAt = now;
         }
-        this.waiting = waiting;
+        this.waiting = active && waiting;
     }
 
     /**

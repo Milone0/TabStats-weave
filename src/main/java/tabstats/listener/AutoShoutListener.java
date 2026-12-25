@@ -59,8 +59,7 @@ public class AutoShoutListener {
         LobbyParties parties = LobbyParties.get();
         parties.enterWorld(mc.theWorld);
         boolean active = TabStats.isActive();
-        // Switched off in a lobby, the mod does not see it end
-        this.start.tick(active && parties.isWaiting(), newWorld || !active, now);
+        this.start.tick(parties.isWaiting(), active, newWorld, now);
 
         if (this.doneThisWorld || mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
             return;
