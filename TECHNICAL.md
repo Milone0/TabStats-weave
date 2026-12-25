@@ -514,7 +514,9 @@ the quits since) minus the player's own party could make up; that bound is never
 quit runs are a guess - a party that was there before the player came and leaves together
 takes a counted one off. The team size is read from the `/locraw` mode (`BEDWARS_<teams>_<players>`); without one
 the line is not shown. The group that contains the player's own join line is their own party
-and is skipped. Players already in the lobby before the player arrived are never announced,
+and is skipped. If no line names the player, as they were nicked before the mod could see it, the
+first group within 2 s of the new world is taken for it, though its names are not revealed: one of them
+is the player. Players already in the lobby before the player arrived are never announced,
 so they cannot be counted. Counts are dropped on the game's start summary, and when the world
 changes - noticed by the counter itself, since the player's own join line arrives in the same
 breath as the new world, before the tick that would otherwise notice it.

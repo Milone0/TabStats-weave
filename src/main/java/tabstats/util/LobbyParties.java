@@ -47,6 +47,8 @@ public final class LobbyParties {
      * bigger than a team is split by what the tab lists.
      */
     static final long SETTLE_MS = 1_500L;
+    /** The player's own join line arrives together with the new world, so within this of it. */
+    static final long ARRIVAL_MS = 2_000L;
 
     /** Made-up names are letters and digits like real ones, which keeps "Hans: has joined ..." out. */
     private static final Pattern JOIN = Pattern.compile("^([A-Za-z0-9_]{1,16}) has joined \\((\\d+)/\\d+\\)!$");
@@ -75,6 +77,11 @@ public final class LobbyParties {
     private long ownBurstAt;
     /** Own party members whose join line has not been handed out yet, see {@link #takeOwnPartyNames}. */
     private final List<String> ownPartyToReveal = new ArrayList<>();
+    /**
+     * Whether the own group is only presumed, as none of its names is known to be the player's: they
+     * were nicked before the mod could see it. The player is then one of {@link #ownParty}.
+     */
+    private boolean ownPresumed;
     /** Members of {@link #ownParty} who have quit and not come back. */
     private final Set<String> ownAway = new HashSet<>();
     /**
@@ -89,6 +96,8 @@ public final class LobbyParties {
     private boolean waiting;
     /** The world the counts belong to. Weak, or one left while the mod is off would stay in memory. */
     private WeakReference<Object> world = new WeakReference<>(null);
+    /** Until when a join line may be the player's own, 0 once the lobby that was entered is gone. */
+    private long arrivingUntil;
 
     public static LobbyParties get() {
         return INSTANCE;
@@ -100,9 +109,14 @@ public final class LobbyParties {
      * player's own join line arrives in the same breath as the new world, before any tick has run.
      */
     public void enterWorld(Object currentWorld) {
+        enterWorld(currentWorld, System.currentTimeMillis());
+    }
+
+    void enterWorld(Object currentWorld, long now) {
         if (currentWorld != this.world.get()) {
             reset();
             this.world = new WeakReference<>(currentWorld);
+            this.arrivingUntil = now + ARRIVAL_MS;
         }
     }
 
@@ -116,7 +130,9 @@ public final class LobbyParties {
         this.ownBurst.clear();
         this.ownBurstAt = 0L;
         this.ownPartyToReveal.clear();
+        this.ownPresumed = false;
         this.ownAway.clear();
+        this.arrivingUntil = 0L;
         this.players = -1;
         this.quitRun = 0;
         this.lastQuitAt = 0L;
@@ -228,7 +244,7 @@ public final class LobbyParties {
 
     /** The player and the members of their own party who are still here. */
     private int ownPresent() {
-        return 1 + this.ownParty.size() - this.ownAway.size();
+        return (this.ownPresumed ? 0 : 1) + this.ownParty.size() - this.ownAway.size();
     }
 
     /** Whether the client sits in a pre-game lobby that has seen players join. */
@@ -314,6 +330,13 @@ public final class LobbyParties {
 
         /* The player's own party arrives together with the player - not someone to warn about. */
         if (members.stream().anyMatch(isSelf)) {
+            if (this.ownPresumed) {
+                // Strangers after all, who came just before
+                this.changes.add(0, this.ownBurstSize);
+                this.ownParty.clear();
+                this.ownAway.clear();
+                this.ownPresumed = false;
+            }
             this.ownBurstSize = members.size();
             this.ownBurstAt = this.lastJoinAt;
             this.ownBurst.clear();
@@ -325,6 +348,14 @@ public final class LobbyParties {
                     this.ownPartyToReveal.add(names.get(member));
                 }
             }
+            return;
+        }
+
+        /* Nobody known, but arrived with the player: their party, under a nick the mod did not see them take. */
+        if (this.ownBurstSize == 0 && this.lastJoinAt <= this.arrivingUntil) {
+            this.ownPresumed = true;
+            this.ownBurstSize = members.size();
+            this.ownParty.addAll(members);
             return;
         }
 

@@ -55,6 +55,38 @@ class LobbyPartiesTest {
         assertEquals(2, full(2, 25_000 + LATER));
     }
 
+    /** Nicked in an earlier start of Minecraft: no line names anyone the mod knows. */
+    @Test
+    void whoeverArrivesWithThePlayerIsTheirPartyAlsoUnderAnUnknownNick() {
+        this.parties.enterWorld("lobby", 1_000);
+        line("OldNick has joined (5/16)!", 1_010);
+        line("PartyNick has joined (6/16)!", 1_050);
+        assertEquals(0, full(2, 1_050 + LATER));
+        assertEquals(Collections.emptyList(), this.parties.takeOwnPartyNames(2, LobbyPartiesTest::isSelf, 9_000, name -> false),
+                "one of them is the player");
+
+        line("aaa has joined (7/16)!", 10_000);
+        line("bbb has joined (8/16)!", 10_100);
+        assertEquals(1, full(2, 10_100 + LATER));
+    }
+
+    @Test
+    void strangersJustAheadOfThePlayerAreCountedOnceThePlayerIsSeen() {
+        this.parties.enterWorld("lobby", 1_000);
+        line("aaa has joined (5/16)!", 1_010);
+        line("bbb has joined (6/16)!", 1_050);
+        line("Milone0 has joined (7/16)!", 1_050 + LATER);
+        assertEquals(1, full(2, 9_000));
+    }
+
+    @Test
+    void laterGroupsAreNeverPresumedToBeThePlayers() {
+        this.parties.enterWorld("lobby", 1_000);
+        line("aaa has joined (5/16)!", 1_000 + LobbyParties.ARRIVAL_MS + 1);
+        line("bbb has joined (6/16)!", 1_000 + LobbyParties.ARRIVAL_MS + 2);
+        assertEquals(1, full(2, 9_000));
+    }
+
     @Test
     void aSoloPlayerIsNoParty() {
         line("DKRBQGevq has joined (12/16)!", 0);
@@ -178,7 +210,7 @@ class LobbyPartiesTest {
     @Test
     void aNewWorldStartsOver() {
         Object lobby = new Object();
-        this.parties.enterWorld(lobby);
+        this.parties.enterWorld(lobby, -10_000);
         line("aaa has joined (5/16)!", 0);
         line("bbb has joined (6/16)!", 100);
         assertEquals(1, full(2, 100 + LATER));
@@ -186,7 +218,7 @@ class LobbyPartiesTest {
         this.parties.enterWorld(lobby);
         assertEquals(1, full(2, 100 + LATER), "the same world keeps its count");
 
-        this.parties.enterWorld(new Object());
+        this.parties.enterWorld(new Object(), -10_000);
         assertEquals(0, full(2, 100 + LATER));
         assertFalse(this.parties.isWaiting());
     }
