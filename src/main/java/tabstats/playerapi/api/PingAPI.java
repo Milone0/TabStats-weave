@@ -6,6 +6,7 @@ import org.apache.http.client.methods.HttpGet;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.util.BuildInfo;
+import tabstats.util.Log;
 
 import java.io.IOException;
 
@@ -45,6 +46,12 @@ public class PingAPI {
 
             if (response.status == 403) {
                 throw BordicStatsAPI.refused();
+            }
+
+            if (response.status == 429) {
+                // Only the pings wait: the stats come from another host, with a limit of its own
+                Log.warn("bordic.xyz throttles the ping lookups (HTTP 429) - pausing them");
+                throw new ApiThrottleException(false, response.headerSecondsAsMs("Retry-After"));
             }
 
             if (!response.isSuccess()) {

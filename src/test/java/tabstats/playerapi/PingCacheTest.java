@@ -2,7 +2,10 @@ package tabstats.playerapi;
 
 import org.junit.jupiter.api.Test;
 
+import tabstats.playerapi.exception.ApiThrottleException;
+
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -96,6 +99,25 @@ class PingCacheTest {
         assertEquals(0, queued.size(), "nothing is asked during the pause");
 
         now.addAndGet(PingCache.PAUSE_AFTER_ERROR_MS);
+        cache.lookup(UUID.randomUUID());
+        assertEquals(1, queued.size());
+    }
+
+    @Test
+    void aLongPauseIsNotCutShortByAnotherFailure() {
+        List<Exception> failures = new ArrayList<>(Arrays.asList(new ApiThrottleException(false, 600_000L), new Exception("HTTP 500")));
+        PingCache cache = new PingCache(uuid -> {
+            throw failures.remove(0);
+        }, queued::add, now::get);
+        cache.lookup(UUID.randomUUID());
+        cache.lookup(UUID.randomUUID());
+        runQueued();
+
+        now.addAndGet(599_999L);
+        cache.lookup(UUID.randomUUID());
+        assertEquals(0, queued.size());
+
+        now.addAndGet(1L);
         cache.lookup(UUID.randomUUID());
         assertEquals(1, queued.size());
     }

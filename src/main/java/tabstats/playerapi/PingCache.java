@@ -18,7 +18,7 @@ import java.util.function.LongSupplier;
  * <p>The tab asks every frame; only the first ask of a player starts a lookup, and only a few run at
  * once, so a full lobby is worked through over a few frames instead of in one burst. Answers are
  * kept for half an hour: the source only changes once a day. When the source fails, everything
- * waits a minute rather than hammering it with every frame.
+ * waits a minute, or longer when it says so, rather than hammering it with every frame.
  */
 public final class PingCache {
     /** What {@link #lookup} returns while nothing is known (yet). */
@@ -88,11 +88,10 @@ public final class PingCache {
                     int ping = this.fetcher.fetch(compactUuid);
                     this.entries.put(uuid, new Entry(ping, this.clock.getAsLong() + KEEP_MS));
                 } catch (ApiThrottleException ex) {
-                    // bordic.xyz is paused for everyone, and has already said so in the log
-                    this.pausedUntil = this.clock.getAsLong() + Math.max(ex.getRetryAfterMs(), PAUSE_AFTER_ERROR_MS);
+                    pause(Math.max(ex.getRetryAfterMs(), PAUSE_AFTER_ERROR_MS));
                 } catch (Exception ex) {
                     boolean firstFailure = this.clock.getAsLong() >= this.pausedUntil;
-                    this.pausedUntil = this.clock.getAsLong() + PAUSE_AFTER_ERROR_MS;
+                    pause(PAUSE_AFTER_ERROR_MS);
                     if (firstFailure) {
                         Log.warn("Ping lookup failed, pausing for a minute: " + ex.getMessage());
                     }
@@ -104,6 +103,11 @@ public final class PingCache {
             this.inFlight.remove(uuid);
             throw ex;
         }
+    }
+
+    /** A longer pause already running stays: another lookup sent before it must not cut it short. */
+    private synchronized void pause(long millis) {
+        this.pausedUntil = Math.max(this.pausedUntil, this.clock.getAsLong() + millis);
     }
 
     private static final class Entry {
