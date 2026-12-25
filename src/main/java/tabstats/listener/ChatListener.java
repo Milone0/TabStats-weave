@@ -60,9 +60,15 @@ public class ChatListener {
         }
     }
 
-    /** No chat line tells of a disconnect, and the next one may come only days later. */
+    /**
+     * No chat line tells of a disconnect, and the next one may come only days later. Nor is the start
+     * banner read while the mod is off: a lobby noted before would seem to go on during the game.
+     */
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
+        if (!TabStats.isActive() && LobbyParties.get().isWaiting()) {
+            LobbyParties.get().reset();
+        }
         if (Minecraft.getMinecraft().theWorld == null) {
             long now = System.currentTimeMillis();
             for (SessionStats session : this.sessions) {

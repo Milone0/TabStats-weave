@@ -10,6 +10,7 @@ import tabstats.config.ShoutSettings;
 import tabstats.shout.ShoutPlayer;
 import tabstats.shout.Shouter;
 import tabstats.shout.TabSnapshot;
+import tabstats.util.GameStart;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
@@ -27,12 +28,14 @@ import java.util.Set;
  * <p>The start of a game is when the tab list shows teams - a pre-game lobby has none. The shout
  * then waits a moment, so it does not land in the middle of the start banner, and for the stats of
  * everyone in the tab; whoever is still loading after {@link #MAX_WAIT_MS} is left out.
+ *
+ * <p>Only when the player was there at the start, see {@link GameStart}: not after coming back into
+ * a running game, nor when the mod or the setting is switched on in the middle of one.
  */
 public class AutoShoutListener {
     /** Lets the start banner and the first chat of the game go by. */
     private static final long MIN_WAIT_MS = 3_000L;
     private static final long MAX_WAIT_MS = 12_000L;
-    private static final long MAX_GAME_MS = 60L * 60L * 1000L;
     /** A snapshot walks the whole tab list, which every tick would be wasted on. */
     private static final int CHECK_EVERY_TICKS = 10;
 
@@ -40,31 +43,30 @@ public class AutoShoutListener {
     private boolean doneThisWorld;
     private long teamsSeenAt;
     private int ticks;
-    /** Whether this world was a pre-game lobby first. */
-    private boolean sawLobby;
-    /** The server of the last game that was seen to, and when: coming back into it is not a new game. */
-    private String lastServer;
-    private long lastServerAt;
+    private final GameStart start = new GameStart();
 
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.theWorld != this.lastWorld) {
+        long now = System.currentTimeMillis();
+        boolean newWorld = mc.theWorld != this.lastWorld;
+        if (newWorld) {
             this.lastWorld = mc.theWorld;
             this.doneThisWorld = false;
             this.teamsSeenAt = 0L;
-            this.sawLobby = false;
         }
 
         LobbyParties parties = LobbyParties.get();
         parties.enterWorld(mc.theWorld);
-        this.sawLobby |= parties.isWaiting();
+        boolean active = TabStats.isActive();
+        // Switched off in a lobby, the mod does not see it end
+        this.start.tick(active && parties.isWaiting(), newWorld || !active, now);
 
         if (this.doneThisWorld || mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
             return;
         }
 
-        if (!TabStats.isActive()) {
+        if (!active) {
             // Back on later, the mod could not tell that this game has long begun
             this.doneThisWorld = Gamemodes.BEDWARS.equals(Gamemodes.resolveCurrent()) && GameTeams.ownTeam(mc) != null;
             return;
@@ -76,8 +78,11 @@ public class AutoShoutListener {
             return;
         }
 
-        long now = System.currentTimeMillis();
         if (this.teamsSeenAt == 0L) {
+            if (!this.start.isStarting(now)) {
+                this.doneThisWorld = true;
+                return;
+            }
             this.teamsSeenAt = now;
         }
 
@@ -89,26 +94,15 @@ public class AutoShoutListener {
         }
 
         this.doneThisWorld = true;
-        String server = HypixelLocation.server();
-        boolean cameBack = isSameGame(server, this.lastServer, now - this.lastServerAt, this.sawLobby);
-        this.lastServer = server;
-        this.lastServerAt = now;
+        this.start.done();
         // Switched on after this moment, it begins with the next game instead of shouting into this one
-        if (cameBack || !settings.isAutoShout()) {
+        if (!settings.isAutoShout()) {
             return;
         }
         if (!settings.isAutoShoutInSolo() && isSolo(HypixelLocation.teamSize(), teamOfEachPlayer(snapshot))) {
             return;
         }
         Shouter.run(Gamemodes.BEDWARS, new String[0], false, true);
-    }
-
-    /**
-     * Hypixel uses the name of a server again for a later game, so it only counts for as long as a
-     * game may last - and not when the player was there before the start, which makes it a new one.
-     */
-    static boolean isSameGame(String server, String lastServer, long sinceLast, boolean sawLobby) {
-        return !sawLobby && server != null && server.equals(lastServer) && sinceLast < MAX_GAME_MS;
     }
 
     private static List<String> teamOfEachPlayer(TabSnapshot snapshot) {

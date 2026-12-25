@@ -107,11 +107,6 @@ public final class HypixelLocation {
         return resolved && mode == null && inGame();
     }
 
-    /** The server the client is on, as Hypixel names it - or null when that is not known (yet). */
-    public static String server() {
-        return server;
-    }
-
     /** Counts a request as sent - split from sending it, so the tests can ask without a server. */
     static void noteRequest(long now) {
         lastRequest = now;

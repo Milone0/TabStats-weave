@@ -224,8 +224,18 @@ class LobbyPartiesTest {
     }
 
     @Test
+    void theCountdownTellsOfALobbyToo() {
+        line("The game starts in 1 second!", 0);
+        assertTrue(this.parties.isWaiting());
+        assertEquals(0, full(2, LATER));
+
+        this.parties.reset();
+        assertFalse(this.parties.isWaiting());
+    }
+
+    @Test
     void otherChatIsIgnored() {
-        line("The game starts in 20 seconds!", 0);
+        line("Hans: The game starts in 20 seconds!", 0);
         line("Hans: has joined (1/2)!", 0);
         assertFalse(this.parties.isWaiting());
     }

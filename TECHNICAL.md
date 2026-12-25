@@ -535,12 +535,13 @@ also when just the good ones are asked for, as nobody can say whether they are.
 prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
 them players are listed without a team, teammates included.
 
-`AutoShoutListener` runs the same thing once per Bed Wars game, coming back into it (the same server
-name in `/locraw`, not seen as a pre-game lobby first) included. The game has started when the tab
-shows at least two teams. It then waits 3 s for the start banner to pass, and up to 12 s for
-everyone's stats. What it adds to a shout by hand:
+`AutoShoutListener` runs the same thing once per Bed Wars game, at its start only. The game has started
+when the tab shows at least two teams, and the player was there if its pre-game lobby was seen
+(`LobbyParties.isWaiting`) and ended less than 15 s before (`GameStart`). A game without one was running
+already: the player came back into it, or the mod was off when it started. It then waits 3 s for the
+start banner to pass, and up to 12 s for everyone's stats. What it adds to a shout by hand:
 
-- Switched on in a running game, it begins with the next one.
+- Switched on in a running game, it begins with the next one, also after leaving and coming back.
 - At most four lines go out (`MAX_AUTO_LINES`); the rest is shown to the player only.
 - In Solo it stays quiet unless *In Solo* is on, since there is no team chat there. The team size
   comes from `/locraw`; without one, a game in which nobody shares a team counts as Solo.

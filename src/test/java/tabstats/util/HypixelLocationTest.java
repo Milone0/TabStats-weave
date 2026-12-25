@@ -141,7 +141,6 @@ class HypixelLocationTest {
         HypixelLocation.noteRequest(1L);
         HypixelLocation.handleChatMessage("{\"server\":\"mini1A\",\"gametype\":\"BEDWARS\"}");
         assertTrue(HypixelLocation.lacksMode());
-        assertEquals("mini1A", HypixelLocation.server());
 
         HypixelLocation.handleChatMessage("{\"server\":\"mini1A\",\"gametype\":\"BEDWARS\",\"mode\":\"BEDWARS_EIGHT_TWO\"}");
         assertFalse(HypixelLocation.lacksMode());

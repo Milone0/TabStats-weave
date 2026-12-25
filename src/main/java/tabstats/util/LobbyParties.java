@@ -54,6 +54,9 @@ public final class LobbyParties {
     private static final Pattern JOIN = Pattern.compile("^([A-Za-z0-9_]{1,16}) has joined \\((\\d+)/\\d+\\)!$");
     private static final Pattern QUIT = Pattern.compile("^([A-Za-z0-9_]{1,16}) has quit!$");
 
+    /** Tells of a pre-game lobby when the mod was switched on in one that nobody joins any more. */
+    private static final Pattern COUNTDOWN = Pattern.compile("^The game starts in \\d+ seconds?!$");
+
     private static final LobbyParties INSTANCE = new LobbyParties();
 
     /** Join lines that may still be joined by more of the same party. */
@@ -92,7 +95,7 @@ public final class LobbyParties {
     /** Quit lines under names never seen joining that may still be followed by more. */
     private int quitRun;
     private long lastQuitAt;
-    /** Whether join lines have been seen since the last reset, which means a pre-game lobby. */
+    /** Whether join lines or the countdown have been seen since the last reset, which means a pre-game lobby. */
     private boolean waiting;
     /** The world the counts belong to. Weak, or one left while the mod is off would stay in memory. */
     private WeakReference<Object> world = new WeakReference<>(null);
@@ -164,6 +167,11 @@ public final class LobbyParties {
         Matcher quit = QUIT.matcher(line);
         if (quit.matches()) {
             onQuit(quit.group(1), isSelf, now);
+            return;
+        }
+
+        if (COUNTDOWN.matcher(line).matches()) {
+            this.waiting = true;
         }
     }
 
@@ -247,7 +255,7 @@ public final class LobbyParties {
         return (this.ownPresumed ? 0 : 1) + this.ownParty.size() - this.ownAway.size();
     }
 
-    /** Whether the client sits in a pre-game lobby that has seen players join. */
+    /** Whether the client sits in a pre-game lobby, as its join lines or countdown tell. */
     public boolean isWaiting() {
         return this.waiting;
     }
