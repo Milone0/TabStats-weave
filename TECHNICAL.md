@@ -580,12 +580,11 @@ checked in a game of our own.**
 
 `/bw weekly` and `/bw monthly` add up the same results from `GameHistory`, which `SessionStats`
 tells each one as it counts it. A snapshot of the API's totals was no option: with Bordic both ends
-would be up to a day off. `bedwars-history.json` (`skywars-`, `duels-`), next to `config.json`, holds the counts by account
-UUID and local day; the week starts on Monday. Results are written 5 s after they happen, or when the
-game closes, on top of what the file holds by then. From reading to writing a save holds a lock on
-`bedwars-history.json.lock`, so two clients at once lose nothing. After 5 s without the lock
-it goes on without, as the other game may hang. A file that is not valid JSON is moved to
-`bedwars-history.json.unreadable`, and the same goes for the other two.
+would be up to a day off. `bedwars-history-<uuid>.json` (`skywars-`, `duels-`), next to `config.json`, holds the counts of one
+account by local day; the week starts on Monday. Results are written 5 s after they happen, or when the
+game closes, on top of what the file holds by then. Two clients at once need no lock, as
+they play on two accounts and so write two files. A file that is not valid JSON gets `.unreadable`
+appended to its name, and counting starts over.
 
 ### Game Info: bed and obsidian alerts
 

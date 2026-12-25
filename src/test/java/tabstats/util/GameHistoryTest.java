@@ -31,12 +31,12 @@ class GameHistoryTest {
 
     @BeforeEach
     void open() {
-        this.file = this.folder.resolve("bedwars-history.json").toFile();
+        this.file = this.folder.resolve("bedwars-history-me.json").toFile();
         this.history = reopened();
     }
 
     private GameHistory reopened() {
-        return new GameHistory(this.file, this.scheduled::add);
+        return new GameHistory(this.folder.toFile(), "BEDWARS", this.scheduled::add);
     }
 
     private static long noon(String day) {
@@ -98,14 +98,16 @@ class GameHistoryTest {
     }
 
     @Test
-    void twoGamesAtOnceKeepEachOthersCounts() throws IOException {
-        GameHistory other = reopened();
+    void eachAccountHasItsOwnFile() throws IOException {
         win(TODAY);
-        other.add("me", GameResult.WIN, 1, noon(TODAY));
-        other.add("alt", GameResult.WIN, 1, noon(TODAY));
+        this.history.add("alt", GameResult.WIN, 3, noon(TODAY));
         this.history.save();
-        other.save();
-        assertEquals(2, wins(reopened(), GameHistory.Period.WEEK));
+
+        // One that cannot be read is no matter of the other
+        Files.write(this.file.toPath(), "{broken".getBytes(StandardCharsets.UTF_8));
+        GameHistory after = reopened();
+        assertEquals(0, wins(after, GameHistory.Period.WEEK));
+        assertEquals(3, after.total("alt", GameHistory.Period.WEEK, noon(TODAY)).getCounts().get(GameResult.WIN));
     }
 
     @Test
@@ -151,65 +153,35 @@ class GameHistoryTest {
     }
 
     @Test
-    void savesAtTheSameMomentLoseNothingAndCountNothingTwice() throws Exception {
-        int games = 6;
-        int rounds = 20;
+    void twoGamesSavingAtTheSameMomentLoseNothingAndCountNothingTwice() throws Exception {
+        int rounds = 50;
         List<Thread> threads = new ArrayList<>();
-        for (int i = 0; i < games; i++) {
-            GameHistory game = new GameHistory(this.file, save -> { });
-            Thread thread = new Thread(() -> {
-                for (int round = 0; round < rounds; round++) {
-                    game.add("me", GameResult.WIN, 1, noon(TODAY));
-                    game.save();
-                }
-            });
-            threads.add(thread);
-            thread.start();
+        for (String account : new String[]{"me", "alt"}) {
+            GameHistory game = new GameHistory(this.folder.toFile(), "BEDWARS", save -> { });
+            // Within one game, a save may run into another too
+            for (int i = 0; i < 2; i++) {
+                Thread thread = new Thread(() -> {
+                    for (int round = 0; round < rounds; round++) {
+                        game.add(account, GameResult.WIN, 1, noon(TODAY));
+                        game.save();
+                    }
+                });
+                threads.add(thread);
+                thread.start();
+            }
         }
         for (Thread thread : threads) {
             thread.join();
         }
-        assertEquals(games * rounds, wins(reopened(), GameHistory.Period.WEEK));
-    }
-
-    @Test
-    void aSaveWaitsForAnotherGameThatIsAtTheFile() throws Exception {
-        File ready = this.folder.resolve("ready").toFile();
-        Process other = new ProcessBuilder(System.getProperty("java.home") + "/bin/java", "-cp",
-                System.getProperty("java.class.path"), LockHolder.class.getName(),
-                this.file.getPath(), ready.getPath()).start();
-        try {
-            for (int i = 0; i < 1000 && !ready.exists(); i++) {
-                Thread.sleep(20L);
-            }
-            assertTrue(ready.exists());
-            win(TODAY);
-            this.history.save();
-            // One from here, and the one the other game wrote just before it let go
-            assertEquals(2, wins(reopened(), GameHistory.Period.WEEK));
-        } finally {
-            other.destroy();
-        }
-    }
-
-    /** Another game half way through a save: it has read the file, and writes it a moment later. */
-    static final class LockHolder {
-        public static void main(String[] args) throws Exception {
-            File file = new File(args[0]);
-            try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(new File(args[0] + ".lock").toPath(),
-                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE)) {
-                channel.lock();
-                assertTrue(new File(args[1]).createNewFile());
-                Thread.sleep(500L);
-                Files.write(file.toPath(), ("{\"me\":{\"" + TODAY + "\":{\"WIN\":1}}}").getBytes(StandardCharsets.UTF_8));
-            }
+        for (String account : new String[]{"me", "alt"}) {
+            assertEquals(2 * rounds, reopened().total(account, GameHistory.Period.WEEK, noon(TODAY)).getCounts().get(GameResult.WIN));
         }
     }
 
     @Test
     void aMistypedDayOrAMissingValueDoesNotStopTheRest() throws IOException {
-        Files.write(this.file.toPath(), ("{\"me\":{\"2026-9-3\":{\"WIN\":5},\"zzz\":{\"WIN\":7},\"2026-12-22\":null,"
-                + "\"" + TODAY + "\":{\"WIN\":1,\"LOSS\":null}},\"alt\":null}").getBytes(StandardCharsets.UTF_8));
+        Files.write(this.file.toPath(), ("{\"2026-9-3\":{\"WIN\":5},\"zzz\":{\"WIN\":7},\"2026-12-22\":null,"
+                + "\"" + TODAY + "\":{\"WIN\":1,\"LOSS\":null}}").getBytes(StandardCharsets.UTF_8));
         assertEquals(1, wins(this.history, GameHistory.Period.WEEK));
         win(TODAY);
         this.history.save();

@@ -201,8 +201,8 @@ button beside it turns it on or off, and whatever is on is written green.
 - `/bw session`, like `/sw session` and `/duels session`, counts what the game writes in chat, so it is live and needs no key. It starts at
   zero with every start of Minecraft. If you were already nicked before that, nick yourself again,
   or your kills, finals and wins are missed.
-- `/bw weekly` and `/bw monthly` add up the same counts, saved per account and day in
-  `tabstats\bedwars-history.json`; Skywars and Duels have a file each. Only games played with the mod on this computer are in there, and
+- `/bw weekly` and `/bw monthly` add up the same counts, saved per day in
+  `tabstats\bedwars-history-<uuid>.json`, one file per account; Skywars and Duels have their own. Only games played with the mod on this computer are in there, and
   only from the version on that brought these commands. `/bw session reset` leaves them alone.
 - In Skywars, leaving after your death counts as a loss. Leaving a Skywars or Duels game before that
   counts as nothing, although Hypixel may count a loss. Duels started with `/duel` are left out, since
