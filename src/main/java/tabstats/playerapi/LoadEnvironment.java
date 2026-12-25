@@ -33,6 +33,11 @@ interface LoadEnvironment {
     /** Runs a task off the client thread after {@code delayMs}. */
     void schedule(Runnable task, long delayMs);
 
+    /** The same for one that {@link #fetch fetches} a player. */
+    default void scheduleFetch(Runnable task, long delayMs) {
+        schedule(task, delayMs);
+    }
+
     long now();
 
     /** The real thing. */
@@ -65,6 +70,16 @@ interface LoadEnvironment {
         @Override
         public void schedule(Runnable task, long delayMs) {
             Handler.schedule(task, delayMs);
+        }
+
+        @Override
+        public void scheduleFetch(Runnable task, long delayMs) {
+            if (isHypixelChosen()) {
+                // One request each, so the pool limits how many go out at once
+                Handler.schedule(task, delayMs);
+            } else {
+                Handler.scheduleWaiting(task, delayMs);
+            }
         }
 
         @Override

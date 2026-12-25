@@ -245,11 +245,11 @@ public class StatWorld {
     }
 
     /**
-     * Runs a load on the pool after {@code delayMs}. The wait happens on the scheduler, so a
-     * retry that is waiting out a throttle never ties up a pool thread.
+     * Runs a load in the background after {@code delayMs}. The wait happens on the scheduler, so a
+     * retry that is waiting out a throttle never ties up a thread.
      */
     private void schedule(Load load, long delayMs) {
-        this.environment.schedule(() -> run(load), delayMs);
+        this.environment.scheduleFetch(() -> run(load), delayMs);
     }
 
     void run(Load load) {

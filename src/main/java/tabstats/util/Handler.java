@@ -7,13 +7,28 @@ import net.minecraft.client.Minecraft;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 public class Handler {
     private static final ExecutorService executorService = Executors.newFixedThreadPool(16,
         new ThreadFactoryBuilder().setNameFormat("TabStats-%d").setDaemon(true).build()
     );
+    /**
+     * For tasks that spend their time waiting for one shared answer: as many as one batch at Bordic
+     * holds, since each waits on a thread of its own. The threads end when a lobby is through.
+     */
+    private static final ThreadPoolExecutor waitingService = new ThreadPoolExecutor(100, 100, 30L, TimeUnit.SECONDS,
+        new LinkedBlockingQueue<>(),
+        new ThreadFactoryBuilder().setNameFormat("TabStats-Waiting-%d").setDaemon(true).build()
+    );
+
+    static {
+        waitingService.allowCoreThreadTimeOut(true);
+    }
+
     /**
      * Only keeps time: a delayed task is handed to the pool once it is due, so waiting for a
      * retry never occupies one of the pool threads that the actual requests run on.
@@ -38,6 +53,16 @@ public class Handler {
         }
 
         scheduler.schedule(() -> asExecutor(runnable), delayMs, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * As {@link #schedule}, for a task that mostly waits for a batch it shares with others: it
+     * neither has to queue for the pool nor keeps others from it. Not for tasks that each send a
+     * request, as nothing would limit how many go out at once.
+     */
+    public static void scheduleWaiting(Runnable runnable, long delayMs) {
+        // Never from the calling thread, which may be the client's: starting a hundred threads takes a while
+        scheduler.schedule(() -> waitingService.execute(logged(runnable)), Math.max(0L, delayMs), TimeUnit.MILLISECONDS);
     }
 
     /**

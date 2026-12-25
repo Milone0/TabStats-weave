@@ -333,7 +333,9 @@ sixteen players at once, each failure retried eight times. So:
   `POST /v3/cache/hypixel {"uuids":[...]}` (compact lowercase UUIDs, at most 100 a request),
   answered as an object keyed by UUID with each value shaped like a single answer. A full lobby
   is one request instead of sixteen. Batches are sent one after another on their own thread
-  (`TabStats-Bordic`); the lookup threads wait for their player's part. Should bordic.xyz turn
+  (`TabStats-Bordic`); each player in the tab waits for their part on a thread of a pool
+  of their own (`Handler.scheduleWaiting`), so 80 players are one batch rather than five, and a
+  slow bordic.xyz holds up neither the blacklists nor `/bw`'s other work. Should bordic.xyz turn
   the batch down (400/404/405), the batches go out one player at a time for the next ten minutes.
 - A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
   through the `ApiThrottleException` the tab already waits on. The ping lookup (`PingAPI`)
