@@ -317,7 +317,10 @@ public class StatWorld {
         } catch (ApiThrottleException ex) {
             // Requests are paused for everyone; come back once the pause is over. That can take
             // minutes, which a warning about a tagged player must not wait for
-            TagCell.lookUp(uuid, playerName);
+            if (!load.tagAsked) {
+                load.tagAsked = true;
+                TagCell.lookUp(uuid, playerName);
+            }
             long jitter = ThreadLocalRandom.current().nextLong(THROTTLE_JITTER_MS);
             waitOut(load, ex.getRetryAfterMs() + jitter);
         } catch (PlayerCooldownException ex) {

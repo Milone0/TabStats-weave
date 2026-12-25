@@ -56,6 +56,8 @@ public class BordicStatsAPI {
      * asked too much, and every request during the block only keeps it going.
      */
     private static final long BLOCKED_PAUSE_MS = 5L * 60L * 1000L;
+    /** Pause while bordic.xyz is down and does not say for how long. */
+    private static final long OUTAGE_PAUSE_MS = 10_000L;
     private static final ScheduledExecutorService FLUSHER = Executors.newSingleThreadScheduledExecutor(
             new ThreadFactoryBuilder().setNameFormat("TabStats-Bordic").setDaemon(true).build());
     private static final BordicBatcher BATCHER =
@@ -244,14 +246,23 @@ public class BordicStatsAPI {
         }
     }
 
-    /** The pause a 429 or 403 calls for, with the gate closed for everyone; null for any other answer. */
-    private static ApiThrottleException pauseFor(Http.Response response) {
+    /**
+     * The pause an answer calls for, with the gate closed for everyone; null when it calls for none.
+     *
+     * <p>An outage (502 and up) pauses too: that uses up nobody's attempts, so everyone gets their
+     * stats once bordic.xyz is back. A plain 500 is left out, as it may be about one player and would
+     * then hold up all the others for good.
+     */
+    static ApiThrottleException pauseFor(Http.Response response) {
+        long retryAfterMs = response.headerSecondsAsMs("Retry-After");
         if (response.status == 429) {
-            long retryAfterMs = response.headerSecondsAsMs("Retry-After");
             return pause(retryAfterMs > 0L ? retryAfterMs : DEFAULT_THROTTLE_MS, "throttled");
         }
         if (response.status == 403) {
             return refused();
+        }
+        if (response.status >= 502) {
+            return pause(retryAfterMs > 0L ? retryAfterMs : OUTAGE_PAUSE_MS, "is down (HTTP " + response.status + ")");
         }
         return null;
     }

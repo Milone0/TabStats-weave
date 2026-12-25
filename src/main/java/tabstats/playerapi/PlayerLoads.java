@@ -24,6 +24,8 @@ final class PlayerLoads {
         int attempt;
         /** Whether the lookup is in the version 2 statistics already. Touched like {@link #attempt}. */
         boolean countedAsV2;
+        /** Whether the blacklists were asked ahead of the stats already. Touched like {@link #attempt}. */
+        boolean tagAsked;
         /** Whether a task is working on it right now, rather than waiting for its turn or a retry. */
         private boolean running;
         private volatile boolean interrupted;

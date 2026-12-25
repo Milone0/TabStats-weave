@@ -15,6 +15,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BordicStatsAPITest {
@@ -152,6 +153,25 @@ class BordicStatsAPITest {
             for (String id : ids) {
                 assertTrue(results.get(id).error instanceof ApiRequestException);
             }
+        }
+    }
+
+    @Test
+    void anOutagePausesInsteadOfUsingUpEveryonesAttempts() {
+        try {
+            for (int status : new int[]{502, 503, 504, 522}) {
+                BordicStatsAPI.openGate();
+                assertEquals(10_000L, BordicStatsAPI.pauseFor(new Http.Response(status, "")).getRetryAfterMs());
+                assertTrue(BordicStatsAPI.millisUntilAllowed() > 0L);
+            }
+
+            BordicStatsAPI.openGate();
+            for (int status : new int[]{200, 404, 500}) {
+                assertNull(BordicStatsAPI.pauseFor(new Http.Response(status, "")));
+            }
+            assertEquals(0L, BordicStatsAPI.millisUntilAllowed());
+        } finally {
+            BordicStatsAPI.openGate();
         }
     }
 

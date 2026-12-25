@@ -338,6 +338,8 @@ sixteen players at once, each failure retried eight times. So:
 - A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
   through the `ApiThrottleException` the tab already waits on. The ping lookup (`PingAPI`)
   keeps to the same pause and closes it on a 403 of its own, so neither keeps a block alive.
+- An outage (502 and up) pauses the stats lookups for its `Retry-After` (else 10 s), as a pause uses up
+  no attempts. Otherwise everyone in the lobby would be given up on after half a minute.
 - A player the cache does not have (404, or missing from a batch answer: `NotCachedException`)
   is shown without stats right away instead of being retried - asking again would get the same
   answer.
