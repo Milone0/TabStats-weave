@@ -207,8 +207,8 @@ button beside it turns it on or off, and whatever is on is written green.
   `tabstats\bedwars-history-<uuid>.json`, one file per account; Skywars and Duels have their own. Only games played with the mod on this computer are in there, and
   only from the version on that brought these commands. `/bw session reset` leaves them alone.
 - In Skywars, leaving after your death counts as a loss. Leaving a Skywars or Duels game before that
-  counts as nothing, although Hypixel may count a loss. Duels started with `/duel` are left out, since
-  Hypixel does not count them either.
+  counts as nothing, although Hypixel may count a loss. Duels started with `/duel` or within
+  your party are left out, and so are private games with modifiers, since Hypixel does not count them either.
 - `SEEN` helps to spot snipers: `×3` means this is the third game with that player, no matter
   in which gamemodes. It shows from `×2` on and stands out from `×3` on. Your friends and party get
   a number as well. Nicked players are counted by their nick, so a new nick starts over. The count

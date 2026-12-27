@@ -53,6 +53,8 @@ class ChatNameParserTest {
     @Test
     void serverLabelsAndNpcsAreNotPlayers() {
         assertNull(ChatNameParser.parse("Store: store.hypixel.net"));
+        assertNull(ChatNameParser.parse("ONLINE: Hans, Klaus"), "the answer to /who");
+        assertNull(ChatNameParser.parse("        §f§lOpponent: §7Hans"));
         assertNull(ChatNameParser.parse("[NPC] Dave: Welcome!"));
         assertNull(ChatNameParser.parse("Bed Wars: something happened"));
     }

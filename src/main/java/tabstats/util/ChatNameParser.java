@@ -39,7 +39,7 @@ public final class ChatNameParser {
             "score", "scores", "kills", "deaths", "damage", "bed", "beds", "final", "coins", "exp",
             "level", "levels", "rank", "guild", "party", "friend", "friends", "cooldown", "challenge",
             "watchdog", "staff", "ban", "punishment", "next", "status", "players", "player", "target",
-            "scoreboard", "stats", "usage", "locraw"
+            "scoreboard", "stats", "usage", "locraw", "online", "opponent", "opponents"
     ));
 
     private ChatNameParser() {

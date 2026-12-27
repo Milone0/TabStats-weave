@@ -1,6 +1,5 @@
 package tabstats.util;
 
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,14 +12,23 @@ final class BedwarsSession extends SessionStats {
     /**
      * A kill, by its colours: the victim in their team's colour, then gray text, then the killer in
      * theirs. What the text says is up to the killer's cosmetics. Matched without the §r codes.
+     * {@link KillLine} finds most of them by their words alone, but not "Hans was Klaus's kill #12".
      */
     private static final Pattern KILL =
             Pattern.compile("^(?:§[0-9a-fk-o])+(\\w+)(?:'s)?\\s*§7.*§[0-9a-f](\\w+)");
     /** Follows every death that is not final, whatever killed the player; counts down to 1. */
     private static final Pattern RESPAWN = Pattern.compile("^You will respawn in (\\d+) seconds?!$");
 
+    /** The first line after coming back into a running game. */
+    private static final String REJOINED = "To leave Bed Wars, type /lobby";
+    /** Above any countdown, so that the next one passes for one that goes on. */
+    private static final int NO_DEATH = Integer.MAX_VALUE;
+
     /** The seconds the running respawn countdown last showed, 0 when none is running. */
     private int respawnIn;
+
+    /** Whether the player came back into the running game of this world. */
+    private boolean rejoined;
 
     /** Whether a banner headed "Bed Wars" is being read, and since when. */
     private boolean bedWarsBanner;
@@ -35,6 +43,7 @@ final class BedwarsSession extends SessionStats {
     void leaveWorld() {
         this.bedWarsBanner = false;
         this.respawnIn = 0;
+        this.rejoined = false;
     }
 
     @Override
@@ -42,15 +51,19 @@ final class BedwarsSession extends SessionStats {
         if (ChatNameParser.isBannerBar(line)) {
             /*
              * Opening or closing, the heading decides what follows. Counting the bars in pairs
-             * would leave everything after a single one inside out.
+             * would leave everything after a single one inside out. One that named no killer was a
+             * start, whose text is another one in Lucky Blocks, Ultimate, Rush and One Block.
              */
+            if (inBedWarsBanner(now)) {
+                startGame();
+            }
             this.bedWarsBanner = false;
             return;
         }
 
         String text = clean(line);
         /* Somebody writing in chat: "Hans: Klaus was killed by Peter. FINAL KILL!" */
-        if (text.isEmpty() || text.contains(": ")) {
+        if (text.isEmpty() || text.contains(": ") || offerUnrated(text)) {
             return;
         }
 
@@ -61,12 +74,19 @@ final class BedwarsSession extends SessionStats {
         } else if (text.startsWith("Bed Wars") || inBedWarsBanner(now)) {
             offerBannerLine(text, ownName, now);
         } else if (!offerRespawn(text, now)) {
-            offerKill(line, ownName, now);
+            offerKill(line, text, ownName, now);
         }
     }
 
     /** A death shows as the start of a countdown: the first line of one, or a number that went up again. */
     private boolean offerRespawn(String text, long now) {
+        if (text.equals(REJOINED)) {
+            // Whoever comes back waits to respawn as well, without having died
+            this.respawnIn = NO_DEATH;
+            this.rejoined = true;
+            return true;
+        }
+
         if (text.startsWith("You have respawned")) {
             this.respawnIn = 0;
             return true;
@@ -85,11 +105,17 @@ final class BedwarsSession extends SessionStats {
         return true;
     }
 
-    private void offerKill(String line, String ownName, long now) {
-        Matcher kill = KILL.matcher(line.replace("§r", "").trim());
-        if (kill.find() && !isOwn(kill.group(1), ownName) && isOwn(kill.group(2), ownName)) {
+    private void offerKill(String line, String text, String ownName, long now) {
+        KillLine words = KillLine.parse(text);
+        Matcher colours = KILL.matcher(line.replace("§r", "").trim());
+        if (words != null && isKill(words.victim, words.killer, ownName)
+                || colours.find() && isKill(colours.group(1), colours.group(2), ownName)) {
             count(GameResult.KILL, now);
         }
+    }
+
+    private static boolean isKill(String victim, String killer, String ownName) {
+        return !isOwn(victim, ownName) && isOwn(killer, ownName);
     }
 
     private void offerFinalKill(String text, String ownName, long now) {
@@ -127,12 +153,13 @@ final class BedwarsSession extends SessionStats {
             this.bedWarsBanner = false;
             /* A spectator sees the summary as well, and has not lost anything. */
             if (this.ownNameInBanner || isPlaying()) {
+                if (this.ownNameInBanner && this.rejoined) {
+                    takeBackLeftLoss();
+                }
                 finish(this.ownNameInBanner, now);
             }
         } else if (namesOwn(text, ownName)) {
             this.ownNameInBanner = true;
-        } else if (text.toLowerCase(Locale.ROOT).startsWith("protect your bed")) {
-            startGame();
         }
     }
 }

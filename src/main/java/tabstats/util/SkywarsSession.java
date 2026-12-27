@@ -1,5 +1,7 @@
 package tabstats.util;
 
+import java.util.Locale;
+
 /** Counts the player's own SkyWars results: one life a game, so the first death is the only one. */
 final class SkywarsSession extends SessionStats {
     /** Whether the banner being read named the player as a winner. */
@@ -22,6 +24,9 @@ final class SkywarsSession extends SessionStats {
         }
 
         String text = clean(line);
+        if (offerUnrated(text)) {
+            return;
+        }
         if (isStart(text)) {
             startGame();
             return;
@@ -46,7 +51,8 @@ final class SkywarsSession extends SessionStats {
             return;
         }
 
-        if (text.startsWith("You won! ")) {
+        /* Duels writes it in capitals */
+        if (text.toLowerCase(Locale.ROOT).startsWith("you won! ")) {
             finish(true, now);
         } else if (text.startsWith("You died! ")) {
             die(now);
@@ -57,7 +63,7 @@ final class SkywarsSession extends SessionStats {
             }
             if (isOwn(kill.victim, ownName)) {
                 die(now);
-            } else if (isOwn(kill.lastWord, ownName)) {
+            } else if (isOwn(kill.killer, ownName)) {
                 count(GameResult.KILL, now);
             }
         }

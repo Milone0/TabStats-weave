@@ -45,6 +45,23 @@ class SummaryBannerTest {
     }
 
     @Test
+    void aChallengeThatWasSwitchedOffDoesNotEither() {
+        SummaryBanner banner = new SummaryBanner();
+
+        assertFalse(feed(banner, 0L, BAR, "You had a challenge activated, but we had to disable it since you joined a team game without a full party!", BAR));
+    }
+
+    @Test
+    void aTeamDuelEndsWithoutNamingAWinner() {
+        SummaryBanner banner = new SummaryBanner();
+
+        assertTrue(feed(banner, 0L, BAR, "        Bridge Doubles", "Cross the bridge to score for your team.", BAR));
+        assertFalse(banner.wasResult());
+        assertTrue(feed(banner, 1_000L, BAR, "        Bridge Doubles - 01:41", "", "Most Kills - Hans - 8", BAR));
+        assertTrue(banner.wasResult());
+    }
+
+    @Test
     void theSummaryAtTheEndIsToldApartFromTheStart() {
         SummaryBanner banner = new SummaryBanner();
 

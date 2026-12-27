@@ -1,6 +1,8 @@
 package tabstats.util;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Counts the player's own Duels results, all modes together. Some modes respawn the player, so a
@@ -8,6 +10,10 @@ import java.util.Locale;
  */
 final class DuelsSession extends SessionStats {
     private static final String WINNER = "WINNER!";
+    private static final String REJOINED = " has rejoined.";
+    private static final Pattern LAST_WORD = Pattern.compile("(\\w+)\\W*$");
+    /** Shown some seconds after a duel. The only line that tells how a team duel ended. */
+    private static final Pattern WINSTREAK = Pattern.compile("^Your Overall Winstreak: ([\\d,]+) -> ([\\d,]+)\\b.*$");
 
     DuelsSession(long now, Sink history) {
         super(Gamemodes.DUELS, now, history);
@@ -26,19 +32,38 @@ final class DuelsSession extends SessionStats {
             return;
         }
 
-        if (text.startsWith("Your stats did not change because you /duel")) {
+        /* "... you /duel'ed your opponent!", "... you dueled someone in your party!", "... this is a private game!" */
+        if (text.startsWith("Your stats did not change because ")) {
             undoGame();
             return;
         }
 
-        if (!isPlaying() || text.contains(": ")) {
+        if (offerUnrated(text)) {
+            return;
+        }
+
+        if (!isPlaying()) {
+            /* The start banner does not come again */
+            if (text.endsWith(REJOINED) && isOwn(text.substring(0, text.length() - REJOINED.length()), ownName)) {
+                startGame();
+            }
+            return;
+        }
+
+        Matcher winstreak = WINSTREAK.matcher(text);
+        if (winstreak.matches()) {
+            finish(number(winstreak.group(2)) > number(winstreak.group(1)), now);
+            return;
+        }
+
+        if (text.contains(": ")) {
             return;
         }
 
         int winner = text.indexOf(WINNER);
         String lower = text.toLowerCase(Locale.ROOT);
         if (winner >= 0) {
-            offerWinnerLine(text.substring(0, winner), text.substring(winner + WINNER.length()), ownName, now);
+            offerWinnerLine(text, text.substring(0, winner), ownName, now);
         } else if (lower.startsWith("you won! ")) {
             finish(true, now);
         } else if (lower.startsWith("you lost! ")) {
@@ -48,19 +73,18 @@ final class DuelsSession extends SessionStats {
         }
     }
 
+    private static long number(String digits) {
+        return Long.parseLong(digits.replace(",", ""));
+    }
+
     /**
-     * "[MVP+] Hans WINNER!  Klaus", the winner in front. What a team game writes there is not known:
-     * without the player's name in the expected place, the "YOU WON!" that follows decides. "You died!" does
-     * not: the team may still win.
+     * "[MVP+] Me WINNER!  Klaus" or "[MVP+] Me   Klaus WINNER!": the player's name is always in front, and the
+     * word follows the winner's. A team duel has no such line.
      */
-    private void offerWinnerLine(String before, String after, String ownName, long now) {
-        if (before.trim().isEmpty()) {
-            return;
-        }
-        if (namesOwn(before, ownName)) {
-            finish(true, now);
-        } else if (namesOwn(after, ownName)) {
-            finish(false, now);
+    private void offerWinnerLine(String text, String before, String ownName, long now) {
+        Matcher winner = LAST_WORD.matcher(before);
+        if (winner.find() && namesOwn(text, ownName)) {
+            finish(isOwn(winner.group(1), ownName), now);
         }
     }
 
@@ -70,7 +94,7 @@ final class DuelsSession extends SessionStats {
         }
         if (isOwn(kill.victim, ownName)) {
             count(GameResult.DEATH, now);
-        } else if (isOwn(kill.lastWord, ownName)) {
+        } else if (isOwn(kill.killer, ownName)) {
             count(GameResult.KILL, now);
         }
     }

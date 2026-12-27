@@ -38,6 +38,7 @@ public abstract class SessionStats {
     }
 
     private static final Pattern NICKED = Pattern.compile("^You are now nicked as (\\w+)!$");
+    private static final Pattern PRIVATE_GAME = Pattern.compile("^\\w+ has enabled private game modifiers!$");
     /** A banner arrives in one burst; one still open after this long has lost its closing bar. */
     static final long BANNER_MS = 3_000L;
 
@@ -60,6 +61,12 @@ public abstract class SessionStats {
     private boolean playing;
     /** Whether the player is out for good, so that leaving now is a loss. */
     private boolean out;
+
+    /** The loss counted for leaving after the final death, until the next game starts. */
+    private Counted leftLoss;
+
+    /** Whether Hypixel leaves this game out of the player's stats. */
+    private boolean unrated;
 
     /** When the last bar of a banner was seen. */
     private long barAt = Long.MIN_VALUE / 2;
@@ -127,6 +134,7 @@ public abstract class SessionStats {
         }
         if (state.getWorldId() != this.worldId) {
             this.worldId = state.getWorldId();
+            this.unrated = false;
             leaveWorld();
             if (!this.playing) {
                 // What takes a game back comes in the same world: later it would be about one that was not recognised
@@ -139,9 +147,19 @@ public abstract class SessionStats {
     public void leave(long now) {
         if (this.out) {
             finish(false, now);
+            // Nothing in there if the game does not count
+            this.leftLoss = this.game.isEmpty() ? null : this.game.get(this.game.size() - 1);
         }
         this.playing = false;
         this.game.clear();
+    }
+
+    /** The player came back into the game they had left, and it was won after all. */
+    void takeBackLeftLoss() {
+        if (this.leftLoss != null) {
+            takeBack(this.leftLoss);
+            this.leftLoss = null;
+        }
     }
 
     /** Follows /nick, since a nicked player's lines name the nick. Offer lines from anywhere on Hypixel. */
@@ -157,6 +175,9 @@ public abstract class SessionStats {
 
     /** Counts one result, which also shows that a game is being played. */
     void count(GameResult result, long now) {
+        if (this.unrated) {
+            return;
+        }
         play();
         this.counts.add(result, 1);
         this.game.add(new Counted(result, now));
@@ -165,6 +186,7 @@ public abstract class SessionStats {
 
     /** A new game has begun, whatever became of the last one. */
     void startGame() {
+        this.leftLoss = null;
         this.out = false;
         this.playing = false;
         play();
@@ -199,15 +221,32 @@ public abstract class SessionStats {
     /** Takes back what the last game brought, because it does not count for the player's stats. */
     void undoGame() {
         for (Counted counted : this.game) {
-            /* A reset during the game has cleared part of it from the session already. */
-            if (this.counts.get(counted.result) > 0) {
-                this.counts.add(counted.result, -1);
-            }
-            this.history.add(counted.result, -1, counted.at);
+            takeBack(counted);
         }
         this.game.clear();
         this.playing = false;
         this.out = false;
+    }
+
+    private void takeBack(Counted counted) {
+        /* A reset since then has cleared it from the session already. */
+        if (this.counts.get(counted.result) > 0) {
+            this.counts.add(counted.result, -1);
+        }
+        this.history.add(counted.result, -1, counted.at);
+    }
+
+    /**
+     * Notices a game that does not count for the player's stats, right at its start: a duel in the own
+     * party, or a private game with modifiers. A private game without them says nothing, except in Duels.
+     */
+    boolean offerUnrated(String text) {
+        if (!text.equals("No stats will be affected in this round!") && !PRIVATE_GAME.matcher(text).matches()) {
+            return false;
+        }
+        undoGame();
+        this.unrated = true;
+        return true;
     }
 
     /** Whether a name is that of the player at the keyboard, nick included. False outside a world. */

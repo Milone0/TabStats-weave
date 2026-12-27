@@ -32,9 +32,10 @@ public final class SummaryBanner {
     /**
      * A line only the summary at the end of a game has: "1st Killer - Hans", "Winner - Hans",
      * "Hans WINNER!". Not just the word anywhere: a Duels start banner names the opponent, who may
-     * be called Winner123.
+     * be called Winner123. A team duel names no winner, but like every duel the time it took:
+     * "Bridge Doubles - 03:23".
      */
-    private static final Pattern RESULT = Pattern.compile("^(1st Killer|Winners?)\\b|\\bWINNER!", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RESULT = Pattern.compile("^(1st Killer|Winners?)\\b|\\bWINNER!|^[\\w ]+ - \\d+:\\d\\d$", Pattern.CASE_INSENSITIVE);
 
     private boolean open;
     private boolean challenge;
@@ -93,9 +94,17 @@ public final class SummaryBanner {
         return stripped != null && RESULT.matcher(stripped.trim()).find();
     }
 
-    /** The headline of a challenge banner - "TEAM CHALLENGE ACTIVE!" in a team mode. */
+    /**
+     * The headline of a challenge banner - "TEAM CHALLENGE ACTIVE!" in a team mode - or "You had a
+     * challenge activated, but we had to disable it since you joined a team game without a full party!"
+     */
     private static boolean isChallengeLine(String formattedMessage) {
         String stripped = ChatColor.stripColor(formattedMessage);
-        return stripped != null && stripped.toLowerCase(Locale.ROOT).contains("challenge active");
+        if (stripped == null) {
+            return false;
+        }
+
+        String lower = stripped.toLowerCase(Locale.ROOT);
+        return lower.contains("challenge active") || lower.contains("you had a challenge activated");
     }
 }

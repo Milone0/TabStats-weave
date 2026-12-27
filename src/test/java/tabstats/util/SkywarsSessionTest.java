@@ -67,6 +67,15 @@ class SkywarsSessionTest {
     }
 
     @Test
+    void aPrivateGameWithModifiersIsNotCounted() {
+        feed("Hans has enabled private game modifiers!");
+        start();
+        feed("Hans was killed by Me.", "Me fell into the void.");
+        end("     Winner - Hans");
+        assertCounts(0, 0, 0, 0);
+    }
+
+    @Test
     void theTeamCanWinAfterTheOwnDeath() {
         start();
         feed("Me fell into the void.");

@@ -290,8 +290,7 @@ a looked-up player is usually not in the same game.
   join line or the countdown was seen) everyone already shows the count the coming game would make,
   whether revealed by chat or listed in the tab. Real accounts go by their v4 UUID;
   nicks by their name, since their UUID belongs to nobody. The player's own nick is left out when
-  `SessionStats` saw it being taken. Kept in memory only; nothing is stored or sent anywhere. That
-  Skywars and Duels start with such a banner too has not been checked in a game of our own.
+  `SessionStats` saw it being taken. Kept in memory only; nothing is stored or sent anywhere.
 
 ### Stats without a Hypixel key
 
@@ -585,38 +584,48 @@ sidebar says Bed Wars:
   else in the line makes it their final kill, whatever the kill message cosmetic says.
 - `You will respawn in 5 seconds!` - a death that was not final. Death messages differ by cosmetic,
   but this countdown follows every one of them and never a final death. It counts once, when it
-  starts.
-- A kill that was not final is told by its colours: victim in their team's colour, gray text,
-  killer in theirs. Final kills and deaths are not part of the KDR, as on Hypixel.
+  starts. The one after `To leave Bed Wars, type /lobby` does not: that is the player coming back into a
+  running game.
+- A kill that was not final is told by its shape (`KillLine`, see below), or by its colours: victim in
+  their team's colour, gray text, killer in theirs. Final kills and deaths are not part of the KDR, as on Hypixel.
 - `BED DESTRUCTION > Blue Bed was ... by Klaus!`, or `Your Bed` for the player's own.
-- The end banner, headed `Bed Wars`, names the winners above `1st Killer`. Leaving after the
+- Start and end are a banner headed `Bed Wars`, or `Bed Wars Ultimate` and the like. The one at the end names
+  the winners above `1st Killer`, wrapped inside the same message when they are many; one without that line
+  is a start, as its text differs by mode. Leaving after the
   final death counts as a loss, and so does disconnecting or closing the game then; leaving before
-  it counts as nothing.
+  it counts as nothing. Whoever comes back to watch their team win gets that loss taken back.
 
 A line with `: ` in it was written by a player and is skipped. `You are now nicked as ...` is
 followed, since the lines then name the nick. A nick from before the start is not known.
-The line formats were taken from the parsers and tests of Prism and BedWar, not from a game of our
-own.
+All this was checked against some 1,400 logged games from March to December 2026. The logs lack the colours, and
+no `/nick` was in them.
 
 `SkywarsSession` and `DuelsSession` do the same for their sidebar title; what all three share is in
 `SessionStats`. Both count only between the start and the end of a game, and tell a death by its shape
 (`KillLine`): the victim opens the line and the killer ends it, whatever the cosmetic says in between.
+In Duels more may follow the killer: `by Klaus and Peter.`, where Hypixel counts the kill for the first,
+`by Klaus using Katana.` or `by Klaus into the void`. Quake Duels turns it around: `Klaus consumed Hans`.
+One cosmetic writes the whole line backwards, from the full stop on.
 Lines known to have that shape without a death (`gifted`, `found`, `scored`) are left out.
 
 - SkyWars starts with `Cages opened! FIGHT!`. The end banner has `Winners - [MVP+] Hans, Klaus` above
-  `1st Killer`; `You won! Want to play again?` counts as well. There is one death a game, and leaving
+  `1st Killer`, or `Winner - Hans`; `You won! Want to play again?` counts as well. There is one death a game, and leaving
   after it is a loss.
-- Duels starts with a banner naming `Opponent: Hans`. It ends with `Hans WINNER!  Klaus`, the winner in
-  front. How a team game fills that line is not known; if the player is not named in it, `YOU WON!` or
-  `You lost!` decides, and without either the game counts as nothing. `Your stats did not change
-  because you /duel'ed your opponent!` takes the game back, each result from the day it was counted on - only in the same
+- Duels starts with a banner naming `Opponent: Hans`. It ends with `Me WINNER!  Klaus` or `Me   Klaus WINNER!`:
+  the player's own name is always in front, and the word follows the winner's. Team duels
+  have no such line; there `Your Overall Winstreak: 4 -> 5` decides, some 4 s later, or `YOU WON!`. Left before
+  that, a team duel counts as neither won nor lost.
+- Games that do not count are left out. `No stats will be affected in this round!` says so at the start of a duel, and
+  `Hans has enabled private game modifiers!` in any private game with modifiers; one without them cannot be
+  told in Bed Wars and SkyWars. `Your stats did not change because ...` (`you /duel'ed your opponent!`, `you dueled
+  someone in your party!`, `this is a private game!`) takes the game back, each result from the day it was counted on - only in the same
   world, or it would hit the duel before when one was not recognised.
 
 Whether a game was left is up to `GameState` (`getLeaves`), as a world change right after the start may
 be the move into the game itself. Switching the mod off and on does not end a game for the session.
 
-These formats come from the tests of Prism, from AutoGG's patterns and from forum posts. **None has been
-checked in a game of our own.**
+The Duels formats were checked against 26 logged games, those of SkyWars against 7, all of them Solo. **How team
+SkyWars names its winners, and what `/nick` writes, has not been seen in a game of our own.**
 
 `/bw weekly` and `/bw monthly` add up the same results from `GameHistory`, which `SessionStats`
 tells each one as it counts it. A snapshot of the API's totals was no option: with Bordic both ends

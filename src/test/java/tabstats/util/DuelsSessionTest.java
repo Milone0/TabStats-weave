@@ -38,7 +38,7 @@ class DuelsSessionTest {
 
         start();
         feed("Me was knocked into the void by Hans.");
-        end("       §b[MVP§c+§b] Hans§e§l WINNER!  §7Me");
+        end("       §7Me   §b[MVP§c+§b] Hans§e§l WINNER!");
         assertCounts(this.stats.getCounts(), 1, 1, 1, 1);
     }
 
@@ -60,8 +60,83 @@ class DuelsSessionTest {
     void theTeamCanWinAfterTheOwnDeath() {
         start();
         feed("Me was killed by Hans.", "You died! Want to play again? Click here!");
-        end("       Me, Klaus WINNER!  Hans, Peter");
+        endOfTeams();
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 1);
+        feed(BAR, "TITLE PROGRESS:", "Your Overall Winstreak: 0 -> 1 NEW BEST", "Your Bridge Doubles Winstreak: 0 -> 1", BAR);
         assertCounts(this.stats.getCounts(), 1, 0, 0, 1);
+    }
+
+    /** From a log: Bridge Doubles names no winner at all. */
+    private void endOfTeams() {
+        feed(BAR, "                         Bridge Doubles - 03:23", "", "                  Damage Dealt: 127.5❤", "",
+                "                     Most Kills - Me - 10", "", BAR);
+    }
+
+    @Test
+    void aLostTeamDuelIsReadFromTheWinstreak() {
+        start();
+        endOfTeams();
+        feed("Your Overall Winstreak: 1,005 -> 0");
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+
+        start();
+        end("       Me WINNER!  Hans");
+        feed("Your Overall Winstreak: 0 -> 1");
+        assertCounts(this.stats.getCounts(), 1, 1, 0, 0);
+    }
+
+    @Test
+    void theKillerMayNotBeTheLastWord() {
+        start();
+        feed("Hans was sniped into the void by Me and Klaus.", "Hans was peeled by Me using Sword of 3,128 Kills.",
+                "Hans got WOOF'D by Me into the void using Sword of 3,128 Kills.", "Me consumed Hans");
+        assertCounts(this.stats.getCounts(), 0, 0, 4, 0);
+
+        feed("Hans was sniped into the void by Klaus and Me.", "Hans consumed Me", "Me w4s kn0ck3d 1nt0 th3 v01d by Hans using Katana.");
+        assertCounts(this.stats.getCounts(), 0, 0, 4, 2);
+    }
+
+    @Test
+    void aMessageWrittenBackwardsIsReadToo() {
+        start();
+        feed(".slliK 230,1 fo drowS gnisu snaH yb dellik saw eM", ".eM yb dellik saw snaH");
+        assertCounts(this.stats.getCounts(), 0, 0, 1, 1);
+    }
+
+    @Test
+    void theResultCountsAfterComingBack() {
+        start();
+        SessionLines.enterWorld(this.stats, this.game, 600_000L);
+        feed("Hans has rejoined.", "Hans was killed by Me.");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        feed("Me has rejoined.");
+        endOfTeams();
+        feed("Your Overall Winstreak: 0 -> 0");
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+    }
+
+    @Test
+    void aDuelInThePartyOrAPrivateOneIsTakenBack() {
+        for (String why : new String[] {"you dueled someone in your party!", "this is a private game!"}) {
+            start();
+            feed("Hans was killed by Me.");
+            end("       Me WINNER!  Hans");
+            feed("Your stats did not change because " + why);
+            assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        }
+    }
+
+    @Test
+    void aDuelThatDoesNotCountIsNotCountedWhenLeftEither() {
+        start();
+        feed("No stats will be affected in this round!", "Hans was killed by Me.", "Me was killed by Hans.");
+        SessionLines.enterWorld(this.stats, this.game, 600_000L);
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        assertCounts(this.history, 0, 0, 0, 0);
+
+        start();
+        feed("Hans was killed by Me.");
+        assertCounts(this.stats.getCounts(), 0, 0, 1, 0);
     }
 
     @Test

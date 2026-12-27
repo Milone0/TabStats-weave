@@ -99,6 +99,58 @@ class BedwarsSessionTest {
     }
 
     @Test
+    void countsKillsWithoutColours() {
+        feed("Hans was knocked off a cliff by Me.", "Hans was killed by Klaus.", "Me was killed by Hans.",
+                "The party was transferred to [VIP] Klaus by [VIP+] Me", "[VIP+] Me invited Hans to the party! They have 60 seconds to accept.");
+        assertEquals(1, this.stats.getCounts().get(GameResult.KILL));
+    }
+
+    @Test
+    void comingBackIntoAGameIsNoDeath() {
+        feed("To leave Bed Wars, type /lobby", "Me reconnected.", "You will respawn in 10 seconds!",
+                "You will respawn because you still have a bed!", "You will respawn in 9 seconds!", "You will respawn in 1 second!", "You have respawned!");
+        assertEquals(0, this.stats.getCounts().get(GameResult.DEATH));
+
+        feed("You will respawn in 5 seconds!");
+        assertEquals(1, this.stats.getCounts().get(GameResult.DEATH));
+    }
+
+    @Test
+    void theOtherModesStartWithAnotherText() {
+        for (String[] banner : new String[][] {
+                {"Bed Wars Ultimate", "Select an ultimate in the store! They will"},
+                {"Bed Wars Lucky Blocks", "Collect Lucky Blocks from resource generators"},
+                {"Bed Wars Rush", "All generators are maxed! Your bed has three"},
+                {"Bed Wars", "Every few seconds brings a new surprise! Use"}}) {
+            int losses = this.stats.getCounts().get(GameResult.LOSS);
+            feed(BAR, banner[0], "", banner[1], "", BAR);
+            end("          Red - Klaus");
+            assertGames(0, losses + 1);
+        }
+    }
+
+    @Test
+    void aPrivateGameWithModifiersIsNotCounted() {
+        start();
+        feed("Hans has enabled private game modifiers!", "Hans was killed by Me. FINAL KILL!", "You will respawn in 5 seconds!");
+        end("          Red - Me");
+        assertGames(0, 0);
+        assertEquals(0, this.stats.getCounts().get(GameResult.FINAL_KILL) + this.stats.getCounts().get(GameResult.DEATH));
+
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        start();
+        end("          Red - Me");
+        assertGames(1, 0);
+    }
+
+    @Test
+    void aLongWinnerLineIsWrapped() {
+        start();
+        end("     Green - [MVP+] Hans, [MVP++] Klaus, [VIP+]\n                             Peter, Me");
+        assertGames(1, 0);
+    }
+
+    @Test
     void resetKeepsTheGameBeingPlayed() {
         start();
         feed("§cHans §7was killed by §aMe§7.", "You will respawn in 5 seconds!",
@@ -166,6 +218,33 @@ class BedwarsSessionTest {
         SessionLines.enterWorld(this.stats, this.game, LATER);
         this.stats.follow(this.game, LATER);
         assertGames(0, 1);
+    }
+
+    @Test
+    void comingBackToWatchTheTeamWinTakesTheLossBack() {
+        start();
+        feed("Me was killed by Klaus. FINAL KILL!");
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 1);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        feed("To leave Bed Wars, type /lobby", "Your bed was destroyed so you are a spectator!");
+        end("          Pink - Me, Hans");
+        assertGames(1, 0);
+
+        SessionLines.enterWorld(this.stats, this.game, 3 * LATER);
+        start();
+        end("          Pink - Me, Hans");
+        assertGames(2, 0);
+    }
+
+    @Test
+    void anotherGameKeepsTheLossOfTheOneBefore() {
+        start();
+        feed("Me was killed by Klaus. FINAL KILL!");
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        start();
+        end("          Pink - Me, Hans");
+        assertGames(1, 1);
     }
 
     @Test
