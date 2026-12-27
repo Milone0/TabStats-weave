@@ -891,6 +891,9 @@ themselves that in the game:
 | Tab renders, all stats empty | game log for `[TabStats]` lines (rejected key, throttling, give-ups); `api.hypixel.net` reachable | API layer, not the loader |
 | `NoClassDefFoundError: com/google/gson/...` | §7 | a runtime library vanished from Lunar's classpath |
 
+**Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
+what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
+
 **Useful system properties**, all settable in the same JVM Arguments field:
 
 ```
