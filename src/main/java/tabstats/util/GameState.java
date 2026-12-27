@@ -35,6 +35,8 @@ public final class GameState {
      * game by then. Longer than Hypixel is asked for an answer, or a slow one would end a running game.
      */
     static final long CONFIRM_MS = 30_000L;
+    /** Whoever has not got their team back by then is out. A respawn takes 5 s, or 10 after coming back into the game. */
+    static final long RESPAWN_MS = 15_000L;
 
     private static final GameState INSTANCE = new GameState();
 
@@ -58,6 +60,8 @@ public final class GameState {
     private long teamsSince;
     private boolean respawning;
     private boolean dead;
+    /** Since when a player who is {@link #respawning} has been without their team. */
+    private long teamlessSince;
 
     GameState() {
     }
@@ -135,13 +139,24 @@ public final class GameState {
      *
      * @param teamsShown whether anyone is in a team, which nobody is before the start. Not just the
      *                   player: under a nick the mod did not see them take, theirs is not known
-     * @param team       the player's team, null when they have none
-     * @param respawning whether they are a spectator for now
+     * @param team       the player's team, null when they have none. That is so while they wait to respawn
+     *                   as well, so only the chat, or not getting it back, tells that they are out
      */
-    public void teams(boolean teamsShown, String team, boolean respawning, long now) {
-        this.team = team;
-        this.hadTeam |= team != null;
-        this.respawning = team != null && respawning;
+    public void teams(boolean teamsShown, String team, long now) {
+        if (team != null) {
+            this.team = team;
+            this.hadTeam = true;
+            this.respawning = false;
+        } else if (this.team != null) {
+            if (!this.respawning) {
+                this.respawning = true;
+                this.teamlessSince = now;
+            }
+            if (this.dead || now - this.teamlessSince >= RESPAWN_MS) {
+                this.team = null;
+                this.respawning = false;
+            }
+        }
         if (!teamsShown || this.teamsSince != 0L) {
             return;
         }
@@ -231,7 +246,7 @@ public final class GameState {
         return this.sawStart;
     }
 
-    /** The player's team, or null without one, as in a mode that lists none or once they are out. */
+    /** The player's team, also while they respawn. Null without one, as in a mode that lists none or once they are out. */
     public String getTeam() {
         return this.team;
     }
@@ -251,7 +266,7 @@ public final class GameState {
         return this.respawning && !this.dead;
     }
 
-    /** Whether the player is out of the running game for good: a final death takes the team away. */
+    /** Whether the player is out of the running game for good. */
     public boolean isOut() {
         return this.phase == Phase.RUNNING && (this.dead || this.hadTeam && this.team == null);
     }

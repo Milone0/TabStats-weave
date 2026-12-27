@@ -11,6 +11,7 @@ import tabstats.playerapi.ChatRevealedPlayer;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
 import tabstats.render.StatsTab;
+import tabstats.util.GameState;
 import tabstats.util.GameTeams;
 import tabstats.util.PlayerNames;
 import tabstats.util.SessionStats;
@@ -48,7 +49,8 @@ public final class TabSnapshot {
             return new TabSnapshot(Collections.<ShoutPlayer>emptyList(), null);
         }
 
-        String ownTeam = null;
+        // Known also while the player waits to respawn, when the tab has no team for them or does not list them
+        String ownTeam = GameState.get().getTeam();
         List<ShoutPlayer> players = new ArrayList<>();
         Set<UUID> listedIds = new HashSet<>();
         Set<String> listedNames = new HashSet<>();
@@ -61,13 +63,10 @@ public final class TabSnapshot {
             String team = GameTeams.teamOf(info);
             boolean self = SessionStats.isSelf(profile);
             if (self) {
-                ownTeam = team;
+                ownTeam = team != null ? team : ownTeam;
+                team = ownTeam;
             }
 
-            /*
-             * A Bed Wars player waiting to respawn is a spectator for a few seconds but keeps the
-             * team; someone finally killed has lost it.
-             */
             if (info.getGameType() == WorldSettings.GameType.SPECTATOR && team == null) {
                 continue;
             }

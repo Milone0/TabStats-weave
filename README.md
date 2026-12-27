@@ -168,7 +168,7 @@ Every row does the same thing, each command for its own gamemode.
 - **Blacklists...**: cheater and sniper tags in a `TAG` column (Bedwars only), from **Urchin**
   and **Xadia**. Each needs its own key; its settings say where to get one.
 - **Stat Columns...**: which columns are shown and in what order, per gamemode. This
-  includes **HP** (everyone's health, on by default), **PING** (a player's usual ping,
+  includes **HP** (everyone's health once the game has started, on by default), **PING** (a player's usual ping,
   off by default; Hypixel shows everyone with a ping of 1) and **SEEN** (how many
   games you shared with a player since you started Minecraft, off by default). **Sort teams**
   sorts each team by one of the columns, highest first, instead of by name.

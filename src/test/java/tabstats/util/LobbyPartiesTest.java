@@ -32,7 +32,32 @@ class LobbyPartiesTest {
     }
 
     private void line(String text, long at) {
-        this.parties.offer(text, LobbyPartiesTest::isSelf, at);
+        this.parties.offer(text, false, LobbyPartiesTest::isSelf, at);
+    }
+
+    /** A line whose name is written in §k. */
+    private void scrambled(String text, long at) {
+        this.parties.offer(text, true, LobbyPartiesTest::isSelf, at);
+    }
+
+    /** Logged on 2026-12-27 without a party: the stranger was shown as a nicked party member. */
+    @Test
+    void anUnreadableNameIsNeverTheOwnParty() {
+        this.parties.enterWorld("lobby", 0);
+        scrambled("eA9td3i671JI has joined (8/16)!", 1);
+        line("Milone0 has joined (9/16)!", 2);
+        assertTrue(ownParty(4, 2 + LATER).isEmpty());
+        scrambled("aaa has joined (10/16)!", 20_000);
+        scrambled("bbb has joined (11/16)!", 20_010);
+        assertEquals(1, full(2, 20_010 + LATER));
+    }
+
+    @Test
+    void aStrangerArrivingWithThePartyIsToldApartByTheUnreadableName() {
+        line("Milone0 has joined (6/16)!", 0);
+        line("PartyNick has joined (7/16)!", 10);
+        scrambled("LtSfGpQWP has joined (8/16)!", 20);
+        assertEquals(Collections.singletonList("PartyNick"), ownParty(2, 20 + LATER));
     }
 
     private int full(int teamSize, long at) {

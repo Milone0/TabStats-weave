@@ -63,6 +63,8 @@ public final class LobbyParties {
     private final List<String> burst = new ArrayList<>();
     /** The names of {@link #burst} as the join lines spelled them, keyed like the burst. */
     private final Map<String, String> burstNames = new HashMap<>();
+    /** Those of the burst whose name was written unreadably. */
+    private final Set<String> burstStrangers = new HashSet<>();
     private long lastJoinAt;
     /**
      * What happened to the strangers, in order: the size of a closed group of join lines as a
@@ -127,6 +129,7 @@ public final class LobbyParties {
     public void reset() {
         this.burst.clear();
         this.burstNames.clear();
+        this.burstStrangers.clear();
         this.changes.clear();
         this.ownParty.clear();
         this.ownBurstSize = 0;
@@ -146,12 +149,13 @@ public final class LobbyParties {
     /**
      * Offers a chat line, colours stripped.
      *
+     * @param scrambled whether something in it was written unreadably, in §k
      * @param isSelf whether a name is the player's own, the nick included - the line naming it
      *               belongs to the player's own party
      * @param now    when the line arrived. Not when it was handled: a game that hangs for a moment
      *               handles all that came meanwhile at once, and strangers would pass for a party
      */
-    public void offer(String strippedLine, Predicate<String> isSelf, long now) {
+    public void offer(String strippedLine, boolean scrambled, Predicate<String> isSelf, long now) {
         if (strippedLine == null) {
             return;
         }
@@ -159,7 +163,7 @@ public final class LobbyParties {
         String line = strippedLine.trim();
         Matcher join = JOIN.matcher(line);
         if (join.matches()) {
-            onJoin(join.group(1), isSelf, now);
+            onJoin(join.group(1), scrambled, isSelf, now);
             this.players = Integer.parseInt(join.group(2));
             return;
         }
@@ -175,7 +179,7 @@ public final class LobbyParties {
         }
     }
 
-    private void onJoin(String name, Predicate<String> isSelf, long now) {
+    private void onJoin(String name, boolean scrambled, Predicate<String> isSelf, long now) {
         this.waiting = true;
         closeBurstIfOver(isSelf, now);
         closeQuitRunIfOver(now);
@@ -192,6 +196,9 @@ public final class LobbyParties {
 
         this.burst.add(key);
         this.burstNames.put(key, name);
+        if (scrambled) {
+            this.burstStrangers.add(key);
+        }
         this.lastJoinAt = now;
     }
 
@@ -333,8 +340,19 @@ public final class LobbyParties {
 
         List<String> members = new ArrayList<>(this.burst);
         Map<String, String> names = new HashMap<>(this.burstNames);
+        List<String> strangers = new ArrayList<>(this.burstStrangers);
         this.burst.clear();
         this.burstNames.clear();
+        this.burstStrangers.clear();
+
+        /* Hypixel writes the made-up name of a stranger unreadably, but never one of the own party. */
+        if (!strangers.isEmpty()) {
+            this.changes.add(strangers.size());
+            members.removeAll(strangers);
+            if (members.isEmpty()) {
+                return;
+            }
+        }
 
         /* The player's own party arrives together with the player - not someone to warn about. */
         if (members.stream().anyMatch(isSelf)) {

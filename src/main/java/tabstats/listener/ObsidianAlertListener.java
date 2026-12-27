@@ -72,6 +72,8 @@ public class ObsidianAlertListener {
     private final ObsidianWatch<BlockPos> watch = new ObsidianWatch<>();
     private final BedOwners<BlockPos> owners = new BedOwners<>();
     private final RespawnWatch<UUID> respawns = new RespawnWatch<>();
+    /** Everyone who was seen in a team. */
+    private final Set<UUID> players = new HashSet<>();
     private final Set<BlockPos> beds = new HashSet<>();
     private final Set<Long> scannedChunks = new HashSet<>();
     /** Everyone in sight, again and again and in that order, until the beds are found that belong to them. */
@@ -93,11 +95,19 @@ public class ObsidianAlertListener {
 
         // Only Bed Wars has teams, and none are known while the mod is off
         String ownTeam = game.getTeam();
-        if (mc.theWorld == null || mc.thePlayer == null || ownTeam == null) {
+        if (mc.theWorld == null || mc.thePlayer == null) {
             return;
         }
 
         long now = System.currentTimeMillis();
+        if (ownTeam == null) {
+            if (game.getTeamsSince() != 0L && !game.isOut()) {
+                // Back in a running game, the player waits for a respawn that tells which bed is theirs
+                this.respawns.update(mc.thePlayer.getUniqueID(), true, now);
+            }
+            return;
+        }
+
         long playedFor = now - game.getTeamsSince();
         boolean checkNow = ++this.ticks % CHECK_EVERY_TICKS == 0;
         boolean starting = game.sawStart() && playedFor < START_SCAN_MS;
@@ -137,6 +147,7 @@ public class ObsidianAlertListener {
         this.watch.reset();
         this.owners.reset();
         this.respawns.reset();
+        this.players.clear();
         this.beds.clear();
         this.scannedChunks.clear();
         this.starts.clear();
@@ -206,22 +217,32 @@ public class ObsidianAlertListener {
 
     /** Notes which teams play, who dies and respawns, and at the start where everyone is. */
     private void watchPlayers(Minecraft mc, long now, boolean starting) {
+        Set<UUID> alive = new HashSet<>();
         for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
-            // Whoever is finally killed has lost the team
+            // Whoever is dead has no team, whether they come back or not
             String team = GameTeams.teamOf(info);
             if (team == null) {
                 continue;
             }
 
             UUID id = info.getGameProfile().getId();
+            alive.add(id);
             this.owners.plays(team);
-            this.respawns.update(id, GameTeams.isRespawning(info), now);
+            this.respawns.update(id, false, now);
 
             Vec3 position = starting ? positionOf(mc, info) : null;
             if (position != null) {
                 this.starts.add(new Start(team, position));
             }
         }
+
+        // The dead may be missing from the tab list altogether
+        for (UUID id : this.players) {
+            if (!alive.contains(id)) {
+                this.respawns.update(id, true, now);
+            }
+        }
+        this.players.addAll(alive);
     }
 
     /** Notes who spawned at which bed. */

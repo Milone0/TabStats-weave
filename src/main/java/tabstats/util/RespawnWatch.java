@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Tells who has just respawned: a spectator who is none any more.
+ * Tells who has just respawned: a player who was dead, and so in no team, and is back in it.
  *
  * <p>The tab list may say so before the player is moved to their base, when they still seem to be
  * where they died - possibly at somebody else's bed. So their position counts only from
@@ -25,9 +25,9 @@ public final class RespawnWatch<K> {
     private final Map<K, Long> deadAt = new HashMap<>();
     private final Map<K, Long> respawnedAt = new HashMap<>();
 
-    /** Call regularly for everyone who has a team. */
-    public void update(K player, boolean spectator, long now) {
-        if (spectator) {
+    /** Call regularly for everyone who has a team, or had one. */
+    public void update(K player, boolean dead, long now) {
+        if (dead) {
             this.deadAt.put(player, now);
             this.respawnedAt.remove(player);
             return;

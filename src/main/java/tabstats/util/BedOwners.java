@@ -18,6 +18,9 @@ public final class BedOwners<P> {
     /** Every team that was seen in the game, also when all of its players have left by now. */
     private final Set<String> teams = new HashSet<>();
     private final Set<String> bedless = new HashSet<>();
+    /** The last respawn that spoke against what is known. */
+    private P doubtedBed;
+    private String doubtingTeam;
 
     /** A team takes part in the game. */
     public void plays(String team) {
@@ -36,10 +39,45 @@ public final class BedOwners<P> {
         }
     }
 
-    /** Somebody respawned near a bed. The last one is right if an earlier guess says otherwise. */
+    /**
+     * Somebody respawned near a bed. Against what is known already it takes two respawns that agree: now and
+     * then a player still seems to be where they died.
+     */
     public void respawnedAt(P bed, String team) {
-        this.owners.values().remove(team);
+        P before = bedOf(team);
+        if (bed.equals(before)) {
+            if (bed.equals(this.doubtedBed) || team.equals(this.doubtingTeam)) {
+                forgetDoubt();
+            }
+            return;
+        }
+
+        boolean contradicts = before != null || this.owners.containsKey(bed);
+        if (contradicts && !(bed.equals(this.doubtedBed) && team.equals(this.doubtingTeam))) {
+            this.doubtedBed = bed;
+            this.doubtingTeam = team;
+            return;
+        }
+
+        forgetDoubt();
+        if (before != null) {
+            this.owners.remove(before);
+        }
         this.owners.put(bed, team);
+    }
+
+    private P bedOf(String team) {
+        for (Map.Entry<P, String> entry : this.owners.entrySet()) {
+            if (entry.getValue().equals(team)) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    private void forgetDoubt() {
+        this.doubtedBed = null;
+        this.doubtingTeam = null;
     }
 
     /**
@@ -78,5 +116,6 @@ public final class BedOwners<P> {
         this.owners.clear();
         this.teams.clear();
         this.bedless.clear();
+        forgetDoubt();
     }
 }

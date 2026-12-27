@@ -19,6 +19,7 @@ import tabstats.util.Encounters;
 import tabstats.util.HealthLabels;
 import tabstats.util.SessionStats;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,25 @@ final class LiveStats {
         return new LiveStats(hp, ping, seen, preGame, world, scoreboard, hp ? healthObjective(scoreboard) : null);
     }
 
+    /**
+     * The columns to draw. Nobody can lose health before the game starts, so until then there is no {@code HP}:
+     * it would say 20 for everyone.
+     */
+    static List<StatColumnLayout.Column> shown(List<StatColumnLayout.Column> columns, boolean preGame) {
+        if (columns == null || !preGame) {
+            return columns;
+        }
+
+        List<StatColumnLayout.Column> shown = new ArrayList<>(columns);
+        shown.removeIf(column -> StatColumnLayout.HP.equals(column.getKey()));
+        return shown;
+    }
+
+    static boolean isHealth(ScoreObjective objective) {
+        return objective != null && HealthLabels.isHealth(objective.getDisplayName(),
+                objective.getRenderType() == IScoreObjectiveCriteria.EnumRenderType.HEARTS);
+    }
+
     /** The first displayed objective titled like health, or null when none is. */
     private static ScoreObjective healthObjective(Scoreboard scoreboard) {
         if (scoreboard == null) {
@@ -76,8 +96,7 @@ final class LiveStats {
 
         for (int slot : HEALTH_SLOTS) {
             ScoreObjective objective = scoreboard.getObjectiveInDisplaySlot(slot);
-            if (objective != null && HealthLabels.isHealth(objective.getDisplayName(),
-                    objective.getRenderType() == IScoreObjectiveCriteria.EnumRenderType.HEARTS)) {
+            if (isHealth(objective)) {
                 return objective;
             }
         }
@@ -94,9 +113,10 @@ final class LiveStats {
             return apiStats;
         }
 
-        // A chat-revealed player has no tab entry and no scoreboard line to read these from
+        // The made-up entry of a chat-revealed player lists no ping, but their account is known, so the usual one is too
+        boolean nicked = chatRow != null && !chatRow.hasRealProfile() || hPlayer != null && hPlayer.isNicked();
         String health = this.hp && chatRow == null ? healthOf(playerInfo) : null;
-        String ping = this.ping && chatRow == null ? pingOf(playerInfo, hPlayer) : null;
+        String ping = this.ping ? pingOf(playerInfo, nicked) : null;
         String seen = this.seen ? seenOf(playerInfo.getGameProfile(), chatRow != null || this.preGame) : null;
         if (health == null && ping == null && seen == null) {
             return apiStats;
@@ -120,7 +140,7 @@ final class LiveStats {
      * then it is the player's usual ping from bordic.xyz instead, marked with a "~" since it is an
      * average of an earlier day rather than this moment. Null while nothing is known.
      */
-    private static String pingOf(NetworkPlayerInfo playerInfo, HPlayer hPlayer) {
+    private static String pingOf(NetworkPlayerInfo playerInfo, boolean nicked) {
         int listed = playerInfo.getResponseTime();
         if (listed > 1) {
             return pingColor(listed) + Integer.toString(listed);
@@ -128,7 +148,7 @@ final class LiveStats {
 
         UUID uuid = playerInfo.getGameProfile().getId();
         /* Only real accounts: a nick's UUID belongs to nobody, so there is nothing to find for it. */
-        if (uuid == null || uuid.version() != 4 || (hPlayer != null && hPlayer.isNicked())) {
+        if (uuid == null || uuid.version() != 4 || nicked) {
             return null;
         }
 

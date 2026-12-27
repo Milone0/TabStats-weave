@@ -189,6 +189,10 @@ public class StatsTab extends GuiPlayerTabOverlay {
     public void renderNewPlayerlist(ScoreObjective scoreObjectiveIn, List<StatColumnLayout.Column> columns, String gamemode, String sortKey) {
         this.lastRenderedAt = Minecraft.getSystemTime();
         boolean preGame = inPreGameLobby();
+        columns = LiveStats.shown(columns, preGame);
+        if (preGame && LiveStats.isHealth(scoreObjectiveIn)) {
+            scoreObjectiveIn = null;
+        }
         // Every row is there up front: the column widths, and the cache line, depend on all of them
         List<TabRow> rows = this.rows.collect(TabStats.getTabStats().getStatWorld(), gamemode,
                 LiveStats.of(columns, preGame, this.mc.theWorld), sortKey);

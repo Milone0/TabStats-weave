@@ -3,7 +3,6 @@ package tabstats.util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.scoreboard.ScorePlayerTeam;
-import net.minecraft.world.WorldSettings;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -93,15 +92,28 @@ public final class GameTeams {
         return teamOf(mc.thePlayer.sendQueue.getPlayerInfo(id));
     }
 
+    /**
+     * What the tab list puts in front of the player's own name, or null when they are not listed. Not only
+     * in Bed Wars, so without looking for a team. Client thread only, in a world.
+     */
+    public static String ownPrefix(Minecraft mc) {
+        NetworkPlayerInfo own = mc.thePlayer.sendQueue.getPlayerInfo(mc.thePlayer.getUniqueID());
+        if (own == null) {
+            for (NetworkPlayerInfo info : mc.thePlayer.sendQueue.getPlayerInfoMap()) {
+                if (SessionStats.isSelf(info.getGameProfile())) {
+                    own = info;
+                    break;
+                }
+            }
+        }
+        ScorePlayerTeam team = own == null ? null : own.getPlayerTeam();
+        return team == null ? null : team.getColorPrefix();
+    }
+
     /** The team of a tab entry, or null when it has none. */
     public static String teamOf(NetworkPlayerInfo info) {
         ScorePlayerTeam team = info == null ? null : info.getPlayerTeam();
         return fromPrefix(team == null ? null : team.getColorPrefix());
-    }
-
-    /** A player waiting to respawn is a spectator for a few seconds, and keeps their team. */
-    public static boolean isRespawning(NetworkPlayerInfo info) {
-        return info != null && info.getGameType() == WorldSettings.GameType.SPECTATOR;
     }
 
     /** A team's name written in its own colour, for a line only the player sees. */

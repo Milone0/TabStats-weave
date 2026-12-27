@@ -3,6 +3,7 @@ package tabstats.listener;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.network.play.server.S45PacketTitle;
 import net.minecraft.util.IChatComponent;
 import net.minecraft.world.World;
 import net.weavemc.api.event.ChatEvent;
@@ -19,6 +20,7 @@ import tabstats.util.ChatNameParser;
 import tabstats.util.GameState;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
+import tabstats.util.HeldLines;
 import tabstats.util.HypixelLocation;
 import tabstats.util.HypixelServer;
 import tabstats.util.LobbyParties;
@@ -45,6 +47,7 @@ public class ChatListener {
     /** Held from the start, so that the sessions begin with the game and not with the first chat line. */
     private final List<SessionStats> sessions = SessionStats.all();
     private final ChatArrivals arrivals = new ChatArrivals();
+    private final HeldLines held = new HeldLines();
     private int ticks;
 
     /** Network thread, where an exception would end the connection. */
@@ -52,6 +55,31 @@ public class ChatListener {
     public void onPacket(PacketEvent.Receive event) {
         if (event.getPacket() instanceof S02PacketChat) {
             this.arrivals.arrived(((S02PacketChat) event.getPacket()).getChatComponent(), System.currentTimeMillis());
+        } else if (event.getPacket() instanceof S45PacketTitle) {
+            S45PacketTitle title = (S45PacketTitle) event.getPacket();
+            if (title.getType() == S45PacketTitle.Type.TITLE && title.getMessage() != null) {
+                String text = title.getMessage().getFormattedText();
+                // Chat lines are handed over the same way, so it stays in order with them
+                Minecraft.getMinecraft().addScheduledTask(() -> handleTitle(text));
+            }
+        }
+    }
+
+    private void handleTitle(String title) {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (!TabStats.isActive() || mc.theWorld == null || mc.thePlayer == null || !HypixelServer.isOnHypixel()) {
+                return;
+            }
+
+            followGame();
+            readHeld();
+            SessionStats session = SessionStats.of(Gamemodes.resolveCurrent());
+            if (session != null) {
+                session.offerTitle(title, GameTeams.ownPrefix(mc), System.currentTimeMillis());
+            }
+        } catch (RuntimeException ex) {
+            Log.warn("Could not read a title", ex);
         }
     }
 
@@ -66,7 +94,6 @@ public class ChatListener {
             followGame();
             handleReceived(event);
             followGame();
-            followDeath();
         } catch (RuntimeException ex) {
             Log.warn("Could not read a chat line", ex);
         }
@@ -84,6 +111,13 @@ public class ChatListener {
 
         followGame();
         followTeams(System.currentTimeMillis());
+        if (TabStats.isActive()) {
+            try {
+                readHeld();
+            } catch (RuntimeException ex) {
+                Log.warn("Could not read a chat line", ex);
+            }
+        }
     }
 
     /** Keeps {@link GameState} up to date, which the listeners after this one read, and the sessions. */
@@ -114,7 +148,7 @@ public class ChatListener {
         }
 
         NetworkPlayerInfo own = GameTeams.ownEntry(mc);
-        game.teams(own != null || GameTeams.areShown(mc), GameTeams.teamOf(own), GameTeams.isRespawning(own), now);
+        game.teams(own != null || GameTeams.areShown(mc), GameTeams.teamOf(own), now);
     }
 
     private static void followDeath() {
@@ -152,8 +186,9 @@ public class ChatListener {
             return;
         }
 
-        countForSession(message.getFormattedText());
-        GameState.get().offer(Gamemodes.resolveCurrent(), message.getFormattedText(), System.currentTimeMillis());
+        SessionStats.offerNick(message.getFormattedText());
+        this.held.hold(message.getFormattedText(), GameState.get().getWorldId(), System.currentTimeMillis());
+        readHeld();
 
         TabStats tabStats = TabStats.getTabStats();
         WorldLoader statWorld = tabStats == null ? null : tabStats.getStatWorld();
@@ -170,7 +205,7 @@ public class ChatListener {
         }
 
         LobbyParties.get().offer(ChatColor.stripColor(message.getUnformattedText()),
-                SessionStats::isSelf, arrivedAt);
+                message.getFormattedText().contains(ChatColor.OBFUSCATE.toString()), SessionStats::isSelf, arrivedAt);
 
         ChatNameParser.Reveal reveal = ChatNameParser.parse(message.getFormattedText());
         if (reveal == null) {
@@ -211,18 +246,20 @@ public class ChatListener {
         }
     }
 
-    private void countForSession(String line) {
+    /** Reads the lines that came, once the sidebar says of which game they are. */
+    private void readHeld() {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.thePlayer == null) {
+        /* Only the gamemode's own lines: Mega Walls has final kills too. */
+        String gamemode = Gamemodes.resolveCurrent();
+        SessionStats current = SessionStats.of(gamemode);
+        if (mc.thePlayer == null || current == null) {
             return;
         }
 
-        long now = System.currentTimeMillis();
-        SessionStats.offerNick(line);
-        /* Only the gamemode's own lines: Mega Walls has final kills too. */
-        SessionStats current = SessionStats.of(Gamemodes.resolveCurrent());
-        if (current != null) {
-            current.offer(line, mc.thePlayer.getName(), now);
+        for (HeldLines.Line line : this.held.take(GameState.get().getWorldId(), System.currentTimeMillis())) {
+            current.offer(line.text, mc.thePlayer.getName(), line.at);
+            GameState.get().offer(gamemode, line.text, line.at);
+            followDeath();
         }
     }
 

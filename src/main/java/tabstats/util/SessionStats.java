@@ -108,6 +108,13 @@ public abstract class SessionStats {
      */
     public abstract void offer(String line, String ownName, long now);
 
+    /**
+     * @param title     a title shown in the middle of the screen, with its colour codes
+     * @param ownPrefix what the tab list puts in front of the player's own name, or null
+     */
+    public void offerTitle(String title, String ownPrefix, long now) {
+    }
+
     /** The world changed: what was being read or counted down belongs to the old one. */
     void leaveWorld() {
     }

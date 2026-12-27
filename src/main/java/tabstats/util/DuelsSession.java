@@ -12,8 +12,10 @@ final class DuelsSession extends SessionStats {
     private static final String WINNER = "WINNER!";
     private static final String REJOINED = " has rejoined.";
     private static final Pattern LAST_WORD = Pattern.compile("(\\w+)\\W*$");
-    /** Shown some seconds after a duel. The only line that tells how a team duel ended. */
+    /** Shown some seconds after a duel, but not after every one. The only line that tells how a team duel ended. */
     private static final Pattern WINSTREAK = Pattern.compile("^Your Overall Winstreak: ([\\d,]+) -> ([\\d,]+)\\b.*$");
+    /** The title at the end of a team duel. */
+    private static final Pattern TEAM_WINS = Pattern.compile("^(RED|BLUE) WINS!$");
 
     DuelsSession(long now, Sink history) {
         super(Gamemodes.DUELS, now, history);
@@ -71,6 +73,39 @@ final class DuelsSession extends SessionStats {
         } else {
             offerKill(KillLine.parse(text), ownName, now);
         }
+    }
+
+    /** Comes with the end of every duel, but after the line with the winner if there is one. */
+    @Override
+    public void offerTitle(String title, String ownPrefix, long now) {
+        if (!isPlaying()) {
+            return;
+        }
+
+        String text = clean(title);
+        Matcher team = TEAM_WINS.matcher(text);
+        if (team.matches()) {
+            // Any other colour is that of a rank or of a spectator, and tells nothing
+            char own = lastColor(ownPrefix);
+            if (own == 'c' || own == '9') {
+                finish((own == 'c') == team.group(1).equals("RED"), now);
+            }
+        } else if (text.equals("VICTORY!")) {
+            finish(true, now);
+        } else if (text.equals("DEFEAT!")) {
+            finish(false, now);
+        }
+    }
+
+    /** The colour a name after the prefix is written in, or 0 when it sets none. */
+    private static char lastColor(String prefix) {
+        for (int i = prefix == null ? -1 : prefix.length() - 2; i >= 0; i--) {
+            char code = Character.toLowerCase(prefix.charAt(i + 1));
+            if (prefix.charAt(i) == ChatColor.COLOR_CHAR && "0123456789abcdef".indexOf(code) >= 0) {
+                return code;
+            }
+        }
+        return 0;
     }
 
     private static long number(String digits) {

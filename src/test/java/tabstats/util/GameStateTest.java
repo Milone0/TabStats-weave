@@ -25,7 +25,7 @@ class GameStateTest {
     }
 
     private void team(String team, long now) {
-        this.game.teams(team != null, team, false, now);
+        this.game.teams(team != null, team, now);
     }
 
     private void assertState(Phase phase, boolean sawStart) {
@@ -186,22 +186,27 @@ class GameStateTest {
 
     @Test
     void respawningIsNotBeingOut() {
+        // The tab list takes the team away for the 5 s, 10 after coming back into the game
         team("Red", 2_000L);
-        this.game.teams(true, "Red", true, 3_000L);
+        this.game.teams(true, null, 3_000L);
+        this.game.teams(true, null, 12_900L);
         assertTrue(this.game.isRespawning());
         assertFalse(this.game.isOut());
-        team("Red", 8_000L);
+        assertEquals("Red", this.game.getTeam());
+        team("Red", 13_000L);
         assertFalse(this.game.isRespawning());
-        team(null, 9_000L);
-        assertTrue(this.game.isOut());
+        this.game.teams(true, null, 20_000L);
+        this.game.teams(true, null, 20_000L + GameState.RESPAWN_MS);
+        assertTrue(this.game.isOut(), "a final death that the chat did not show");
         assertFalse(this.game.isRespawning());
+        assertNull(this.game.getTeam());
     }
 
     @Test
     void theTeamsOfTheOthersShowAStartToo() {
         // Under a nick the mod did not see the player take
         waiting(true, 1_100L);
-        this.game.teams(true, null, false, 5_000L);
+        this.game.teams(true, null, 5_000L);
         assertState(Phase.RUNNING, true);
         assertFalse(this.game.isOut(), "their own team was never known");
     }
@@ -210,7 +215,7 @@ class GameStateTest {
     void aFinalDeathCountsBeforeTheTabListShowsIt() {
         team("Red", 2_000L);
         this.game.died();
-        this.game.teams(true, "Red", true, 2_100L);
+        this.game.teams(true, null, 2_100L);
         assertTrue(this.game.isOut());
         assertFalse(this.game.isRespawning());
         this.game.enterWorld(this.second, 3_000L);

@@ -17,7 +17,7 @@ class BedOwnersTest {
     }
 
     @Test
-    void aRespawnCorrectsTheStartButNotTheOtherWayRound() {
+    void twoRespawnsCorrectTheStartButNotTheOtherWayRound() {
         this.owners.startedAt("a", "Red");
         this.owners.startedAt("a", "Blue");
         this.owners.startedAt("b", "Red");
@@ -25,8 +25,29 @@ class BedOwnersTest {
         assertNull(this.owners.ownerOf("b", true));
 
         this.owners.respawnedAt("b", "Red");
+        assertEquals("Red", this.owners.ownerOf("a", true), "one may be wrong");
+        this.owners.respawnedAt("b", "Red");
+        this.owners.startedAt("b", "Blue");
         assertNull(this.owners.ownerOf("a", true), "a team has one bed");
         assertEquals("Red", this.owners.ownerOf("b", true));
+    }
+
+    /** From a recording: a Red player seemed to respawn at Blue's bed, where they had died. */
+    @Test
+    void oneRespawnDoesNotOverruleAnother() {
+        this.owners.respawnedAt("a", "Red");
+        this.owners.respawnedAt("b", "Blue");
+        this.owners.respawnedAt("b", "Red");
+        assertEquals("Red", this.owners.ownerOf("a", false));
+        assertEquals("Blue", this.owners.ownerOf("b", false));
+
+        this.owners.respawnedAt("a", "Red");
+        this.owners.respawnedAt("b", "Red");
+        assertEquals("Blue", this.owners.ownerOf("b", false), "the respawn between them settled it");
+
+        this.owners.respawnedAt("b", "Red");
+        assertEquals("Red", this.owners.ownerOf("b", false), "twice in a row");
+        assertNull(this.owners.ownerOf("a", false));
     }
 
     @Test

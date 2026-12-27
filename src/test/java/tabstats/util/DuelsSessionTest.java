@@ -85,6 +85,37 @@ class DuelsSessionTest {
         assertCounts(this.stats.getCounts(), 1, 1, 0, 0);
     }
 
+    /** From a recording: no winstreak was shown after the duel, and only the title told how it ended. */
+    @Test
+    void aTeamDuelIsReadFromTheTitle() {
+        start();
+        this.stats.offerTitle("§e§lMe scored!§r", "§9", 0L);
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        this.stats.offerTitle("§c§lRED WINS!§r", "§9", 0L);
+        endOfTeams();
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+        feed("Your Overall Winstreak: 1 -> 0");
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+
+        start();
+        this.stats.offerTitle("§9§lBLUE WINS!§r", "§9", 0L);
+        assertCounts(this.stats.getCounts(), 1, 1, 0, 0);
+        feed("Your stats did not change because this is a private game!");
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+    }
+
+    @Test
+    void aTitleCountsOnceAndOnlyWithAKnownTeam() {
+        start();
+        this.stats.offerTitle("§c§lRED WINS!§r", "§7", 0L);
+        this.stats.offerTitle("§c§lRED WINS!§r", "§a[VIP§6+§a] ", 0L);
+        this.stats.offerTitle("§c§lRED WINS!§r", null, 0L);
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        end("       Me WINNER!  Hans");
+        this.stats.offerTitle("§6§lVICTORY!§r", "§a", 0L);
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 0);
+    }
+
     @Test
     void theKillerMayNotBeTheLastWord() {
         start();

@@ -274,6 +274,7 @@ a looked-up player is usually not in the same game.
   The client is never sent an objective's criteria, so the title is all there is to go by.
   Without one, or with a score of 0, the player entity's health plus absorption, within render
   distance only. A 0 says nothing, as the game creates it itself when it draws a score it was never sent.
+  In a pre-game lobby (`GameState`) the column is left out: nobody can lose health there.
 - `PING` shows the tab entry's latency when it is above 1. In a Hypixel game it never is, and
   the real latency of other players reaches the client nowhere else, so `PingCache` asks
   `bordic.xyz/api/v2/resources/ping?uuid=` (no key; one entry per day with min/avg/max) and
@@ -281,6 +282,7 @@ a looked-up player is usually not in the same game.
   while the column is on and the tab open; at most four at a time, answers kept 30 minutes, a
   minute's pause after any failure. Nicks and non-v4 UUIDs are never sent. The column is off by
   default (`HIDDEN_BY_DEFAULT`) because it sends every co-player's UUID to a third party.
+  Players revealed by chat get it as well, since their account is known.
 - `SEEN` is the number of games since the start of Minecraft that a player was in, all gamemodes
   together and this one included, from the second on: `×2` gray, `×3` gold, `×5` and up red.
   `Encounters` holds it and `EncounterListener` feeds it from the tab list, also while the column
@@ -485,7 +487,7 @@ tab list gives a nicked party member no usable entry in the pre-game lobby (logg
 the player's own entry had a valid name), so before this they never showed. `LobbyParties` already
 recognises the join group that contains the player's own line; it now hands the other names of that
 group to `WorldLoader.revealOwnParty`, which reveals them like a name from chat - a Mojang
-404 becomes a `[NICKED]` row. As the line comes only once, a failed name lookup is repeated. Two guards keep strangers out: nothing is handed out before `/locraw`
+404 becomes a `[NICKED]` row. A made-up name is written in `§k`, and never taken for a party member. As the line comes only once, a failed name lookup is repeated. Two guards keep strangers out: nothing is handed out before `/locraw`
 has given the team size, and a group bigger than one team is split before anything comes out.
 Strangers can arrive in the same moment (logged 2026-12-05: `LtSfGpQWP` right after a party of four,
 which hid the party's nick). A party's join lines follow each other, and its members who are not
@@ -540,9 +542,11 @@ tick - ahead of the other listeners, which is why it is registered first - and b
   into the game itself, so the game goes on unless the new world turns out to be a lobby, or is not
   known to be a game after 30 s. `getLeaves` goes up when a game was left, however that came out.
 - While the mod is off nothing is known, and a game found running afterwards was not seen from its start.
+- A player waiting to respawn is no spectator: for the 5 s (10 after `/rejoin`) their tab entry is gray like that
+  of somebody finally killed, or missing. So the player keeps their team in `GameState` until it was gone for 15 s.
 - Teams, and so respawns, are known in Bed Wars only. Anybody's show that a game is on, as the player's own is
-  not known under a nick the mod did not see them take. Out is who loses their team, or dies for good by
-  the chat (`SessionStats.isOut`).
+  not known under a nick the mod did not see them take. Out is who dies for good by the chat
+  (`SessionStats.isOut`), or does not get their team back.
 
 ### Shouting stats
 
@@ -578,7 +582,8 @@ All of it is stored under `Shout` in `config.json`: `AutoShout`, `AutoShoutInSol
 
 `/bw session` prints what `BedwarsSession` counted from the chat since Minecraft was started. The
 stats API is no help here: Bordic is up to a day old. `ChatListener` feeds it every line while the
-sidebar says Bed Wars:
+sidebar says Bed Wars. The sidebar is gone for a moment just as a game starts or is joined again, when the start banner
+and the line of the rejoin come, so lines wait in `HeldLines` for up to 5 s until it is back:
 
 - `Hans was killed by Klaus. FINAL KILL!` - the first word is the victim; the player's name anywhere
   else in the line makes it their final kill, whatever the kill message cosmetic says.
@@ -613,7 +618,8 @@ Lines known to have that shape without a death (`gifted`, `found`, `scored`) are
   after it is a loss.
 - Duels starts with a banner naming `Opponent: Hans`. It ends with `Me WINNER!  Klaus` or `Me   Klaus WINNER!`:
   the player's own name is always in front, and the word follows the winner's. Team duels
-  have no such line; there `Your Overall Winstreak: 4 -> 5` decides, some 4 s later, or `YOU WON!`. Left before
+  have no such line; there `Your Overall Winstreak: 4 -> 5` decides, some 4 s later, or `YOU WON!`. That
+  line is missing now and then, so the title counts too: `RED WINS!` against the colour of the own name in the tab. Left before
   that, a team duel counts as neither won nor lost.
 - Games that do not count are left out. `No stats will be affected in this round!` says so at the start of a duel, and
   `Hans has enabled private game modifiers!` in any private game with modifiers; one without them cannot be
@@ -647,8 +653,8 @@ the one nearest to the spawn, looked for during the first 10 s of the game (`Bed
 the alert is off, so that it can be switched on at any time. If it was not found then,
 as the player came back into a running game or the whole mod was off, it is looked for again
 when they respawn; until then the nearest bed may be anybody's. Once it is broken
-the alert is done for that game. A bed whose chunk the client does not have right now does not
-count as broken.
+the alert is done for that game. A bed whose chunk the client does not have right now
+counts as broken only if the chat said so (`BED DESTRUCTION > Your Bed`).
 
 **Obsidian Alert** (`ObsidianAlertListener`, no sound) says `Red has obbi` when there is obsidian
 within 4 blocks of another team's bed. Obsidian anywhere else is ignored. It reads the client's own
@@ -662,10 +668,10 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
   belongs to the map, if the player was there at the start.
 - **Whose bed** (`BedOwners`): all beds look alike in 1.8.9, so the team is learned from who spawns
   within 25 blocks of one. At the start, everyone's positions from 1 s on are kept. Once the
-  beds are found, a team's first position near one decides. After that every respawn counts (`RespawnWatch`: a tab entry that was a
-  spectator and is none any more). Its position is read 0.5 s later, as the player may still seem to
-  be where they died; one that was not watched, as with the mod off, does not count. A respawn
-  overrules the start. Coming back into a running game, only respawns count. Whether the
+  beds are found, a team's first position near one decides. After that every respawn counts (`RespawnWatch`: a player who was in
+  no team, or not listed, and is back in it). Their position is read 0.5 s later, as the player may still seem to
+  be where they died; one that was not watched, as with the mod off, does not count. Against
+  what is known already it takes two respawns that agree. Coming back into a running game, only respawns count. Whether the
   start was seen is up to `GameState`, so leaving a lobby for a running game is none.
 - **By exclusion**: if only one team is left whose bed is neither found nor destroyed, a standing bed
   without a team is theirs. Destroyed beds are read from the chat (`BED DESTRUCTION > Blue Bed`). Who is
@@ -675,7 +681,8 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
   The player's own team is never reported: back in a running game, a bed without a team is held back
   until it is known which one is the player's own.
 
-**Not checked in a real game yet**: the distance between spawn and bed, and the timing of the respawn.
+Checked against a recording of three games (2026-12-27): all 73 respawns seen from 0.5 s on were within
+18 blocks of the own bed. In a later one, `Aqua has obbi` came with the first block Aqua placed at their bed.
 
 ### Chat lines of the mod
 

@@ -8,6 +8,7 @@ import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
+import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.config.ModConfig;
@@ -16,6 +17,7 @@ import tabstats.util.BedWatch;
 import tabstats.util.ChatColor;
 import tabstats.util.GameState;
 import tabstats.util.GameTeams;
+import tabstats.util.Log;
 import tabstats.util.OwnChat;
 import tabstats.util.RespawnWatch;
 
@@ -51,6 +53,8 @@ public class BedAlertListener {
     private final BedWatch<BlockPos> bedWatch = new BedWatch<>();
     /** Watches the player alone, by their team. */
     private final RespawnWatch<String> respawns = new RespawnWatch<>();
+    /** Whether the chat said that the own bed is gone. */
+    private boolean saidBroken;
     private int worldId;
     private int ticks;
 
@@ -63,6 +67,7 @@ public class BedAlertListener {
             this.tracker.reset();
             this.bedWatch.reset();
             this.respawns.reset();
+            this.saidBroken = false;
         }
 
         if (mc.thePlayer == null || ++this.ticks % CHECK_EVERY_TICKS != 0) {
@@ -93,7 +98,7 @@ public class BedAlertListener {
 
         // Also while the alert is off, or switching it on later would find somebody else's bed
         BlockPos bed = this.bedWatch.update(now,
-                () -> respawning ? null : nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos));
+                () -> respawning ? null : nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos, this.saidBroken));
         if (bed == null || !ModConfig.getInstance().isBedAlertEnabled()) {
             this.tracker.reset();
             return;
@@ -102,9 +107,24 @@ public class BedAlertListener {
         warnAbout(mc, ownTeam, bed);
     }
 
-    private static boolean isBroken(World world, BlockPos bed) {
+    /** An exception thrown from here makes the client drop the chat line. */
+    @SubscribeEvent
+    public void onChatReceived(ChatEvent.Received event) {
+        try {
+            String team = GameState.get().getTeam();
+            if (event.getMessage() != null && team != null && GameState.get().getWorldId() == this.worldId
+                    && team.equals(GameTeams.ofDestroyedBed(event.getMessage().getUnformattedText(), team))) {
+                this.saidBroken = true;
+            }
+        } catch (RuntimeException ex) {
+            Log.warn("Could not read a chat line", ex);
+        }
+    }
+
+    /** @param said whether the chat said so, which counts while the player is too far away to see the bed */
+    private static boolean isBroken(World world, BlockPos bed, boolean said) {
         // Without the "false" the client calls every chunk loaded, and one out of range reads as air
-        return world.isBlockLoaded(bed, false) && world.getBlockState(bed).getBlock() != Blocks.bed;
+        return world.isBlockLoaded(bed, false) ? world.getBlockState(bed).getBlock() != Blocks.bed : said;
     }
 
     private static BlockPos nearestBed(World world, BlockPos center) {
@@ -136,7 +156,7 @@ public class BedAlertListener {
         for (EntityPlayer player : mc.theWorld.playerEntities) {
             UUID id = player.getUniqueID();
             String team = GameTeams.teamOf(mc, id);
-            if (team == null || team.equals(ownTeam) || GameTeams.isRespawning(mc.thePlayer.sendQueue.getPlayerInfo(id))) {
+            if (team == null || team.equals(ownTeam)) {
                 continue;
             }
 

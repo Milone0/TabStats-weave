@@ -12,6 +12,7 @@ import tabstats.util.ChatColor;
 import tabstats.util.StatFormatting;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,6 +44,18 @@ class LiveStatsTest {
         assertEquals(ChatColor.GRAY + "×2", LiveStats.seenText(2));
         assertEquals(ChatColor.GOLD + "×3", LiveStats.seenText(3));
         assertEquals(ChatColor.RED + "×5", LiveStats.seenText(5));
+    }
+
+    @Test
+    void healthIsLeftOutUntilTheGameStarts() {
+        List<StatColumnLayout.Column> columns = new StatColumnLayout().getColumns("BEDWARS");
+        assertTrue(columns.stream().anyMatch(column -> StatColumnLayout.HP.equals(column.getKey())));
+        assertEquals(columns, LiveStats.shown(columns, false));
+
+        List<StatColumnLayout.Column> preGame = LiveStats.shown(columns, true);
+        assertEquals(columns.size() - 1, preGame.size());
+        assertTrue(preGame.stream().noneMatch(column -> StatColumnLayout.HP.equals(column.getKey())));
+        assertNull(LiveStats.shown(null, true));
     }
 
     @Test
