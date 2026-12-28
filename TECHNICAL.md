@@ -337,7 +337,10 @@ sixteen players at once, each failure retried eight times. So:
   (`TabStats-Bordic`); each player in the tab waits for their part on a thread of a pool
   of their own (`Handler.scheduleWaiting`), so 80 players are one batch rather than five, and a
   slow bordic.xyz holds up neither the blacklists nor `/bw`'s other work. Should bordic.xyz turn
-  the batch down (400/404/405), the batches go out one player at a time for the next ten minutes.
+  the batch down (400/404/405/422), the batches go out one player at a time for the next ten minutes; a
+  single player turned down like that is not asked for again.
+- Version 2 UUIDs (nicks and NPCs) are not sent to bordic.xyz at all. In a recording every batch was answered
+  with a 422, and all that were seen to give up had one in them; that this was the reason is not proven.
 - The time of a pause is kept by `Pause`, here as for Hypixel, the pings and the name lookups; a shorter one
   never cuts a longer one short. What calls for one, and for how long, is up to each API.
 - A 403 pauses every cache lookup for five minutes and a 429 for its `Retry-After` (else 30 s),
@@ -620,7 +623,9 @@ Lines known to have that shape without a death (`gifted`, `found`, `scored`) are
   the player's own name is always in front, and the word follows the winner's. Team duels
   have no such line; there `Your Overall Winstreak: 4 -> 5` decides, some 4 s later, or `YOU WON!`. That
   line is missing now and then, so the title counts too: `RED WINS!` against the colour of the own name in the tab. Left before
-  that, a team duel counts as neither won nor lost.
+  that, a team duel counts as neither won nor lost, as the player may come back with `/rejoin`. A duel with one
+  `Opponent:` has no way back, so leaving it is a loss - unless its end was shown (`Bridge Duel - 05:34`) or
+  the mod was off meanwhile, when it may have ended unseen.
 - Games that do not count are left out. `No stats will be affected in this round!` says so at the start of a duel, and
   `Hans has enabled private game modifiers!` in any private game with modifiers; one without them cannot be
   told in Bed Wars and SkyWars. `Your stats did not change because ...` (`you /duel'ed your opponent!`, `you dueled

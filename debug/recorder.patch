@@ -20,7 +20,7 @@ itself was changed, write the patch anew: git add -N src, then git diff -- src R
 this text.
 
 diff --git a/README.md b/README.md
-index 78ded7d..3051cb3 100644
+index 0901f54..c2629eb 100644
 --- a/README.md
 +++ b/README.md
 @@ -127,6 +127,8 @@ wheel while Tab is held.
@@ -33,10 +33,10 @@ index 78ded7d..3051cb3 100644
  **Stats per gamemode**
  
 diff --git a/TECHNICAL.md b/TECHNICAL.md
-index 1715e33..d4d8c66 100644
+index 40027cf..f0260f0 100644
 --- a/TECHNICAL.md
 +++ b/TECHNICAL.md
-@@ -894,6 +894,17 @@ themselves that in the game:
+@@ -899,6 +899,17 @@ themselves that in the game:
  **Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
  what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
  
@@ -228,7 +228,7 @@ index ba736ef..4e45645 100644
              this.tracker.reset();
              return;
 diff --git a/src/main/java/tabstats/listener/ObsidianAlertListener.java b/src/main/java/tabstats/listener/ObsidianAlertListener.java
-index 4d2eaa9..2a98993 100644
+index 366e751..b65c799 100644
 --- a/src/main/java/tabstats/listener/ObsidianAlertListener.java
 +++ b/src/main/java/tabstats/listener/ObsidianAlertListener.java
 @@ -22,6 +22,7 @@ import tabstats.util.GameTeams;
@@ -239,11 +239,11 @@ index 4d2eaa9..2a98993 100644
  import tabstats.util.RespawnWatch;
  import tabstats.util.SessionStats;
  
-@@ -304,11 +305,14 @@ public class ObsidianAlertListener {
+@@ -313,11 +314,14 @@ public class ObsidianAlertListener {
              }
  
              lookAround(mc.theWorld, bed, sawStart && early);
-+            String owner = this.owners.ownerOf(bed, sawStart);
++            String owner = this.owners.ownerOf(bed, byExclusion);
 +            if (Recorder.isOn()) {
 +                Recorder.changed("bed", RecorderListener.text(bed), owner);
 +            }
@@ -251,7 +251,7 @@ index 4d2eaa9..2a98993 100644
                  continue;
              }
  
--            String owner = this.owners.ownerOf(bed, sawStart);
+-            String owner = this.owners.ownerOf(bed, byExclusion);
              if (owner == null && !sawStart && this.owners.isBedSought(ownTeam)) {
                  // Back in a running game, this may be the player's own bed until they respawned at theirs
                  continue;
@@ -800,10 +800,10 @@ index 0000000..5d4299d
 +    }
 +}
 diff --git a/src/main/java/tabstats/util/SessionStats.java b/src/main/java/tabstats/util/SessionStats.java
-index f6034f0..9c179ce 100644
+index 28c7b8a..26c7020 100644
 --- a/src/main/java/tabstats/util/SessionStats.java
 +++ b/src/main/java/tabstats/util/SessionStats.java
-@@ -186,6 +186,7 @@ public abstract class SessionStats {
+@@ -195,6 +195,7 @@ public abstract class SessionStats {
              return;
          }
          play();
@@ -811,7 +811,7 @@ index f6034f0..9c179ce 100644
          this.counts.add(result, 1);
          this.game.add(new Counted(result, now));
          this.history.add(result, 1, now);
-@@ -236,6 +237,7 @@ public abstract class SessionStats {
+@@ -245,6 +246,7 @@ public abstract class SessionStats {
      }
  
      private void takeBack(Counted counted) {
@@ -819,7 +819,7 @@ index f6034f0..9c179ce 100644
          /* A reset since then has cleared it from the session already. */
          if (this.counts.get(counted.result) > 0) {
              this.counts.add(counted.result, -1);
-@@ -253,6 +255,7 @@ public abstract class SessionStats {
+@@ -262,6 +264,7 @@ public abstract class SessionStats {
          }
          undoGame();
          this.unrated = true;

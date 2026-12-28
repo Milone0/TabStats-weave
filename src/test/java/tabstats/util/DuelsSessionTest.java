@@ -23,6 +23,11 @@ class DuelsSessionTest {
         this.game.started(0L);
     }
 
+    private void startTeams() {
+        feed(BAR, "§f§l                 Bridge Doubles", "", "        §f§lOpponents: §7Hans, Klaus", BAR);
+        this.game.started(0L);
+    }
+
     private void end(String result) {
         feed(BAR, "              §f§lSumo Duel §7- §a§l00:23", "", result, "", BAR);
         this.game.over();
@@ -136,7 +141,7 @@ class DuelsSessionTest {
 
     @Test
     void theResultCountsAfterComingBack() {
-        start();
+        startTeams();
         SessionLines.enterWorld(this.stats, this.game, 600_000L);
         feed("Hans has rejoined.", "Hans was killed by Me.");
         assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
@@ -202,11 +207,55 @@ class DuelsSessionTest {
     }
 
     @Test
-    void leavingBeforeTheEndCountsAsNothing() {
-        start();
+    void leavingATeamDuelCountsAsNothing() {
+        startTeams();
         SessionLines.enterWorld(this.stats, this.game, 600_000L);
         end("       Hans WINNER!  Me");
         assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+
+    /** From a recording: /rejoin does not lead back into a duel against one opponent. */
+    @Test
+    void leavingADuelAgainstOneOpponentIsALoss() {
+        start();
+        feed("Me was knocked into the void by Hans.", "Hans was knocked into the void by Me.");
+        SessionLines.enterWorld(this.stats, this.game, 22_000L);
+        assertCounts(this.stats.getCounts(), 0, 1, 1, 1);
+        assertCounts(this.history, 0, 1, 1, 1);
+        SessionLines.enterWorld(this.stats, this.game, 30_000L);
+        assertCounts(this.stats.getCounts(), 0, 1, 1, 1);
+    }
+
+    @Test
+    void leavingAfterTheEndIsNoLoss() {
+        start();
+        end("       Me WINNER!  Hans");
+        SessionLines.enterWorld(this.stats, this.game, 600_000L);
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 0);
+
+        start();
+        end("       a result that nobody understands");
+        SessionLines.enterWorld(this.stats, this.game, 1_200_000L);
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 0);
+    }
+
+    @Test
+    void leavingIsNoLossWhenTheEndMayHaveGoneUnseen() {
+        start();
+        this.stats.lookAway();
+        SessionLines.enterWorld(this.stats, this.game, 600_000L);
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+    }
+
+    @Test
+    void comingBackAfterAllTakesTheLossBack() {
+        start();
+        SessionLines.enterWorld(this.stats, this.game, 600_000L);
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
+        feed("Me has rejoined.");
+        end("       Me WINNER!  Hans");
+        assertCounts(this.stats.getCounts(), 1, 0, 0, 0);
+        assertCounts(this.history, 1, 0, 0, 0);
     }
 
     @Test
@@ -251,7 +300,7 @@ class DuelsSessionTest {
         this.game.observe(true, false, true, false, 2_000L);
         this.stats.follow(this.game, 2_000L);
         feed("Hans was killed by Me.", "YOU WON! Want to play again? CLICK HERE! ");
-        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
     }
 
     @Test

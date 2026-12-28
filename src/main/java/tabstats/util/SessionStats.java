@@ -62,7 +62,7 @@ public abstract class SessionStats {
     /** Whether the player is out for good, so that leaving now is a loss. */
     private boolean out;
 
-    /** The loss counted for leaving after the final death, until the next game starts. */
+    /** The loss counted for leaving, until the next game starts. */
     private Counted leftLoss;
 
     /** Whether Hypixel leaves this game out of the player's stats. */
@@ -150,9 +150,18 @@ public abstract class SessionStats {
         }
     }
 
-    /** The game is given up, which is a loss once out for good: its result will not be seen any more. */
+    /** Whether giving up the game now is a loss. */
+    boolean losesByLeaving() {
+        return this.out;
+    }
+
+    /** The mod is off, so the end of a game may go unseen. */
+    public void lookAway() {
+    }
+
+    /** The game is given up, which may be a loss: its result will not be seen any more. */
     public void leave(long now) {
-        if (this.out) {
+        if (losesByLeaving()) {
             finish(false, now);
             // Nothing in there if the game does not count
             this.leftLoss = this.game.isEmpty() ? null : this.game.get(this.game.size() - 1);
@@ -161,7 +170,7 @@ public abstract class SessionStats {
         this.game.clear();
     }
 
-    /** The player came back into the game they had left, and it was won after all. */
+    /** The player came back into the game they had left, so its result is open again or was a win after all. */
     void takeBackLeftLoss() {
         if (this.leftLoss != null) {
             takeBack(this.leftLoss);

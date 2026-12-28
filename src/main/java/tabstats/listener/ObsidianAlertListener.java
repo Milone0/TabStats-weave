@@ -58,6 +58,9 @@ public class ObsidianAlertListener {
     /** Nobody can afford obsidian until then. */
     private static final long START_OVER_MS = 30_000L;
 
+    /** By then a bed that the chat says is destroyed is gone from the world too. */
+    private static final long BED_GONE_MS = 1_000L;
+
     /** Where a player was as the game started. With the team, as the player may leave before it is needed. */
     private static final class Start {
         private final String team;
@@ -79,6 +82,8 @@ public class ObsidianAlertListener {
     /** Everyone in sight, again and again and in that order, until the beds are found that belong to them. */
     private final List<Start> starts = new ArrayList<>();
 
+    /** When the chat last told of a destroyed bed. */
+    private long bedDestroyedAt;
     private int worldId;
     /** Whether the last look for beds ended before every loaded chunk was looked through. */
     private boolean moreToScan;
@@ -123,7 +128,9 @@ public class ObsidianAlertListener {
         if (!this.moreToScan && !this.scannedChunks.isEmpty()) {
             learnOwners(mc, now);
         }
-        checkBeds(mc, ownTeam, game.sawStart(), playedFor < START_OVER_MS);
+        // The chat is ahead of the block: the bed just destroyed would pass for that of the only team left
+        boolean byExclusion = game.sawStart() && now - this.bedDestroyedAt >= BED_GONE_MS;
+        checkBeds(mc, ownTeam, game.sawStart(), byExclusion, playedFor < START_OVER_MS);
     }
 
     /** An exception thrown from here makes the client drop the chat line. */
@@ -137,6 +144,7 @@ public class ObsidianAlertListener {
             String team = GameTeams.ofDestroyedBed(event.getMessage().getUnformattedText(), GameState.get().getTeam());
             if (team != null) {
                 this.owners.bedDestroyed(team);
+                this.bedDestroyedAt = System.currentTimeMillis();
             }
         } catch (RuntimeException ex) {
             Log.warn("Could not read a chat line", ex);
@@ -294,9 +302,10 @@ public class ObsidianAlertListener {
 
     /**
      * @param sawStart whether the player was there at the start, rather than coming back into a running game
+     * @param byExclusion whether the last unknown bed may go to the last team without one
      * @param early    whether nobody can have placed obsidian yet, had they been there since the start
      */
-    private void checkBeds(Minecraft mc, String ownTeam, boolean sawStart, boolean early) {
+    private void checkBeds(Minecraft mc, String ownTeam, boolean sawStart, boolean byExclusion, boolean early) {
         boolean alertOn = ModConfig.getInstance().isObsidianAlertEnabled();
         for (BlockPos bed : this.beds) {
             if (!isLoaded(mc.theWorld, bed) || !isBed(mc.theWorld.getBlockState(bed))) {
@@ -308,7 +317,7 @@ public class ObsidianAlertListener {
                 continue;
             }
 
-            String owner = this.owners.ownerOf(bed, sawStart);
+            String owner = this.owners.ownerOf(bed, byExclusion);
             if (owner == null && !sawStart && this.owners.isBedSought(ownTeam)) {
                 // Back in a running game, this may be the player's own bed until they respawned at theirs
                 continue;

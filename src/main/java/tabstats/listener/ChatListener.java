@@ -136,6 +136,9 @@ public class ChatListener {
         game.observe(TabStats.isActive(), parties.isWaiting(), HypixelLocation.inLobby(), Gamemodes.inSupportedGame(), now);
         for (SessionStats session : this.sessions) {
             session.follow(game, now);
+            if (!TabStats.isActive()) {
+                session.lookAway();
+            }
         }
     }
 

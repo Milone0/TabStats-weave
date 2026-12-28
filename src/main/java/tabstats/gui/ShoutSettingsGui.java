@@ -53,7 +53,6 @@ public class ShoutSettingsGui extends GuiScreen {
     private final List<GuiTextField> fields = new ArrayList<>();
     private final List<int[]> labelPositions = new ArrayList<>();
     private GuiButton soloButton;
-    private GuiButton whoButton;
     private GuiButton tagsButton;
     private GuiButton ownTeamButton;
     private GuiButton matchButton;
@@ -100,8 +99,7 @@ public class ShoutSettingsGui extends GuiScreen {
         this.soloButton = new GuiButton(ID_AUTO_SOLO, left + halfWidth + ROW_GAP, top, halfWidth, ROW_HEIGHT, soloLabel(settings));
         this.buttonList.add(this.soloButton);
         int right = left + halfWidth + ROW_GAP;
-        this.whoButton = new GuiButton(ID_AUTO_WHO, left, top + rowStride, halfWidth, ROW_HEIGHT, whoLabel(settings));
-        this.buttonList.add(this.whoButton);
+        this.buttonList.add(new GuiButton(ID_AUTO_WHO, left, top + rowStride, halfWidth, ROW_HEIGHT, whoLabel(settings)));
         this.tagsButton = new GuiButton(ID_AUTO_TAGS, right, top + rowStride, halfWidth, ROW_HEIGHT, "Which tags...");
         this.buttonList.add(this.tagsButton);
         this.ownTeamButton = new GuiButton(ID_OWN_TEAM, left, top + rowStride * 2, halfWidth, ROW_HEIGHT, ownTeamLabel(settings));
@@ -198,20 +196,22 @@ public class ShoutSettingsGui extends GuiScreen {
         ModConfig.getInstance().save();
     }
 
-    /** Whether the settings for good players are hidden: an auto shout about tagged players has no use for them. */
+    /**
+     * Whether the settings for good players are hidden, which is up to the button for it alone. They still
+     * count for a shout typed in, and are back with a click.
+     */
     private static boolean rulesHidden() {
-        return settings().isAutoShout() && settings().isAutoTaggedOnly();
+        return settings().isAutoTaggedOnly();
     }
 
     /**
-     * What only matters to auto shout can only be changed while that is on, and what makes a good
-     * player is not shown while only tagged ones are reported. The top rows stay where they are,
+     * What makes a good player is not shown while auto shout is set to tagged ones, also while it is off. The
+     * button for that always works, as it is the way back to the rules. The top rows stay where they are,
      * so the button just clicked does not move away from the mouse.
      */
     private void showWhatMatters(ShoutSettings settings) {
         this.soloButton.enabled = settings.isAutoShout();
-        this.whoButton.enabled = settings.isAutoShout();
-        this.tagsButton.enabled = settings.isAutoShout() && settings.isAutoTaggedOnly();
+        this.tagsButton.enabled = settings.isAutoTaggedOnly();
 
         boolean hidden = rulesHidden();
         this.matchButton.visible = !hidden;

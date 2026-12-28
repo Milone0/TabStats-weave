@@ -176,8 +176,8 @@ Every row does the same thing, each command for its own gamemode.
   `/duels shout`; **For: ...** switches between their rules. It can also shout at the start of
   every Bedwars game by itself, 4 players at most. In Solo it only does so with
   **In Solo** switched on (off by default), since everyone in the game would read it.
-  **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones;
-  *Which tags...* picks the tags that count.
+  **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones, and
+  hides the rules for those; *Which tags...* picks the tags that count.
 - **Game Info...**: messages during a Bed Wars game that only you see, both off by default.
   **Bed Alert** plays a sound and writes a chat line when a player of another team comes
   within 30 blocks of your bed. **Obsidian Alert** writes a chat line, without a sound, when
@@ -206,8 +206,8 @@ button beside it turns it on or off, and whatever is on is written green.
 - `/bw weekly` and `/bw monthly` add up the same counts, saved per day in
   `tabstats\bedwars-history-<uuid>.json`, one file per account; Skywars and Duels have their own. Only games played with the mod on this computer are in there, and
   only from the version on that brought these commands. `/bw session reset` leaves them alone.
-- In Skywars, leaving after your death counts as a loss. Leaving a Skywars or Duels game before that
-  counts as nothing, although Hypixel may count a loss. Duels started with `/duel` or within
+- Leaving a 1v1 duel counts as a loss, and so does leaving Skywars after your death. Leaving Skywars before that, or
+  a team duel, counts as nothing, although Hypixel may count a loss. Duels started with `/duel` or within
   your party are left out, and so are private games with modifiers, since Hypixel does not count them either.
 - `SEEN` helps to spot snipers: `×3` means this is the third game with that player, no matter
   in which gamemodes. It shows from `×2` on and stands out from `×3` on. Your friends and party get

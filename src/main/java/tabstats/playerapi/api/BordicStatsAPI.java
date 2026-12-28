@@ -86,10 +86,15 @@ public class BordicStatsAPI {
 
     /**
      * @return an object shaped like Hypixel's: a non-null "player" object, plus {@link #AS_OF}
-     * @throws PlayerNullException when bordic.xyz has nothing on the player
+     * @throws PlayerNullException when bordic.xyz has nothing on the player, which goes without asking for a
+     *                             version 2 UUID: that is a nick or an NPC, and one of them may spoil a whole batch
      * @throws ApiThrottleException when bordic.xyz throttles, or asked for a pause a moment ago
      */
     public JsonObject getWholeObject(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
+        if (uuid.version() == 2) {
+            throw new NotCachedException();
+        }
+
         long wait = millisUntilAllowed();
         if (wait > 0L) {
             throw new ApiThrottleException(false, wait);
@@ -160,7 +165,7 @@ public class BordicStatsAPI {
             return allFailed(ids, pause);
         }
 
-        if (response.status == 400 || response.status == 404 || response.status == 405) {
+        if (turnsDownBatch(response.status)) {
             turnedDownBatch(System.currentTimeMillis());
             Log.warn("bordic.xyz turned down a batch request (HTTP " + response.status + ") - asking for players one by one for the next "
                     + (ONE_BY_ONE_MS / 60_000L) + " minutes");
@@ -172,6 +177,16 @@ public class BordicStatsAPI {
         }
 
         return parseBatch(response.body, ids);
+    }
+
+    /** Whether the answer means that this batch will not be taken, however often it is sent. */
+    static boolean turnsDownBatch(int status) {
+        return status == 400 || status == 404 || status == 405 || status == 422;
+    }
+
+    /** Whether bordic.xyz has no answer for a single player, now or a moment later: not known, or not a UUID it takes. */
+    static boolean turnsDownPlayer(int status) {
+        return status == 400 || status == 404 || status == 422;
     }
 
     /** Whether batches go one by one at {@code now}, since bordic.xyz turned the batch request down a moment ago. */
@@ -233,7 +248,7 @@ public class BordicStatsAPI {
         if (pause != null) {
             return BordicBatcher.Outcome.failed(pause);
         }
-        if (response.status == 404) {
+        if (turnsDownPlayer(response.status)) {
             return BordicBatcher.Outcome.failed(new NotCachedException());
         }
         if (!response.isSuccess()) {
