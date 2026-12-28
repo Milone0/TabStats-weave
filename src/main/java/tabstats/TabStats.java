@@ -51,10 +51,8 @@ public class TabStats implements ModInitializer {
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 
-        CommandBus.register(new TabStatsCommand(),
-                new GameStatsCommand("bw", "BW"),
-                new GameStatsCommand("sw", "SW"),
-                new GameStatsCommand("duels", "Duels"));
+        CommandBus.register(new TabStatsCommand());
+        CommandBus.register(GameStatsCommand.all().toArray(new GameStatsCommand[0]));
     }
 
     private void registerListeners(Object... listeners) {

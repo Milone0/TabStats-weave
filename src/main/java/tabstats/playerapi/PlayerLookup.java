@@ -239,6 +239,12 @@ public final class PlayerLookup {
             }
         }
 
+        /* The tab may have loaded them while Mojang was asked. */
+        HPlayer loaded = fromStatWorld(uuid);
+        if (loaded != null) {
+            return new Result(loaded.getPlayerName(), Status.OK, loaded);
+        }
+
         try {
             JsonObject wholeObject = new HypixelAPI().getWholeObject(uuid);
             HPlayer player = HPlayer.fromApi(uuid, resolvedName, wholeObject);
@@ -251,6 +257,11 @@ public final class PlayerLookup {
         } catch (PlayerNullException ex) {
             return new Result(resolvedName, Status.NO_HYPIXEL_DATA, null);
         } catch (PlayerCooldownException ex) {
+            /* Most likely it was the tab that asked, a moment ago. */
+            loaded = fromStatWorld(uuid);
+            if (loaded != null) {
+                return new Result(loaded.getPlayerName(), Status.OK, loaded);
+            }
             return new Result(resolvedName, Status.COOLDOWN, null);
         } catch (ApiThrottleException ex) {
             return Result.paused(resolvedName, ex.getRetryAfterMs());
@@ -305,7 +316,17 @@ public final class PlayerLookup {
             return null;
         }
 
-        HPlayer player = statWorld.getPlayerByName(name);
+        return usable(statWorld.getPlayerByName(name));
+    }
+
+    /** The same by UUID. From any thread. */
+    private static HPlayer fromStatWorld(UUID uuid) {
+        TabStats tabStats = TabStats.getTabStats();
+        StatWorld statWorld = tabStats == null ? null : tabStats.getStatWorld();
+        return statWorld == null ? null : usable(statWorld.getPlayerByUUID(uuid));
+    }
+
+    private static HPlayer usable(HPlayer player) {
         return player != null && !player.isNicked() && player.hasGameData() && isCurrent(player) ? player : null;
     }
 

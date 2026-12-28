@@ -9,6 +9,8 @@ public enum ModConfigNames {
     SHOUT("Shout"),
     BED_ALERT("BedAlert"),
     OBSIDIAN_ALERT("ObsidianAlert"),
+    MENTION_STATS("MentionStats"),
+    NICKS("Nicks"),
     STATS_SOURCE("StatsSource"),
     XADIA_API_KEY("XadiaApiKey"),
     TAG_SOURCES("TagSources"),

@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -67,6 +68,11 @@ public class GameStatsCommand extends Command {
     private static final int MAX_TARGETS = 20;
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
+    private static final List<GameStatsCommand> ALL = Collections.unmodifiableList(Arrays.asList(
+            new GameStatsCommand("bw", "BW"),
+            new GameStatsCommand("sw", "SW"),
+            new GameStatsCommand("duels", "Duels")));
+
     private final String gamemode;
     private final String tag;
 
@@ -78,6 +84,20 @@ public class GameStatsCommand extends Command {
         super(name, aliases);
         this.gamemode = Gamemodes.fromCommand(name);
         this.tag = tag;
+    }
+
+    public static List<GameStatsCommand> all() {
+        return ALL;
+    }
+
+    /** The command of a gamemode, or null when it has none. */
+    public static GameStatsCommand of(String gamemode) {
+        for (GameStatsCommand command : ALL) {
+            if (command.gamemode.equals(gamemode)) {
+                return command;
+            }
+        }
+        return null;
     }
 
     /**
@@ -323,6 +343,11 @@ public class GameStatsCommand extends Command {
         return "  " + ChatColor.GRAY + good + " " + ChatColor.GREEN + goodCount
                 + separator + ChatColor.GRAY + bad + " " + ChatColor.RED + badCount
                 + separator + ChatColor.GRAY + ratioName + " " + ratioColor + ratio;
+    }
+
+    /** Writes the configured stats of one player, as the command does when only their name is typed. */
+    public void show(String player) {
+        lookUp(Collections.singletonList(player), Collections.emptyList());
     }
 
     /**

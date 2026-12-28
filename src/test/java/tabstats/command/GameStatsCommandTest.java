@@ -8,6 +8,7 @@ import tabstats.config.TestConfig;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.util.ChatColor;
+import tabstats.util.Gamemodes;
 import tabstats.util.StatFormatting;
 
 import java.nio.file.Path;
@@ -16,8 +17,17 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class GameStatsCommandTest {
+    @Test
+    void everyGamemodeHasItsCommand() {
+        assertEquals("bw", GameStatsCommand.of(Gamemodes.BEDWARS).getName());
+        assertEquals("sw", GameStatsCommand.of(Gamemodes.SKYWARS).getName());
+        assertEquals("duels", GameStatsCommand.of(Gamemodes.DUELS).getName());
+        assertNull(GameStatsCommand.of(null));
+    }
+
     @Test
     void aMissingTitleIsNotShownAsStillLoading(@TempDir Path folder) {
         try (TestConfig ignored = new TestConfig(folder.resolve("config.json").toFile())) {

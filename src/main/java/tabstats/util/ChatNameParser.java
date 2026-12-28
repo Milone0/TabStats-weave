@@ -21,6 +21,14 @@ import java.util.regex.Pattern;
 public final class ChatNameParser {
     /** Rank tags, guild tags, SkyWars levels - anything the server wraps in brackets. */
     private static final Pattern BRACKET_GROUP = Pattern.compile("\\[[^\\]]*\\]");
+    /**
+     * A name right behind a rank, whatever comes before: a Duels title ("Sumo Rookie IV [MVP+] Hans"),
+     * or a Bed Wars star in other brackets than the usual ones.
+     */
+    private static final Pattern RANKED_NAME =
+            Pattern.compile("\\[(?:VIP|MVP|YOUTUBE)\\+{0,2}\\] (\\w+)(?: \\[[^\\]]*\\])?$");
+    /** "* From [MVP+] Hans": a private message in the wording of some other mod. */
+    private static final Pattern PRIVATE = Pattern.compile("\\b(?:From|To) \\[");
     private static final Pattern QUIT_LINE = Pattern.compile("^(.+?) has quit!$");
     /** The bar Hypixel draws above and below a banner - a game summary, a challenge, and so on. */
     private static final Pattern SEPARATOR_LINE = Pattern.compile("^\u25AC{8,}$");
@@ -77,7 +85,7 @@ public final class ChatNameParser {
         Matcher quit = QUIT_LINE.matcher(stripped);
         if (quit.matches()) {
             String name = extractName(quit.group(1));
-            return name == null ? null : new Reveal(Kind.HIDE, name);
+            return name == null ? null : new Reveal(Kind.HIDE, name, null);
         }
 
         int colonIndex = stripped.indexOf(": ");
@@ -93,10 +101,17 @@ public final class ChatNameParser {
 
         /*
          * Everything in front of the colon has to collapse to a single username - one token, no
-         * server label - which is what extractName enforces.
+         * server label - which is what extractName enforces. Only a rank vouches for a name with
+         * more in front of it.
          */
         String name = extractName(prefix);
-        return name == null ? null : new Reveal(Kind.REVEAL, name);
+        if (name == null) {
+            Matcher ranked = RANKED_NAME.matcher(prefix);
+            if (ranked.find() && !PRIVATE.matcher(prefix).find()) {
+                name = extractName(ranked.group(1));
+            }
+        }
+        return name == null ? null : new Reveal(Kind.REVEAL, name, stripped.substring(colonIndex + 2));
     }
 
     /** Strips bracketed tags off a name segment and accepts what is left only if it is a lone username. */
@@ -143,10 +158,12 @@ public final class ChatNameParser {
     public static final class Reveal {
         private final Kind kind;
         private final String name;
+        private final String message;
 
-        private Reveal(Kind kind, String name) {
+        private Reveal(Kind kind, String name, String message) {
             this.kind = kind;
             this.name = name;
+            this.message = message;
         }
 
         public Kind getKind() {
@@ -156,6 +173,11 @@ public final class ChatNameParser {
         /** The name the line names. */
         public String getName() {
             return this.name;
+        }
+
+        /** What the player wrote, without colour codes; null when they left. */
+        public String getMessage() {
+            return this.message;
         }
     }
 }

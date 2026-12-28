@@ -466,7 +466,8 @@ What a player line is cannot be read off the colours. Hypixel writes a rankless 
 an earlier version of this that insisted on the `§f: ` of a ranked player's line silently
 revealed nobody. So the shape carries it: everything before the first `": "`, with bracketed
 tags stripped, has to collapse to exactly one token that is a valid username and not one of
-the labels in `NON_PLAYER_LABELS`. A stray label that is not on that list costs one bogus row
+the labels in `NON_PLAYER_LABELS`. A rank right in front of the name vouches for it whatever
+comes before, as in `Sumo Rookie IV [MVP+] Hans: hi`. A player without a rank but with such a title is not recognised. A stray label that is not on that list costs one bogus row
 and two API calls, which is the right way round — the failure that matters is revealing
 nobody.
 
@@ -606,7 +607,7 @@ and the line of the rejoin come, so lines wait in `HeldLines` for up to 5 s unti
   player came back into the game, whether with `/rejoin`, a party warp or by connecting to Hypixel again.
 
 A line with `: ` in it was written by a player and is skipped. `You are now nicked as ...` is
-followed, since the lines then name the nick. A nick from before the start is not known.
+followed, since the lines then name the nick. It is remembered over a restart; one taken without the mod is not known.
 All this was checked against some 1,400 logged games from March to December 2026. The logs lack the colours, and
 no `/nick` was in them.
 
@@ -695,6 +696,24 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
 Checked against a recording of three games (2026-12-27): all 73 respawns seen from 0.5 s on were within
 18 blocks of the own bed. In a later one, `Aqua has obbi` came with the first block Aqua placed at their bed.
 
+### Quality of Life: name mention
+
+`MentionStats` (`MentionStats` in `config.json`, on by default, switched in `QualityOfLifeGui`) writes the
+stats of a player who names you in the main lobby of a gamemode, through the same code as that gamemode's
+command (`GameStatsCommand.of`). It is a main lobby once `/locraw` has said so (`HypixelLocation.inLobby`), which
+leaves out games and their pre-game lobbies. `ChatListener` hands it every message `ChatNameParser` finds a
+sender for, so party, guild and private messages are out.
+
+Both the real name and the nick count. The nick is read from `You are now nicked as ...` and kept per account
+under `Nicks` in `config.json`, as Hypixel keeps it over a restart too.
+
+`NameMention` compares each word with the name, ignoring case and underscores. It counts letters added,
+removed, replaced or swapped, and allows one per 5 characters of the name; names of up to 4 have to be
+exact. Neighbouring words are tried together as well (`dark slayer` for `Dark_Slayer`): for names from
+6 characters on, and with mistakes only from 8 on, since ordinary sentences would match otherwise.
+
+The lookup starts a moment after the message, as the listener runs before the line is in the chat.
+
 ### Chat lines of the mod
 
 The chat listener sees the mod's own lines like any other, and one shaped like
@@ -735,10 +754,8 @@ public void onStartGame(StartGameEvent.Post event) {
             new ChatListener(), new AutoShoutListener(), new BedAlertListener(),
             new ObsidianAlertListener(), new EncounterListener());
     this.applyModEnabled(ModConfig.getInstance().isModEnabled());
-    CommandBus.register(new TabStatsCommand(),
-            new GameStatsCommand("bw", "BW"),
-            new GameStatsCommand("sw", "SW"),
-            new GameStatsCommand("duels", "Duels"));
+    CommandBus.register(new TabStatsCommand());
+    CommandBus.register(GameStatsCommand.all().toArray(new GameStatsCommand[0]));
 }
 ```
 

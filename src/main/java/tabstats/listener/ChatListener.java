@@ -48,6 +48,7 @@ public class ChatListener {
     private final List<SessionStats> sessions = SessionStats.all();
     private final ChatArrivals arrivals = new ChatArrivals();
     private final HeldLines held = new HeldLines();
+    private final MentionStats mentions = new MentionStats();
     private int ticks;
 
     /** Network thread, where an exception would end the connection. */
@@ -132,6 +133,7 @@ public class ChatListener {
         if (game.getWorldId() != before) {
             // A new world is a new Hypixel server, so where we are has to be asked again
             HypixelLocation.reset();
+            SessionStats.followAccount();
         }
         game.observe(TabStats.isActive(), parties.isWaiting(), HypixelLocation.inLobby(), Gamemodes.inSupportedGame(), now);
         for (SessionStats session : this.sessions) {
@@ -180,6 +182,11 @@ public class ChatListener {
             return;
         }
 
+        /* Also while the mod is off, or a nick reset then would go on being taken for the player's. */
+        if (HypixelServer.isOnHypixel()) {
+            SessionStats.followNick(message.getFormattedText());
+        }
+
         if (!TabStats.isActive()) {
             return;
         }
@@ -189,7 +196,6 @@ public class ChatListener {
             return;
         }
 
-        SessionStats.offerNick(message.getFormattedText());
         this.held.hold(message.getFormattedText(), GameState.get().getWorldId(), System.currentTimeMillis());
         readHeld();
 
@@ -225,6 +231,8 @@ public class ChatListener {
         if (SessionStats.isSelf(name)) {
             return;
         }
+
+        this.mentions.offer(name, reveal.getMessage(), System.currentTimeMillis());
 
         /* The server lists them itself, so there is nothing left to uncover. */
         if (TabList.lists(name)) {

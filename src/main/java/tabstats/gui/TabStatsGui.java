@@ -17,7 +17,7 @@ public class TabStatsGui extends GuiScreen {
     public void initGui() {
         super.initGui();
         this.buttonList.clear();
-        this.titleY = this.height / 2 - 94;
+        this.titleY = this.height / 2 - 106;
         int buttonHeight = 20;
         int rowSpacing = 24;
         int singleButtonWidth = 200;
@@ -27,7 +27,8 @@ public class TabStatsGui extends GuiScreen {
         int statColumnsY = modToggleY + rowSpacing;
         int shoutY = statColumnsY + rowSpacing;
         int gameInfoY = shoutY + rowSpacing;
-        int headerToggleY = gameInfoY + rowSpacing;
+        int qualityOfLifeY = gameInfoY + rowSpacing;
+        int headerToggleY = qualityOfLifeY + rowSpacing;
 
         ModConfig cfg = ModConfig.getInstance();
 
@@ -39,6 +40,8 @@ public class TabStatsGui extends GuiScreen {
         this.buttonList.add(new GuiButton(10, toggleX, shoutY, singleButtonWidth, buttonHeight, "Shout Settings..."));
 
         this.buttonList.add(new GuiButton(11, toggleX, gameInfoY, singleButtonWidth, buttonHeight, "Game Info..."));
+
+        this.buttonList.add(new GuiButton(12, toggleX, qualityOfLifeY, singleButtonWidth, buttonHeight, "Quality of Life..."));
 
         this.headerFooterButton = new GuiButton(5, toggleX, headerToggleY, singleButtonWidth, buttonHeight, formatHeaderFooterLabel(cfg.isRenderHeaderFooterEnabled()));
         this.buttonList.add(this.headerFooterButton);
@@ -91,6 +94,8 @@ public class TabStatsGui extends GuiScreen {
 
         } else if (button.id == 11) {
             Minecraft.getMinecraft().displayGuiScreen(new GameInfoGui(this));
+        } else if (button.id == 12) {
+            Minecraft.getMinecraft().displayGuiScreen(new QualityOfLifeGui(this));
         } else if (button.id == 9) {
             Minecraft.getMinecraft().displayGuiScreen(new StatColumnsGui(this));
         } else if (button.id == 10) {

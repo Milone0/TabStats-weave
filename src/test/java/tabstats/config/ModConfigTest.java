@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModConfigTest {
@@ -231,6 +232,49 @@ class ModConfigTest {
         assertTrue(config.isBedAlertEnabled());
         assertEquals("hypixel-key", saved().get("ApiKey").getAsString());
         assertTrue(saved().get("BedAlert").getAsBoolean());
+    }
+
+    @Test
+    void nicksAreRememberedPerAccount() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": true }");
+        ModConfig config = loaded();
+        assertNull(config.getNick("a"));
+        config.setNick("a", "Sneaky");
+        config.setNick("b", "Hidden");
+        config.save();
+
+        ModConfig after = loaded();
+        assertEquals("Sneaky", after.getNick("a"));
+        after.setNick("a", null);
+        after.save();
+        assertNull(loaded().getNick("a"));
+        assertEquals("Hidden", loaded().getNick("b"));
+    }
+
+    @Test
+    void aNickTakenWhileTheFileIsLockedReplacesTheStoredOne() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": false, \"Nicks\": { \"a\": \"Older\", \"b\": \"Hidden\" } }");
+        File aside = lock();
+        ModConfig config = loaded();
+        config.setNick("a", "Newer");
+        config.save();
+        unlock(aside);
+        config.retry();
+
+        assertEquals("Newer", loaded().getNick("a"));
+        assertEquals("Hidden", loaded().getNick("b"));
+    }
+
+    @Test
+    void nameMentionsAreOnUntilSwitchedOff() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": true }");
+        ModConfig config = loaded();
+        assertTrue(config.isMentionStatsEnabled());
+
+        config.setMentionStatsEnabled(false);
+        config.save();
+        assertFalse(saved().get("MentionStats").getAsBoolean());
+        assertFalse(loaded().isMentionStatsEnabled());
     }
 
     @Test

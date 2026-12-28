@@ -184,6 +184,11 @@ Every row does the same thing, each command for its own gamemode.
   within 30 blocks of your bed. **Obsidian Alert** writes a chat line, without a sound, when
   another team's bed has obsidian around it. For a bed too far away you are told once you get closer.
   It says `Someone` until it is known whose bed it is, which the mod learns from where players spawn.
+- **Quality of Life...**: small helpers.
+  **Name Mention** (on by default) writes the stats of whoever writes your name in the chat of a main lobby,
+  at most once a minute per player: like `/bw` in a Bed Wars lobby, `/sw` in a Skywars and `/duels` in a Duels one. Not in
+  the lobby where you wait for a game. Case does not matter, and about 80% of the name has to be right:
+  one mistake per 5 letters, such as a missing one. While you are nicked, both your real name and your nick count.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 
 In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small
@@ -202,7 +207,7 @@ button beside it turns it on or off, and whatever is on is written green.
 - In a pre-game lobby, players who write in chat are added to the tab with their stats. In
   Bed Wars, a line above the tab counts the full parties that joined after you.
 - `/bw session`, like `/sw session` and `/duels session`, counts what the game writes in chat, so it is live and needs no key. It starts at
-  zero with every start of Minecraft. If you were already nicked before that, nick yourself again,
+  zero with every start of Minecraft. Your nick is remembered over a restart. If you took it without the mod, nick yourself again,
   or your kills, finals and wins are missed.
 - `/bw weekly` and `/bw monthly` add up the same counts, saved per day in
   `tabstats\bedwars-history-<uuid>.json`, one file per account; Skywars and Duels have their own. Only games played with the mod on this computer are in there, and
@@ -215,10 +220,11 @@ button beside it turns it on or off, and whatever is on is written green.
   a number as well. Nicked players are counted by their nick, so a new nick starts over. The count
   starts at zero with every start of Minecraft, and runs while the column is off too.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
-- Bordic and the PING column send the UUIDs of the players in your games, and of those you look up, to
+- Bordic and the PING column send the UUIDs of the players in your games, of those you look up, and of those who write your name in a main lobby, to
   [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.
   With the Hypixel API as the source, they go to Hypixel instead of the Bordic stats.
-- Names the tab does not list - typed into a command, or read in the chat of a game or its lobby - are sent to
+- Names the tab does not list - typed into a command, or read in the chat of a game or its lobby, or of someone
+  who writes your name in a main lobby - are sent to
   Mojang to find the player, and to [playerdb.co](https://playerdb.co) if Mojang does not answer.
 - Settings and keys are stored in `tabstats/config.json` in the game folder (`%APPDATA%\.minecraft` on Windows,
   `~/Library/Application Support/minecraft` on macOS), in plain text.

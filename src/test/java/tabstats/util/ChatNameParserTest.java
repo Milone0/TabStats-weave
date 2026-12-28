@@ -37,9 +37,21 @@ class ChatNameParserTest {
         assertReveal(ChatNameParser.Kind.REVEAL, "Hans", "[123✫] [VIP] Hans [GUILD]: hi");
     }
 
+    /** As logged in Duels lobbies, and with stars in other brackets. */
+    @Test
+    void aRankVouchesForTheNameBehindIt() {
+        assertReveal(ChatNameParser.Kind.REVEAL, "Hans", "§8Sumo Rookie IV §b[MVP§c+§b] Hans§f: hi");
+        assertReveal(ChatNameParser.Kind.REVEAL, "Hans", "§7«§b1319§3✫§7»§r §b[MVP§0++§b] Hans§f: hi");
+        assertReveal(ChatNameParser.Kind.REVEAL, "Hans", "Iron II [VIP] Hans [GUILD]: hi");
+        assertNull(ChatNameParser.parse("* From [MVP++] Hans: hi"));
+        assertNull(ChatNameParser.parse("[MVP+] Hans and Klaus: hi"));
+        assertNull(ChatNameParser.parse("Party > [MVP+] Hans: hi"));
+    }
+
     @Test
     void onlyTheFirstColonSplitsSenderFromMessage() {
         assertReveal(ChatNameParser.Kind.REVEAL, "Hans", "Hans: look: a colon");
+        assertEquals("look: a colon", ChatNameParser.parse("§7Hans§7: look: a colon").getMessage());
     }
 
     @Test

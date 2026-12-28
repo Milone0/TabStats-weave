@@ -2,11 +2,13 @@ package tabstats.util;
 
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
+import tabstats.config.ModConfig;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -59,6 +61,8 @@ public abstract class SessionStats {
 
     /** The nick the player was seen taking, or null. */
     private static String nick;
+    /** The account {@link #nick} belongs to, or null before the first one. */
+    private static String nickAccount;
 
     private final String gamemode;
     private final Sink history;
@@ -254,8 +258,31 @@ public abstract class SessionStats {
         this.firstGame = false;
     }
 
+    /**
+     * Takes up the nick the account in use had when it was last seen: Hypixel keeps a nick until it is
+     * reset, also over a restart of Minecraft. The client may switch accounts while it runs.
+     */
+    public static void followAccount() {
+        String account = account();
+        // Without a nick it is looked up again: the config may have been locked at the start
+        if (!account.equals(nickAccount) || nick == null) {
+            nickAccount = account;
+            nick = ModConfig.getInstance().getNick(account);
+        }
+    }
+
+    /** {@link #offerNick}, and remembers a change for the next start. */
+    public static void followNick(String line) {
+        String before = nick;
+        offerNick(line);
+        if (!Objects.equals(before, nick)) {
+            ModConfig.getInstance().setNick(account(), nick);
+            ModConfig.getInstance().save();
+        }
+    }
+
     /** Follows /nick, since a nicked player's lines name the nick. Offer lines from anywhere on Hypixel. */
-    public static void offerNick(String line) {
+    static void offerNick(String line) {
         String text = clean(line);
         Matcher nicked = NICKED.matcher(text);
         if (nicked.matches()) {
@@ -355,6 +382,13 @@ public abstract class SessionStats {
     public static boolean isSelf(GameProfile profile) {
         Minecraft mc = Minecraft.getMinecraft();
         return mc.thePlayer != null && mc.thePlayer.getUniqueID().equals(profile.getId()) || isSelf(profile.getName());
+    }
+
+    /** Whether a chat message names the player, by the real name or the nick, see {@link NameMention}. */
+    public static boolean isMentioned(String message) {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc.thePlayer != null
+                && (NameMention.isIn(message, mc.thePlayer.getName()) || NameMention.isIn(message, nick));
     }
 
     /** Whether a name is the player's own: the real one, or the nick they were seen taking. */

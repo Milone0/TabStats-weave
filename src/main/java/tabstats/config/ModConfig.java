@@ -6,6 +6,7 @@ import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
+import tabstats.util.PlayerNames;
 import net.minecraft.client.Minecraft;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -30,11 +31,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static tabstats.config.ModConfigNames.APIKEY;
 import static tabstats.config.ModConfigNames.BED_ALERT;
+import static tabstats.config.ModConfigNames.MENTION_STATS;
+import static tabstats.config.ModConfigNames.NICKS;
 import static tabstats.config.ModConfigNames.OBSIDIAN_ALERT;
 import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.SHOUT;
@@ -71,6 +76,9 @@ public class ModConfig {
     private volatile boolean modEnabled = true;
     private volatile boolean bedAlert;
     private volatile boolean obsidianAlert;
+    private volatile boolean mentionStats = true;
+    /** The nick each account was last seen under, by its UUID. */
+    private final Map<String, String> nicks = new ConcurrentHashMap<>();
     private volatile StatsSource statsSource = StatsSource.BORDIC;
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
@@ -249,6 +257,29 @@ public class ModConfig {
         this.obsidianAlert = value;
     }
 
+    /** Whether the stats of whoever names the player in the main lobby of a gamemode are written into the chat. */
+    public boolean isMentionStatsEnabled() {
+        return this.mentionStats;
+    }
+
+    public void setMentionStatsEnabled(boolean value) {
+        this.mentionStats = value;
+    }
+
+    /** The nick an account was last seen taking, or null when it has none. */
+    public String getNick(String account) {
+        return this.nicks.get(account);
+    }
+
+    /** @param nick null when it was reset */
+    public void setNick(String account, String nick) {
+        if (nick == null) {
+            this.nicks.remove(account);
+        } else {
+            this.nicks.put(account, nick);
+        }
+    }
+
     /**
      * Where stats come from. Hypixel only while a key is set - picking it requires one Hypixel
      * accepted, and a key that is cleared or rejected later hands back to Bordic.
@@ -348,7 +379,7 @@ public class ModConfig {
      */
     private JsonObject merged(JsonObject current) {
         JsonObject merged = merge(this.lastInUse, current, this.onDisk);
-        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, TAB_SORT, SHOUT}) {
+        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, TAB_SORT, SHOUT, NICKS}) {
             String name = group.toString();
             merged.add(name, merge(getJsonObject(this.lastInUse, group), current.getAsJsonObject(name),
                     getJsonObject(this.onDisk, group)));
@@ -391,6 +422,8 @@ public class ModConfig {
         map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
         map.put(BED_ALERT.toString(), this.bedAlert);
         map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
+        map.put(MENTION_STATS.toString(), this.mentionStats);
+        map.put(NICKS.toString(), new TreeMap<>(this.nicks));
         map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
         map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
@@ -476,6 +509,8 @@ public class ModConfig {
         modEnabled = getBoolean(config, MOD_ENABLED, true);
         bedAlert = getBoolean(config, BED_ALERT, false);
         obsidianAlert = getBoolean(config, OBSIDIAN_ALERT, false);
+        mentionStats = getBoolean(config, MENTION_STATS, true);
+        loadNicks(getJsonObject(config, NICKS));
         StatsSource storedSource = StatsSource.fromConfig(getString(config, STATS_SOURCE));
         /*
          * A config from before there was a choice: whoever already had a key kept using Hypixel,
@@ -489,6 +524,9 @@ public class ModConfig {
         configLastLoaded = modified;
         onDisk = salvaged ? null : config;
         lastInUse = inUse();
+        // A nick taken before this read is a change that is still to be saved
+        JsonObject storedNicks = getJsonObject(config, NICKS);
+        lastInUse.add(NICKS.toString(), storedNicks == null ? new JsonObject() : storedNicks);
         settingsRead = true;
         readFailureLogged = false;
         return true;
@@ -511,6 +549,17 @@ public class ModConfig {
                 }
             } else if (!salvaged && urchinApiKey != null && !urchinApiKey.trim().isEmpty()) {
                 this.tagSources.add(TagSource.URCHIN);
+            }
+        }
+    }
+
+    /** A nick taken before the settings could be read is newer than the one in there. */
+    private void loadNicks(JsonObject stored) {
+        if (stored != null) {
+            for (Map.Entry<String, JsonElement> entry : stored.entrySet()) {
+                if (entry.getValue().isJsonPrimitive() && PlayerNames.isValid(entry.getValue().getAsString())) {
+                    this.nicks.putIfAbsent(entry.getKey(), entry.getValue().getAsString());
+                }
             }
         }
     }
