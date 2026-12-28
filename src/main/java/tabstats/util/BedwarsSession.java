@@ -27,9 +27,6 @@ final class BedwarsSession extends SessionStats {
     /** The seconds the running respawn countdown last showed, 0 when none is running. */
     private int respawnIn;
 
-    /** Whether the player came back into the running game of this world. */
-    private boolean rejoined;
-
     /** Whether a banner headed "Bed Wars" is being read, and since when. */
     private boolean bedWarsBanner;
     private long bannerSince;
@@ -43,7 +40,6 @@ final class BedwarsSession extends SessionStats {
     void leaveWorld() {
         this.bedWarsBanner = false;
         this.respawnIn = 0;
-        this.rejoined = false;
     }
 
     @Override
@@ -55,7 +51,12 @@ final class BedwarsSession extends SessionStats {
              * start, whose text is another one in Lucky Blocks, Ultimate, Rush and One Block.
              */
             if (inBedWarsBanner(now)) {
-                startGame();
+                if (isRunning()) {
+                    // No game starts twice, so this was an end nobody had a kill in
+                    mayBeOver();
+                } else {
+                    startGame();
+                }
             }
             this.bedWarsBanner = false;
             return;
@@ -83,7 +84,7 @@ final class BedwarsSession extends SessionStats {
         if (text.equals(REJOINED)) {
             // Whoever comes back waits to respawn as well, without having died
             this.respawnIn = NO_DEATH;
-            this.rejoined = true;
+            comeBack();
             return true;
         }
 
@@ -153,9 +154,6 @@ final class BedwarsSession extends SessionStats {
             this.bedWarsBanner = false;
             /* A spectator sees the summary as well, and has not lost anything. */
             if (this.ownNameInBanner || isPlaying()) {
-                if (this.ownNameInBanner && this.rejoined) {
-                    takeBackLeftLoss();
-                }
                 finish(this.ownNameInBanner, now);
             }
         } else if (namesOwn(text, ownName)) {

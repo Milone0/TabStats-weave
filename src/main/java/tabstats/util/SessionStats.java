@@ -25,6 +25,19 @@ public abstract class SessionStats {
     /** Is told every result as it is counted, and when that was. A negative count takes back results of that time. */
     interface Sink {
         void add(GameResult result, int count, long now);
+
+        /**
+         * Remembers a loss for leaving that would be taken back by coming back, also after a restart.
+         *
+         * @param count 1 for a new one, -1 once it is settled
+         * @param at    when the loss was counted
+         */
+        default void left(int count, long at) {
+        }
+
+        /** Settles the loss an earlier run of Minecraft remembered, if any: taken back, or here to stay. */
+        default void settleLeft(boolean cameBack) {
+        }
     }
 
     private static final class Counted {
@@ -61,12 +74,18 @@ public abstract class SessionStats {
     private boolean playing;
     /** Whether the player is out for good, so that leaving now is a loss. */
     private boolean out;
+    /** Whether the game is known to go on, so that leaving now is a loss as well. */
+    private boolean running;
 
     /** The loss counted for leaving, until the next game starts. */
     private Counted leftLoss;
+    /** Whether no game was played yet, so that the last one left was in an earlier run of Minecraft. */
+    private boolean firstGame = true;
 
     /** Whether Hypixel leaves this game out of the player's stats. */
     private boolean unrated;
+    /** The same for the game that was left, until the next one starts. */
+    private boolean leftUnrated;
 
     /** When the last bar of a banner was seen. */
     private long barAt = Long.MIN_VALUE / 2;
@@ -85,7 +104,25 @@ public abstract class SessionStats {
     }
 
     private static Sink saved(String gamemode) {
-        return (result, count, now) -> GameHistory.of(gamemode).add(account(), result, count, now);
+        return new Sink() {
+            @Override
+            public void add(GameResult result, int count, long now) {
+                GameHistory.of(gamemode).add(account(), result, count, now);
+            }
+
+            @Override
+            public void left(int count, long at) {
+                GameHistory.of(gamemode).left(account(), count, at);
+            }
+
+            @Override
+            public void settleLeft(boolean cameBack) {
+                String account = account();
+                GameHistory history = GameHistory.of(gamemode);
+                // Reads the file
+                Handler.asExecutor(() -> history.settleLeft(account, cameBack));
+            }
+        };
     }
 
     public static List<SessionStats> all() {
@@ -141,7 +178,10 @@ public abstract class SessionStats {
         }
         if (state.getWorldId() != this.worldId) {
             this.worldId = state.getWorldId();
-            this.unrated = false;
+            if (!this.running) {
+                // Otherwise this may be the move into the game itself, or it is only known later that it was left
+                this.unrated = false;
+            }
             leaveWorld();
             if (!this.playing) {
                 // What takes a game back comes in the same world: later it would be about one that was not recognised
@@ -150,32 +190,57 @@ public abstract class SessionStats {
         }
     }
 
-    /** Whether giving up the game now is a loss. */
-    boolean losesByLeaving() {
-        return this.out;
+    /**
+     * The game may have ended, or was none, so leaving is no loss any more unless the player is out.
+     * Also to be told while the mod is off, when an end goes unseen, and in a lobby.
+     */
+    public void mayBeOver() {
+        this.running = false;
     }
 
-    /** The mod is off, so the end of a game may go unseen. */
-    public void lookAway() {
+    /** Whether the game is known to go on. */
+    boolean isRunning() {
+        return this.running;
     }
 
-    /** The game is given up, which may be a loss: its result will not be seen any more. */
+    /** The game is given up. Before its end that is a loss, until the player comes back. */
     public void leave(long now) {
-        if (losesByLeaving()) {
+        if (this.running || this.out) {
             finish(false, now);
             // Nothing in there if the game does not count
-            this.leftLoss = this.game.isEmpty() ? null : this.game.get(this.game.size() - 1);
+            if (!this.game.isEmpty()) {
+                this.leftLoss = this.game.get(this.game.size() - 1);
+                this.history.left(1, this.leftLoss.at);
+            }
         }
+        this.leftUnrated |= this.unrated;
+        this.unrated = false;
         this.playing = false;
         this.game.clear();
     }
 
-    /** The player came back into the game they had left, so its result is open again or was a win after all. */
-    void takeBackLeftLoss() {
-        if (this.leftLoss != null) {
-            takeBack(this.leftLoss);
-            this.leftLoss = null;
+    /** The player came back into the game they had left, so its result is open again. */
+    void comeBack() {
+        if (!this.playing) {
+            settleLeft(true);
+            play();
         }
+        this.running = true;
+        this.unrated |= this.leftUnrated;
+    }
+
+    /** @param cameBack whether the loss for leaving is taken back, rather than being final now */
+    private void settleLeft(boolean cameBack) {
+        if (this.leftLoss != null) {
+            if (cameBack) {
+                takeBack(this.leftLoss);
+            }
+            this.history.left(-1, this.leftLoss.at);
+            this.leftLoss = null;
+        } else if (this.firstGame) {
+            this.history.settleLeft(cameBack);
+        }
+        this.firstGame = false;
     }
 
     /** Follows /nick, since a nicked player's lines name the nick. Offer lines from anywhere on Hypixel. */
@@ -202,14 +267,16 @@ public abstract class SessionStats {
 
     /** A new game has begun, whatever became of the last one. */
     void startGame() {
-        this.leftLoss = null;
         this.out = false;
         this.playing = false;
+        this.leftUnrated = false;
         play();
+        this.running = true;
     }
 
     private void play() {
         if (!this.playing) {
+            settleLeft(false);
             this.playing = true;
             this.game.clear();
         }
@@ -231,6 +298,7 @@ public abstract class SessionStats {
     void finish(boolean won, long now) {
         count(won ? GameResult.WIN : GameResult.LOSS, now);
         this.playing = false;
+        this.running = false;
         this.out = false;
     }
 
@@ -241,6 +309,7 @@ public abstract class SessionStats {
         }
         this.game.clear();
         this.playing = false;
+        this.running = false;
         this.out = false;
     }
 

@@ -144,8 +144,9 @@ class DuelsSessionTest {
         startTeams();
         SessionLines.enterWorld(this.stats, this.game, 600_000L);
         feed("Hans has rejoined.", "Hans was killed by Me.");
-        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
         feed("Me has rejoined.");
+        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
         endOfTeams();
         feed("Your Overall Winstreak: 0 -> 0");
         assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
@@ -207,11 +208,11 @@ class DuelsSessionTest {
     }
 
     @Test
-    void leavingATeamDuelCountsAsNothing() {
+    void leavingATeamDuelIsALoss() {
         startTeams();
         SessionLines.enterWorld(this.stats, this.game, 600_000L);
         end("       Hans WINNER!  Me");
-        assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
+        assertCounts(this.stats.getCounts(), 0, 1, 0, 0);
     }
 
     /** From a recording: /rejoin does not lead back into a duel against one opponent. */
@@ -242,7 +243,7 @@ class DuelsSessionTest {
     @Test
     void leavingIsNoLossWhenTheEndMayHaveGoneUnseen() {
         start();
-        this.stats.lookAway();
+        this.stats.mayBeOver();
         SessionLines.enterWorld(this.stats, this.game, 600_000L);
         assertCounts(this.stats.getCounts(), 0, 0, 0, 0);
     }

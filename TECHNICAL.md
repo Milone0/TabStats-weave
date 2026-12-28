@@ -601,9 +601,8 @@ and the line of the rejoin come, so lines wait in `HeldLines` for up to 5 s unti
 - `BED DESTRUCTION > Blue Bed was ... by Klaus!`, or `Your Bed` for the player's own.
 - Start and end are a banner headed `Bed Wars`, or `Bed Wars Ultimate` and the like. The one at the end names
   the winners above `1st Killer`, wrapped inside the same message when they are many; one without that line
-  is a start, as its text differs by mode. Leaving after the
-  final death counts as a loss, and so does disconnecting or closing the game then; leaving before
-  it counts as nothing. Whoever comes back to watch their team win gets that loss taken back.
+  is a start, as its text differs by mode. `To leave Bed Wars, type /lobby` tells that the
+  player came back into the game, whether with `/rejoin`, a party warp or by connecting to Hypixel again.
 
 A line with `: ` in it was written by a player and is skipped. `You are now nicked as ...` is
 followed, since the lines then name the nick. A nick from before the start is not known.
@@ -619,20 +618,22 @@ One cosmetic writes the whole line backwards, from the full stop on.
 Lines known to have that shape without a death (`gifted`, `found`, `scored`) are left out.
 
 - SkyWars starts with `Cages opened! FIGHT!`. The end banner has `Winners - [MVP+] Hans, Klaus` above
-  `1st Killer`, or `Winner - Hans`; `You won! Want to play again?` counts as well. There is one death a game, and leaving
-  after it is a loss.
+  `1st Killer`, or `Winner - Hans`; `You won! Want to play again?` counts as well. There is one death a game.
 - Duels starts with a banner naming `Opponent: Hans`. It ends with `Me WINNER!  Klaus` or `Me   Klaus WINNER!`:
   the player's own name is always in front, and the word follows the winner's. Team duels
   have no such line; there `Your Overall Winstreak: 4 -> 5` decides, some 4 s later, or `YOU WON!`. That
-  line is missing now and then, so the title counts too: `RED WINS!` against the colour of the own name in the tab. Left before
-  that, a team duel counts as neither won nor lost, as the player may come back with `/rejoin`. A duel with one
-  `Opponent:` has no way back, so leaving it is a loss - unless its end was shown (`Bridge Duel - 05:34`) or
-  the mod was off meanwhile, when it may have ended unseen.
+  line is missing now and then, so the title counts too: `RED WINS!` against the colour of the own name in the tab. `Bridge Duel - 05:34`
+  heads the end banner of every duel. `Me has rejoined.` tells that the player came back, which only works in a team duel.
 - Games that do not count are left out. `No stats will be affected in this round!` says so at the start of a duel, and
   `Hans has enabled private game modifiers!` in any private game with modifiers; one without them cannot be
   told in Bed Wars and SkyWars. `Your stats did not change because ...` (`you /duel'ed your opponent!`, `you dueled
   someone in your party!`, `this is a private game!`) takes the game back, each result from the day it was counted on - only in the same
   world, or it would hit the duel before when one was not recognised.
+
+Leaving a game before its end is a loss, and so is disconnecting or closing Minecraft (`SessionStats.leave`). It is taken
+back once the player is back in the same game (`comeBack`), which SkyWars does not allow, and final when the next one starts. For a restart in between
+the history file notes the day of such a loss under `left`. Leaving is no loss if the end was shown, even if the result was not
+understood, if the mod was off meanwhile, or if `/locraw` says that this is a lobby (`mayBeOver`).
 
 Whether a game was left is up to `GameState` (`getLeaves`), as a world change right after the start may
 be the move into the game itself. Switching the mod off and on does not end a game for the session.

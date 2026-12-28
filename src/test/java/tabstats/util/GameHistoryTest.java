@@ -55,6 +55,30 @@ class GameHistoryTest {
         return total(history, period).getCounts().get(GameResult.WIN);
     }
 
+    private int losses() throws IOException {
+        return total(this.history, GameHistory.Period.MONTH).getCounts().get(GameResult.LOSS);
+    }
+
+    @Test
+    void aLossForLeavingIsSettledAfterARestart() throws IOException {
+        for (boolean cameBack : new boolean[] {true, false}) {
+            int before = losses();
+            this.history.add("me", GameResult.LOSS, 1, noon("2026-12-23"));
+            this.history.left("me", 1, noon("2026-12-23"));
+            this.history.save();
+            assertTrue(new String(Files.readAllBytes(this.file.toPath()), StandardCharsets.UTF_8).contains("left"));
+
+            this.history = reopened();
+            this.history.settleLeft("me", cameBack);
+            this.history.save();
+            assertEquals(before + (cameBack ? 0 : 1), losses());
+            assertFalse(new String(Files.readAllBytes(this.file.toPath()), StandardCharsets.UTF_8).contains("left"));
+
+            this.history.settleLeft("me", true);
+            assertEquals(before + (cameBack ? 0 : 1), losses(), "only once");
+        }
+    }
+
     @Test
     void theWeekStartsOnMondayAndTheMonthOnTheFirst() throws IOException {
         win("2026-11-30");

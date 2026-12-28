@@ -67,12 +67,14 @@ public final class GameHistory {
         }
     }
 
+    /** In place of a day: the days of a loss for leaving a game that the player may still come back into. */
+    private static final String LEFT = "left";
     private static final String FILENAME_MIDDLE = "-history-";
     private static final String UNREADABLE_SUFFIX = ".unreadable";
     /** A fight brings many results at once, which then share one write. */
     private static final long SAVE_DELAY_MS = 5_000L;
 
-    /** What a file holds: day (2026-12-24), then the name of the result, to how often it happened. */
+    /** What a file holds: day (2026-12-24), then the name of the result, to how often it happened. And {@link #LEFT}. */
     private static final class Days extends TreeMap<String, TreeMap<String, Integer>> {
     }
 
@@ -114,8 +116,40 @@ public final class GameHistory {
 
     /** Does not touch the file, so it is fine on the client thread. */
     public void add(String account, GameResult result, int count, long now) {
+        add(account, dayOf(now).toString(), result.name(), count);
+    }
+
+    /** Notes a loss that coming back takes back, or with -1 that it is settled. As quick as {@link #add}. */
+    void left(String account, int count, long at) {
+        add(account, LEFT, dayOf(at).toString(), count);
+    }
+
+    /**
+     * Settles what {@link #left} noted before Minecraft was restarted. Reads the file, so not for the
+     * client thread.
+     *
+     * @param cameBack whether the loss is taken back
+     */
+    synchronized void settleLeft(String account, boolean cameBack) {
+        Days all;
+        try {
+            all = read(file(account));
+        } catch (IOException ex) {
+            Log.warn("Could not read the stats history", ex);
+            return;
+        }
+
+        all.getOrDefault(LEFT, new TreeMap<>()).forEach((day, count) -> {
+            if (cameBack) {
+                add(account, day, GameResult.LOSS.name(), -count);
+            }
+            add(account, LEFT, day, -count);
+        });
+    }
+
+    private void add(String account, String day, String result, int count) {
         synchronized (this.pendingLock) {
-            add(this.pending.computeIfAbsent(account, key -> new Days()), dayOf(now).toString(), result.name(), count);
+            add(this.pending.computeIfAbsent(account, key -> new Days()), day, result, count);
             if (this.saveScheduled) {
                 return;
             }
@@ -162,7 +196,7 @@ public final class GameHistory {
         }
     }
 
-    /** The game is being closed: a game the player was already out of is lost now, and everything is written. */
+    /** The game is being closed: what the player was playing is lost, and everything is written. */
     void close(SessionStats session, long now) {
         if (session != null) {
             session.leave(now);
@@ -186,6 +220,8 @@ public final class GameHistory {
             Files.createDirectories(this.folder.toPath());
             Days all = read(file);
             addAll(all, unsaved);
+            all.getOrDefault(LEFT, new TreeMap<>()).values().removeIf(count -> count == 0);
+            all.remove(LEFT, new TreeMap<>());
             ModConfig.writeAtomically(file, Handler.getGson().toJson(all));
         } catch (IOException ex) {
             /* Kept for the save that follows the next result. */

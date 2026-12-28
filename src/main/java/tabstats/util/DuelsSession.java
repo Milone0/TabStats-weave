@@ -6,8 +6,8 @@ import java.util.regex.Pattern;
 
 /**
  * Counts the player's own Duels results, all modes together. Some modes respawn the player, so a
- * death ends nothing here. Leaving a duel against one opponent loses it, as there is no way back. A team
- * may go on without the player, and they may rejoin, so a team duel left counts as neither won nor lost.
+ * death ends nothing here. A team may
+ * go on without a player who left, and they may come back; there is no way back into a duel against one opponent.
  */
 final class DuelsSession extends SessionStats {
     private static final String WINNER = "WINNER!";
@@ -21,21 +21,8 @@ final class DuelsSession extends SessionStats {
     /** Heads the banner at the end of every duel: "Bridge Duel - 05:34". */
     private static final Pattern ENDED = Pattern.compile("^.+ - \\d+:\\d\\d$");
 
-    /** Whether this is a duel against one opponent that has not ended yet, as far as was seen. */
-    private boolean forfeitable;
-
     DuelsSession(long now, Sink history) {
         super(Gamemodes.DUELS, now, history);
-    }
-
-    @Override
-    boolean losesByLeaving() {
-        return isPlaying() && this.forfeitable;
-    }
-
-    @Override
-    public void lookAway() {
-        this.forfeitable = false;
     }
 
     @Override
@@ -48,7 +35,6 @@ final class DuelsSession extends SessionStats {
         if (text.startsWith("Opponent") && inBanner(now)) {
             /* "Opponent: [MVP+] Hans", the start banner. "Opponents: Hans, Klaus" in a team duel */
             startGame();
-            this.forfeitable = text.startsWith("Opponent:");
             return;
         }
 
@@ -65,16 +51,14 @@ final class DuelsSession extends SessionStats {
         if (!isPlaying()) {
             /* The start banner does not come again */
             if (text.endsWith(REJOINED) && isOwn(text.substring(0, text.length() - REJOINED.length()), ownName)) {
-                takeBackLeftLoss();
-                startGame();
-                this.forfeitable = false;
+                comeBack();
             }
             return;
         }
 
         if (inBanner(now) && ENDED.matcher(text).matches()) {
             // The result follows, but should it not be understood, leaving after it is no loss
-            this.forfeitable = false;
+            mayBeOver();
         }
 
         Matcher winstreak = WINSTREAK.matcher(text);
@@ -110,7 +94,7 @@ final class DuelsSession extends SessionStats {
         String text = clean(title);
         Matcher team = TEAM_WINS.matcher(text);
         if (team.matches()) {
-            this.forfeitable = false;
+            mayBeOver();
             // Any other colour is that of a rank or of a spectator, and tells nothing
             char own = lastColor(ownPrefix);
             if (own == 'c' || own == '9') {

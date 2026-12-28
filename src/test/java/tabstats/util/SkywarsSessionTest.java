@@ -102,10 +102,33 @@ class SkywarsSessionTest {
     }
 
     @Test
-    void leavingAliveCountsAsNothing() {
+    void aPrivateGameLeftRightAfterItsStartIsNotCounted() {
+        feed("Hans has enabled private game modifiers!");
+        start();
+        this.game.started(0L);
+        SessionLines.enterWorld(this.stats, this.game, 1_000L);
+        this.game.observe(true, false, true, false, 2_000L);
+        this.stats.follow(this.game, 2_000L);
+        assertCounts(0, 0, 0, 0);
+
         start();
         SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        assertCounts(0, 1, 0, 0);
+    }
+
+    @Test
+    void leavingAfterTheWinnersWereNamedIsNoLoss() {
+        start();
+        feed(SessionLines.BAR, "     Winner - Me");
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
         assertCounts(0, 0, 0, 0);
+    }
+
+    @Test
+    void leavingAliveIsALoss() {
+        start();
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        assertCounts(0, 1, 0, 0);
     }
 
     @Test
@@ -121,9 +144,9 @@ class SkywarsSessionTest {
     }
 
     @Test
-    void disconnectingAliveCountsAsNothing() {
+    void disconnectingAliveIsALoss() {
         start();
         this.stats.leave(LATER);
-        assertCounts(0, 0, 0, 0);
+        assertCounts(0, 1, 0, 0);
     }
 }

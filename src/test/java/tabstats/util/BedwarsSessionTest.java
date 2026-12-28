@@ -255,7 +255,90 @@ class BedwarsSessionTest {
         start();
         SessionLines.enterWorld(this.stats, this.game, LATER);
         end("          Red - Klaus");
+        assertGames(0, 1);
+    }
+
+    @Test
+    void leavingIsALossUntilThePlayerComesBack() {
+        start();
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 1);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        feed("To leave Bed Wars, type /lobby", "You will respawn in 10 seconds!");
         assertGames(0, 0);
+
+        SessionLines.enterWorld(this.stats, this.game, 3 * LATER);
+        assertGames(0, 1);
+        SessionLines.enterWorld(this.stats, this.game, 4 * LATER);
+        feed("To leave Bed Wars, type /lobby");
+        end("          Red - Klaus");
+        SessionLines.enterWorld(this.stats, this.game, 5 * LATER);
+        assertGames(0, 1);
+    }
+
+    @Test
+    void leavingIsNoLossOnceTheGameIsOver() {
+        start();
+        end("          Pink - Me, Hans");
+        feed("Hans was killed by Me. FINAL KILL!");
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(1, 0);
+
+        start();
+        feed(BAR, "              Bed Wars", "", "an end without any killer", BAR);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        assertGames(1, 0);
+    }
+
+    @Test
+    void aBannerInALobbyOrAGameNotFollowedToItsEndIsNoLoss() {
+        start();
+        this.stats.mayBeOver();
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 0);
+    }
+
+    @Test
+    void aPrivateGameThatIsLeftAndRejoinedStaysUncounted() {
+        start();
+        feed("Hans has enabled private game modifiers!");
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        feed("To leave Bed Wars, type /lobby", "Hans was killed by Me. FINAL KILL!");
+        SessionLines.enterWorld(this.stats, this.game, 3 * LATER);
+        assertGames(0, 0);
+        assertEquals(0, this.stats.getCounts().get(GameResult.FINAL_KILL));
+    }
+
+    /** What an earlier run of Minecraft counted is not known here, only in the file. */
+    @Test
+    void theFirstGameSettlesTheLossOfAnEarlierRun() {
+        java.util.List<String> told = new java.util.ArrayList<>();
+        class Told implements SessionStats.Sink {
+            @Override
+            public void add(GameResult result, int count, long now) {
+                told.add(result + " " + count);
+            }
+
+            @Override
+            public void left(int count, long at) {
+                told.add("left " + count);
+            }
+
+            @Override
+            public void settleLeft(boolean cameBack) {
+                told.add("settle " + cameBack);
+            }
+        }
+
+        SessionStats session = new BedwarsSession(0L, new Told());
+        SessionLines.feed(session, 0L, "To leave Bed Wars, type /lobby");
+        session.leave(1L);
+        SessionLines.feed(session, 2L, "To leave Bed Wars, type /lobby");
+        session.leave(3L);
+        SessionLines.feed(session, 4L, "Hans was killed by Me. FINAL KILL!");
+        assertEquals(java.util.Arrays.asList("settle true", "LOSS 1", "left 1", "LOSS -1", "left -1", "LOSS 1", "left 1",
+                "left -1", "FINAL_KILL 1"), told);
     }
 
     @Test

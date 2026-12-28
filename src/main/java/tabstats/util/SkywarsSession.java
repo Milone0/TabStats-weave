@@ -2,7 +2,7 @@ package tabstats.util;
 
 import java.util.Locale;
 
-/** Counts the player's own SkyWars results: one life a game, so the first death is the only one. */
+/** Counts the player's own SkyWars results: one life a game, so the first death is the only one. Nor is there a way back. */
 final class SkywarsSession extends SessionStats {
     /** Whether the banner being read named the player as a winner. */
     private boolean won;
@@ -36,6 +36,8 @@ final class SkywarsSession extends SessionStats {
         if (inBanner(now)) {
             if (text.startsWith("Winner")) {
                 this.won |= namesOwn(text, ownName);
+                // Should no killer be named after it, leaving is still no loss
+                mayBeOver();
                 return;
             }
             if (text.startsWith("1st Killer")) {
@@ -74,7 +76,7 @@ final class SkywarsSession extends SessionStats {
         return text.equals("Cages opened! FIGHT!");
     }
 
-    /** The team can still win; leaving from here on is a loss. */
+    /** The team can still win. */
     private void die(long now) {
         if (!isOut()) {
             count(GameResult.DEATH, now);
