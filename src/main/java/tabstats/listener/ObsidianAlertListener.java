@@ -24,8 +24,10 @@ import tabstats.util.ObsidianWatch;
 import tabstats.util.OwnChat;
 import tabstats.util.RespawnWatch;
 import tabstats.util.SessionStats;
+import tabstats.util.TeamBeds;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -77,7 +79,10 @@ public class ObsidianAlertListener {
     private final RespawnWatch<UUID> respawns = new RespawnWatch<>();
     /** Everyone who was seen in a team. */
     private final Set<UUID> players = new HashSet<>();
-    private final Set<BlockPos> beds = new HashSet<>();
+    /** Every bed on the map as far as it was seen, decoration too. */
+    private final Set<BlockPos> found = new HashSet<>();
+    /** Those of them that are a team's. */
+    private List<BlockPos> beds = Collections.emptyList();
     private final Set<Long> scannedChunks = new HashSet<>();
     /** Everyone in sight, again and again and in that order, until the beds are found that belong to them. */
     private final List<Start> starts = new ArrayList<>();
@@ -156,7 +161,8 @@ public class ObsidianAlertListener {
         this.owners.reset();
         this.respawns.reset();
         this.players.clear();
-        this.beds.clear();
+        this.found.clear();
+        this.beds = Collections.emptyList();
         this.scannedChunks.clear();
         this.starts.clear();
         this.moreToScan = false;
@@ -195,6 +201,7 @@ public class ObsidianAlertListener {
         this.scannedChunks.add(key);
         Chunk chunk = world.getChunkFromChunkCoords(chunkX, chunkZ);
         boolean anything = false;
+        boolean foundAny = false;
         for (ExtendedBlockStorage section : chunk.getBlockStorageArray()) {
             if (section == null) {
                 continue;
@@ -206,9 +213,13 @@ public class ObsidianAlertListener {
                 int y = i >> 8;
                 int z = i >> 4 & 15;
                 if (isBed(section.get(x, y, z))) {
-                    this.beds.add(new BlockPos((chunkX << 4) + x, section.getYLocation() + y, (chunkZ << 4) + z));
+                    this.found.add(new BlockPos((chunkX << 4) + x, section.getYLocation() + y, (chunkZ << 4) + z));
+                    foundAny = true;
                 }
             }
+        }
+        if (foundAny) {
+            this.beds = TeamBeds.among(this.found);
         }
         return anything;
     }
@@ -288,7 +299,6 @@ public class ObsidianAlertListener {
     private BlockPos bedAt(Vec3 position) {
         BlockPos nearest = null;
         double nearestDistance = SPAWN_RADIUS * SPAWN_RADIUS;
-        // Decoration too: leaving it out here would keep a wrong idea of the height from being corrected
         for (BlockPos bed : this.beds) {
             double dx = bed.getX() + 0.5 - position.xCoord;
             double dz = bed.getZ() + 0.5 - position.zCoord;
@@ -308,9 +318,7 @@ public class ObsidianAlertListener {
      */
     private void checkBeds(Minecraft mc, String ownTeam, boolean sawStart, boolean byExclusion, boolean early) {
         boolean alertOn = ModConfig.getInstance().isObsidianAlertEnabled();
-        List<BlockPos> teamBeds = this.owners.teamBeds(this.beds, BlockPos::getY);
-        byExclusion &= this.owners.isAtMostOneLeft(teamBeds);
-        for (BlockPos bed : teamBeds) {
+        for (BlockPos bed : this.beds) {
             if (!isLoaded(mc.theWorld, bed) || !isBed(mc.theWorld.getBlockState(bed))) {
                 continue;
             }

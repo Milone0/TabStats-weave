@@ -20,7 +20,7 @@ itself was changed, write the patch anew: git add -N src, then git diff -- src R
 this text.
 
 diff --git a/README.md b/README.md
-index 0901f54..c2629eb 100644
+index 2e42fab..7743a38 100644
 --- a/README.md
 +++ b/README.md
 @@ -127,6 +127,8 @@ wheel while Tab is held.
@@ -33,10 +33,10 @@ index 0901f54..c2629eb 100644
  **Stats per gamemode**
  
 diff --git a/TECHNICAL.md b/TECHNICAL.md
-index 40027cf..f0260f0 100644
+index 00a17fa..6f4b5f6 100644
 --- a/TECHNICAL.md
 +++ b/TECHNICAL.md
-@@ -899,6 +899,17 @@ themselves that in the game:
+@@ -903,6 +903,17 @@ themselves that in the game:
  **Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
  what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
  
@@ -206,7 +206,7 @@ index 211544a..2705833 100644
      private final String name;
  
 diff --git a/src/main/java/tabstats/listener/BedAlertListener.java b/src/main/java/tabstats/listener/BedAlertListener.java
-index ba736ef..4e45645 100644
+index a55552f..79dd100 100644
 --- a/src/main/java/tabstats/listener/BedAlertListener.java
 +++ b/src/main/java/tabstats/listener/BedAlertListener.java
 @@ -19,6 +19,7 @@ import tabstats.util.GameState;
@@ -217,7 +217,7 @@ index ba736ef..4e45645 100644
  import tabstats.util.RespawnWatch;
  
  import java.util.LinkedHashMap;
-@@ -99,6 +100,9 @@ public class BedAlertListener {
+@@ -104,6 +105,9 @@ public class BedAlertListener {
          // Also while the alert is off, or switching it on later would find somebody else's bed
          BlockPos bed = this.bedWatch.update(now,
                  () -> respawning ? null : nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos, this.saidBroken));
@@ -228,7 +228,7 @@ index ba736ef..4e45645 100644
              this.tracker.reset();
              return;
 diff --git a/src/main/java/tabstats/listener/ObsidianAlertListener.java b/src/main/java/tabstats/listener/ObsidianAlertListener.java
-index 366e751..b65c799 100644
+index f478ab2..2f943ad 100644
 --- a/src/main/java/tabstats/listener/ObsidianAlertListener.java
 +++ b/src/main/java/tabstats/listener/ObsidianAlertListener.java
 @@ -22,6 +22,7 @@ import tabstats.util.GameTeams;
@@ -238,8 +238,8 @@ index 366e751..b65c799 100644
 +import tabstats.util.Recorder;
  import tabstats.util.RespawnWatch;
  import tabstats.util.SessionStats;
- 
-@@ -313,11 +314,14 @@ public class ObsidianAlertListener {
+ import tabstats.util.TeamBeds;
+@@ -324,11 +325,14 @@ public class ObsidianAlertListener {
              }
  
              lookAround(mc.theWorld, bed, sawStart && early);

@@ -2,9 +2,6 @@ package tabstats.util;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.Arrays;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -77,50 +74,6 @@ class BedOwnersTest {
         assertTrue(this.owners.isBedSought("Blue"));
         this.owners.bedDestroyed("Blue");
         assertFalse(this.owners.isBedSought("Blue"));
-    }
-
-    private static List<Integer> teamBeds(BedOwners<Integer> owners, Integer... beds) {
-        // Beds that are their own height
-        return owners.teamBeds(Arrays.asList(beds), bed -> bed);
-    }
-
-    @Test
-    void bedsFarAboveOrBelowThoseOfTheTeamsAreDecoration() {
-        BedOwners<Integer> owners = new BedOwners<>();
-        assertEquals(Arrays.asList(66, 75, 5), teamBeds(owners, 66, 75, 5), "no team's bed is known yet");
-
-        owners.startedAt(75, "Red");
-        assertEquals(Arrays.asList(66, 75, 5), teamBeds(owners, 66, 75, 5), "a single one may be wrong");
-
-        owners.startedAt(66, "Blue");
-        assertEquals(Arrays.asList(66, 75, 5), teamBeds(owners, 66, 75, 5), "one of them is wrong, but which");
-    }
-
-    @Test
-    void theHeightOfMostTeamBedsCounts() {
-        BedOwners<String> owners = new BedOwners<>();
-        owners.startedAt("66a", "Red");
-        owners.startedAt("66b", "Blue");
-        owners.respawnedAt("05a", "Green");
-        assertEquals(Arrays.asList("66a", "66c"), owners.teamBeds(Arrays.asList("66a", "05a", "66c", "05b"),
-                bed -> Integer.parseInt(bed.substring(0, 2))));
-    }
-
-    @Test
-    void severalBedsWithoutATeamAreNotAllTheLastTeams() {
-        this.owners.respawnedAt("a", "Red");
-        assertTrue(this.owners.isAtMostOneLeft(Arrays.asList("a", "b")));
-        assertFalse(this.owners.isAtMostOneLeft(Arrays.asList("a", "b", "decoration")));
-    }
-
-    @Test
-    void aBedDestroyedOutOfSightIsNotTheLastTeams() {
-        this.owners.respawnedAt("a", "Red");
-        assertFalse(this.owners.isAtMostOneLeft(Arrays.asList("a", "b", "c")));
-        this.owners.bedDestroyed("Red");
-        assertFalse(this.owners.isAtMostOneLeft(Arrays.asList("a", "b", "c")), "that was a");
-        this.owners.bedDestroyed("Green");
-        assertTrue(this.owners.isAtMostOneLeft(Arrays.asList("a", "b", "c")));
     }
 
     @Test
