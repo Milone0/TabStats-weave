@@ -281,7 +281,7 @@ public final class Shouter {
     }
 
     /** Players grouped by team, the teams in the order they first appear - the order of the tab. */
-    private static Map<String, List<String>> byTeam(List<ShoutPlayer> players, boolean withTag) {
+    private static Map<String, List<String>> byTeam(List<ShoutPlayer> players, boolean tagOnly) {
         Map<String, List<String>> teams = new LinkedHashMap<>();
         for (ShoutPlayer player : players) {
             List<String> entries = teams.get(player.getTeam());
@@ -289,7 +289,7 @@ public final class Shouter {
                 entries = new ArrayList<>();
                 teams.put(player.getTeam(), entries);
             }
-            entries.add(player.describe(withTag));
+            entries.add(tagOnly ? player.describeTag() : player.describe());
         }
         return teams;
     }

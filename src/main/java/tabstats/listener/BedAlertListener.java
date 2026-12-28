@@ -43,9 +43,14 @@ public class BedAlertListener {
     private static final double ALERT_DISTANCE = 30.0;
     /** How far a reported player has to go back before coming close again is worth a warning. */
     private static final double REARM_DISTANCE = 36.0;
-    /** The bed is looked for this far around the spawn, sideways and up or down. */
-    private static final int SEARCH_RADIUS = 20;
+    /**
+     * The bed is looked for this far around the player, sideways and up or down. A spawn is up to 19
+     * blocks from its bed, and the player may have walked some way before the map is there.
+     */
+    private static final int SEARCH_RADIUS = 28;
     private static final int SEARCH_HEIGHT = 8;
+    /** A bed further away may be the neighbours', as long as the player's own may not have arrived yet. */
+    private static final int SURE_RADIUS = 20;
     private static final int CHECK_EVERY_TICKS = 4;
     private static final ResourceLocation SOUND = new ResourceLocation("note.pling");
 
@@ -130,7 +135,7 @@ public class BedAlertListener {
     private static BlockPos nearestBed(World world, BlockPos center) {
         BlockPos nearest = null;
         double nearestDistance = Double.MAX_VALUE;
-        // One position moved along, as this looks at some 28,000 blocks
+        // One position moved along, as this looks at some 55,000 blocks
         for (BlockPos pos : BlockPos.getAllInBoxMutable(center.add(-SEARCH_RADIUS, -SEARCH_HEIGHT, -SEARCH_RADIUS),
                 center.add(SEARCH_RADIUS, SEARCH_HEIGHT, SEARCH_RADIUS))) {
             if (world.getBlockState(pos).getBlock() != Blocks.bed) {
@@ -142,6 +147,9 @@ public class BedAlertListener {
                 nearestDistance = distance;
                 nearest = new BlockPos(pos);
             }
+        }
+        if (nearestDistance > SURE_RADIUS * SURE_RADIUS && !world.isAreaLoaded(center, SEARCH_RADIUS, false)) {
+            return null;
         }
         return nearest;
     }

@@ -288,6 +288,7 @@ public class ObsidianAlertListener {
     private BlockPos bedAt(Vec3 position) {
         BlockPos nearest = null;
         double nearestDistance = SPAWN_RADIUS * SPAWN_RADIUS;
+        // Decoration too: leaving it out here would keep a wrong idea of the height from being corrected
         for (BlockPos bed : this.beds) {
             double dx = bed.getX() + 0.5 - position.xCoord;
             double dz = bed.getZ() + 0.5 - position.zCoord;
@@ -307,7 +308,9 @@ public class ObsidianAlertListener {
      */
     private void checkBeds(Minecraft mc, String ownTeam, boolean sawStart, boolean byExclusion, boolean early) {
         boolean alertOn = ModConfig.getInstance().isObsidianAlertEnabled();
-        for (BlockPos bed : this.beds) {
+        List<BlockPos> teamBeds = this.owners.teamBeds(this.beds, BlockPos::getY);
+        byExclusion &= this.owners.isAtMostOneLeft(teamBeds);
+        for (BlockPos bed : teamBeds) {
             if (!isLoaded(mc.theWorld, bed) || !isBed(mc.theWorld.getBlockState(bed))) {
                 continue;
             }

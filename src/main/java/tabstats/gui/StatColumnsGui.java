@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -127,12 +128,15 @@ public class StatColumnsGui extends GuiScreen {
             int rowY = this.listTop + (i % rowsPerColumn) * rowStride;
             int baseId = ROW_ID_BASE + i * ROW_ID_STRIDE;
 
-            if (column.isEnabled()) {
+            if (column.isEnabled() && !isLacking(column)) {
                 shownSoFar++;
             }
 
-            this.buttonList.add(new GuiButton(baseId, rowX, rowY, toggleWidth, ROW_HEIGHT,
-                    formatRowLabel(column, shownSoFar)));
+            GuiButton toggle = new GuiButton(baseId, rowX, rowY, toggleWidth, ROW_HEIGHT,
+                    formatRowLabel(column, shownSoFar));
+            // Grayed out by the game. It can still be moved
+            toggle.enabled = !isLacking(column);
+            this.buttonList.add(toggle);
 
             GuiButton up = new GuiButton(baseId + 1, rowX + toggleWidth + ROW_GAP, rowY, ARROW_WIDTH, ROW_HEIGHT, "^");
             up.enabled = i > 0;
@@ -253,6 +257,25 @@ public class StatColumnsGui extends GuiScreen {
         super.drawScreen(mouseX, mouseY, partialTicks);
         drawCenteredString(this.fontRendererObj, ChatColor.GRAY + "Top of the list is drawn first",
                 this.width / 2, this.listTop - 12, 0xFFFFFF);
+        drawLackingHint(mouseX, mouseY);
+    }
+
+    /** Says why a column is grayed out while the mouse is on it. Drawn last, on top of everything. */
+    private void drawLackingHint(int mouseX, int mouseY) {
+        List<StatColumnLayout.Column> columns = layout().getColumns(gamemode());
+        for (GuiButton button : this.buttonList) {
+            int offset = button.id - ROW_ID_BASE;
+            if (offset < 0 || offset % ROW_ID_STRIDE != 0 || !button.isMouseOver()) {
+                continue;
+            }
+
+            StatColumnLayout.Column column = columns.get(offset / ROW_ID_STRIDE);
+            if (isLacking(column)) {
+                drawHoveringText(Arrays.asList(column.getKey() + " does not work with Bordic",
+                        ChatColor.GRAY + "Needs the Hypixel API as stats source"), mouseX, mouseY);
+            }
+            return;
+        }
     }
 
     /**
@@ -274,11 +297,20 @@ public class StatColumnsGui extends GuiScreen {
             name = name + " (live)";
         }
 
+        if (isLacking(column)) {
+            // No colour, so that it is gray like any button that is off
+            return name;
+        }
+
         if (column.isEnabled()) {
             return ChatColor.GREEN + (position + ". " + name);
         }
 
         return ChatColor.DARK_GRAY + (name + " (hidden)");
+    }
+
+    private static boolean isLacking(StatColumnLayout.Column column) {
+        return ModConfig.getInstance().getStatsSource().lacks(column.getKey());
     }
 
     private String prettyGamemode(String gamemode) {

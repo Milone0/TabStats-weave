@@ -3,7 +3,9 @@ package tabstats.config;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatsSourceTest {
     @Test
@@ -11,6 +13,15 @@ class StatsSourceTest {
         for (StatsSource source : StatsSource.values()) {
             assertEquals(source, StatsSource.fromConfig(source.configValue()));
         }
+    }
+
+    @Test
+    void onlyBordicLacksWinstreaksAndTitles() {
+        for (String column : new String[]{"WS", "BWS", "TITLE"}) {
+            assertTrue(StatsSource.BORDIC.lacks(column), column);
+            assertFalse(StatsSource.HYPIXEL.lacks(column), column);
+        }
+        assertFalse(StatsSource.BORDIC.lacks("FKDR"));
     }
 
     @Test

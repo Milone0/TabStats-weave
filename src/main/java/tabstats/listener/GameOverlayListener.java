@@ -3,6 +3,7 @@ package tabstats.listener;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.StatColumnLayout;
+import tabstats.config.StatsSource;
 import tabstats.playerapi.api.BlacklistTags;
 import tabstats.render.StatsTab;
 import tabstats.util.Gamemodes;
@@ -105,16 +106,19 @@ public class GameOverlayListener {
     }
 
     /**
-     * The columns drawn for a gamemode: the layout's enabled ones, in its order. Taken from the
+     * The columns drawn for a gamemode: the layout's enabled ones, in its order, without those the
+     * stats source has nothing for. Taken from the
      * layout instead of from the client player's own stats, so the headers do not go missing when
      * those have not loaded, or the client player never played this mode.
      */
     private List<StatColumnLayout.Column> visibleColumns(String gamemode) {
         List<StatColumnLayout.Column> all = ModConfig.getInstance().getStatColumns().getColumns(gamemode);
         List<StatColumnLayout.Column> visible = new ArrayList<>(all.size());
+        StatsSource source = ModConfig.getInstance().getStatsSource();
         for (StatColumnLayout.Column column : all) {
             // TAG is only ever filled while a tag source is active
-            if (column.isEnabled() && (this.tagSourceActive || !"TAG".equals(column.getKey()))) {
+            if (column.isEnabled() && !source.lacks(column.getKey())
+                    && (this.tagSourceActive || !"TAG".equals(column.getKey()))) {
                 visible.add(column);
             }
         }

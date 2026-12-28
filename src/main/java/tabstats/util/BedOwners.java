@@ -1,9 +1,13 @@
 package tabstats.util;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * Whose bed is whose. A bed looks the same for every team in 1.8.9, so it is learned from where
@@ -14,6 +18,9 @@ import java.util.Set;
  * @param <P> a position
  */
 public final class BedOwners<P> {
+    /** Beds of teams were never seen to differ at all in height, decoration by 9 blocks and more. */
+    private static final int SAME_HEIGHT = 4;
+
     private final Map<P, String> owners = new HashMap<>();
     /** Every team that was seen in the game, also when all of its players have left by now. */
     private final Set<String> teams = new HashSet<>();
@@ -104,6 +111,58 @@ public final class BedOwners<P> {
             left = team;
         }
         return left;
+    }
+
+    /**
+     * The beds that can be a team's. All teams have theirs at the same height, and some maps have more
+     * beds as decoration far above or below. Until two beds with a known team agree on the
+     * height, and more than on any other, every bed counts: a single one may be wrong.
+     */
+    public List<P> teamBeds(Collection<P> beds, ToIntFunction<P> height) {
+        Map<Integer, Integer> votes = new HashMap<>();
+        for (P bed : this.owners.keySet()) {
+            votes.merge(height.applyAsInt(bed), 1, Integer::sum);
+        }
+
+        int most = 0;
+        int usual = 0;
+        boolean tied = false;
+        for (Map.Entry<Integer, Integer> vote : votes.entrySet()) {
+            tied = vote.getValue() == most || tied && vote.getValue() < most;
+            if (vote.getValue() > most) {
+                most = vote.getValue();
+                usual = vote.getKey();
+            }
+        }
+
+        List<P> found = new ArrayList<>(beds);
+        if (most > 1 && !tied) {
+            int level = usual;
+            found.removeIf(bed -> Math.abs(height.applyAsInt(bed) - level) > SAME_HEIGHT);
+        }
+        return found;
+    }
+
+    /**
+     * Whether at most one bed is left that could be that of the last team. With more of them some are
+     * only part of the map, and nothing says which one is the team's.
+     *
+     * @param beds every bed found in this game, the destroyed ones too
+     */
+    public boolean isAtMostOneLeft(Collection<P> beds) {
+        int left = 0;
+        for (P bed : beds) {
+            if (!this.owners.containsKey(bed)) {
+                left++;
+            }
+        }
+        for (String team : this.bedless) {
+            // One of them was this team's, whether or not it was in sight when it was destroyed
+            if (!this.owners.containsValue(team)) {
+                left--;
+            }
+        }
+        return left <= 1;
     }
 
     /** Whether the bed of a team still stands as far as known, but not which one it is. */

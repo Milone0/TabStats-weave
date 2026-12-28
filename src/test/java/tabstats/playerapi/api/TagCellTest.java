@@ -92,7 +92,17 @@ class TagCellTest {
         assertFalse(player.isFailed());
         assertTrue(player.isFlagged());
         assertEquals(Collections.singleton(TagKind.SNIPER), player.getTagKinds());
-        assertEquals("Hans TAG:S", player.describe(true));
+        assertEquals("Hans TAG:S", player.describe());
+        assertEquals("Hans Sniper", player.describeTag());
+    }
+
+    @Test
+    void aPlayerReportedForTheTagIsNamedWithoutStats() {
+        JsonObject whole = new JsonParser().parse("{\"player\":{\"stats\":{\"Bedwars\":{\"wins_bedwars\":3}}}}").getAsJsonObject();
+        ShoutPlayer player = shout(HPlayer.fromApi(SNIPER, "Hans", whole));
+
+        assertTrue(player.describe().contains("WLR:"), player.describe());
+        assertEquals("Hans Sniper", player.describeTag());
     }
 
     @Test
@@ -103,7 +113,7 @@ class TagCellTest {
             }
         }
 
-        assertEquals("Hans TAG:S", shout(HPlayer.withoutStats(SNIPER, "Hans")).describe(false));
+        assertEquals("Hans TAG:S", shout(HPlayer.withoutStats(SNIPER, "Hans")).describe());
     }
 
     @Test

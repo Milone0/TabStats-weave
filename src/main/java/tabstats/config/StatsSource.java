@@ -1,5 +1,7 @@
 package tabstats.config;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 /** Where the stats of other players come from. Picked under /tabstats -> Stats Source. */
@@ -9,6 +11,9 @@ public enum StatsSource {
     /** Hypixel itself, with the player's own API key: live and complete. */
     HYPIXEL("Hypixel API");
 
+    /** Winstreaks and the active Duels title: missing there, or too old to say anything. */
+    private static final List<String> NOT_ON_BORDIC = Arrays.asList("WS", "BWS", "TITLE");
+
     private final String displayName;
 
     StatsSource(String displayName) {
@@ -17,6 +22,11 @@ public enum StatsSource {
 
     public String getDisplayName() {
         return this.displayName;
+    }
+
+    /** Whether this source never has anything for a column, so that there is no use in drawing it. */
+    public boolean lacks(String columnKey) {
+        return this == BORDIC && NOT_ON_BORDIC.contains(columnKey);
     }
 
     /** How config.json spells it. */

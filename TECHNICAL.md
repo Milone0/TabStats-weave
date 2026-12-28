@@ -323,7 +323,8 @@ leaves one out. Its `lastUpdated` is carried along as `BordicStatsAPI.AS_OF` and
 What the cache lacks: Duels stats per mode and the active title (`TITLE` stays empty), and the
 best Duels winstreak (`BWS`). It does carry the current winstreak of players who show theirs,
 but `toWholeObject` drops it: data seen while testing was 2-19 hours old, and a winstreak that
-old says nothing about the game at hand, so `WS` shows `-`.
+old says nothing about the game at hand. The tab leaves out these columns while Bordic is the
+source (`StatsSource.lacks`), and `StatColumnsGui` grays them out; `/bw` and `/duels` show `-`.
 
 bordic.xyz sits behind Cloudflare, which blocks an address that asks too much - every request,
 the ping API included, then gets a 403 challenge page. A first test game did exactly that:
@@ -575,7 +576,8 @@ start banner to pass, and up to 12 s for everyone's stats. What it adds to a sho
   comes from `/locraw`; without one, a game in which nobody shares a team counts as Solo.
 - With *tagged players only* the rules do not matter, just the blacklist tags picked in
   `ShoutTagsGui` - by default every cheater and sniper tag. It then waits for the tags as well
-  as the stats, and each line names the tag even if the `TAG` column is off.
+  as the stats, and each line has just team, name and the most serious tag, spelled out:
+  `Red: Hans Closet Cheater`.
 
 All of it is stored under `Shout` in `config.json`: `AutoShout`, `AutoShoutInSolo`,
 `AutoShoutTaggedOnly`, `AutoShoutTags`, `IncludeOwnTeam`, `MatchAll`, `AlwaysShowFlagged`,
@@ -654,7 +656,7 @@ nothing. Teams come from `GameTeams`, which reads them off the tab list's prefix
 
 **Bed Alert** (`BedAlertListener`) warns, with a sound, when an enemy comes within 30 blocks of
 the player's bed, and again only after they were 36 blocks away (`ApproachTracker`). The bed is
-the one nearest to the spawn, looked for during the first 10 s of the game (`BedWatch`), also while
+the one nearest to the player, looked for within 28 blocks during the first 10 s of the game (`BedWatch`), also while
 the alert is off, so that it can be switched on at any time. If it was not found then,
 as the player came back into a running game or the whole mod was off, it is looked for again
 when they respawn; until then the nearest bed may be anybody's. Once it is broken
@@ -668,6 +670,9 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
 
 - **Beds**: every loaded chunk is searched once, 4 per tick, from 6 s into the game on, when the map
   has arrived. Beds and teams are noted also while the alert is off.
+- **Decoration**: some maps have more beds, in the middle and far above or below. In all games recorded the
+  beds of the teams had exactly the same height, so one more than 4 blocks off is ignored once the beds of two
+  teams are known.
 - **News** (`ObsidianWatch`): a bed is reported once while any of its obsidian stands. Blocks
   in chunks that are not loaded keep their last known state. Obsidian already there in the first 30 s
   belongs to the map, if the player was there at the start.
@@ -679,7 +684,7 @@ chunk was not loaded is found once it is; it cannot be known any earlier.
   what is known already it takes two respawns that agree. Coming back into a running game, only respawns count. Whether the
   start was seen is up to `GameState`, so leaving a lobby for a running game is none.
 - **By exclusion**: if only one team is left whose bed is neither found nor destroyed, a standing bed
-  without a team is theirs. Destroyed beds are read from the chat (`BED DESTRUCTION > Blue Bed`). Who is
+  without a team is theirs - unless there are several. Destroyed beds are read from the chat (`BED DESTRUCTION > Blue Bed`). Who is
   still in the tab list does not matter, as a bed might outlast players who left. Only in games watched
   from the start, since earlier lines are missing otherwise.
 - Failing all that it says `Someone has obbi`, and names the team in a second line once it is known.

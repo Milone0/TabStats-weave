@@ -131,6 +131,18 @@ public final class BlacklistTags {
         return kinds(answersFor(normalized, ModConfig.getInstance().getActiveTagSources()));
     }
 
+    /** The most serious tag the active sources have on a player so far, spelled out and in plain text; null for none. */
+    public static String nameOf(String identity) {
+        String normalized = normalize(identity);
+        if (normalized == null) {
+            return null;
+        }
+
+        List<TagSource> active = ModConfig.getInstance().getActiveTagSources();
+        Hit worst = worst(combine(normalized, active, answersFor(normalized, active)).hits);
+        return worst == null ? null : ChatColor.stripColor(worst.chatLabel);
+    }
+
     static Set<TagKind> kinds(Map<TagSource, Answer> answers) {
         Set<TagKind> kinds = EnumSet.noneOf(TagKind.class);
         for (Answer answer : answers.values()) {
@@ -251,13 +263,19 @@ public final class BlacklistTags {
             return pendingTag(identity);
         }
 
-        Hit best = null;
+        Hit best = worst(hits);
+        return new Tag(identity, best == null ? NO_TAG : best.columnLabel, hits, false, answered == active.size());
+    }
+
+    /** The first one on a tie, null for none. */
+    private static Hit worst(List<Hit> hits) {
+        Hit worst = null;
         for (Hit hit : hits) {
-            if (best == null || hit.kind.isWorseThan(best.kind)) {
-                best = hit;
+            if (worst == null || hit.kind.isWorseThan(worst.kind)) {
+                worst = hit;
             }
         }
-        return new Tag(identity, best == null ? NO_TAG : best.columnLabel, hits, false, answered == active.size());
+        return worst;
     }
 
     private static Tag pendingTag(String identity) {

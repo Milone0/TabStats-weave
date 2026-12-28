@@ -29,11 +29,11 @@ class ShoutPlayerTest {
         ShoutPlayer failed = player("Hans", bare("Hans"));
         assertTrue(failed.isFailed());
         assertTrue(failed.isLoaded(), "nothing more to wait for");
-        assertFalse(failed.describe(false).contains("no stats"));
+        assertFalse(failed.describe().contains("no stats"));
 
         ShoutPlayer without = ShoutPlayer.unresolved("Klaus", false);
         assertFalse(without.isFailed());
-        assertEquals("Klaus (no stats)", without.describe(false));
+        assertEquals("Klaus (no stats)", without.describe());
     }
 
     @Test

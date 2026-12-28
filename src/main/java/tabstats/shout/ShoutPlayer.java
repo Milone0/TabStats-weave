@@ -28,9 +28,11 @@ public final class ShoutPlayer {
     /** What the TAG cell reads: null without one, empty while the blacklists have not answered. */
     private final String tag;
     private final Set<TagKind> tagKinds;
+    /** The tag spelled out, or null without one. */
+    private final String tagName;
 
     private ShoutPlayer(String name, String team, boolean self, State state, List<String> shown,
-                        Map<String, Double> numbers, String tag, Set<TagKind> tagKinds) {
+                        Map<String, Double> numbers, String tag, Set<TagKind> tagKinds, String tagName) {
         this.name = name;
         this.team = team;
         this.self = self;
@@ -39,6 +41,7 @@ public final class ShoutPlayer {
         this.numbers = numbers;
         this.tag = tag;
         this.tagKinds = tagKinds;
+        this.tagName = tagName;
     }
 
     /**
@@ -83,9 +86,11 @@ public final class ShoutPlayer {
 
         /* A lookup that gave up says nothing about the player, unless a blacklist knows them. */
         State state = player.hasGameData() || hasTag(tag) ? State.DONE : State.FAILED;
+        String identity = player.getUuid().toString();
         return new ShoutPlayer(name, team, self, state, Collections.unmodifiableList(shown),
                 Collections.unmodifiableMap(numbers), tag,
-                hasTag(tag) ? BlacklistTags.kindsOf(player.getUuid().toString()) : Collections.<TagKind>emptySet());
+                hasTag(tag) ? BlacklistTags.kindsOf(identity) : Collections.<TagKind>emptySet(),
+                hasTag(tag) ? BlacklistTags.nameOf(identity) : null);
     }
 
     /** A player looked up by name who could not be resolved to any stats. */
@@ -95,7 +100,7 @@ public final class ShoutPlayer {
 
     private static ShoutPlayer bare(String name, String team, boolean self, State state) {
         return new ShoutPlayer(name, team, self, state, Collections.<String>emptyList(),
-                Collections.<String, Double>emptyMap(), null, Collections.<TagKind>emptySet());
+                Collections.<String, Double>emptyMap(), null, Collections.<TagKind>emptySet(), null);
     }
 
     private static boolean hasTag(String tag) {
@@ -143,13 +148,16 @@ public final class ShoutPlayer {
         return this.numbers;
     }
 
+    /** Just the name and the tag, spelled out: {@code Hans Closet Cheater}. For players reported because of it. */
+    public String describeTag() {
+        return this.tagName == null ? describe() : this.name + " " + ShoutText.plain(this.tagName);
+    }
+
     /**
-     * The player as one entry of a chat message.
-     *
-     * @param withTag names the blacklist tag even when the TAG column is hidden, as it always is
-     *                when there is nothing else to say
+     * The player as one entry of a chat message. The blacklist tag is named even when the TAG column
+     * is hidden if there is nothing else to say.
      */
-    public String describe(boolean withTag) {
+    public String describe() {
         switch (this.state) {
             case FAILED:
                 return this.name + " (lookup failed)";
@@ -158,16 +166,11 @@ public final class ShoutPlayer {
             case NICKED:
                 return this.name + " (nick)";
             default:
-                boolean addTag = (withTag || this.shown.isEmpty()) && hasTag(this.tag)
-                        && !this.shown.contains("TAG:" + this.tag);
-                if (this.shown.isEmpty() && !addTag) {
-                    return this.name + " (no stats)";
+                if (this.shown.isEmpty()) {
+                    return this.name + (hasTag(this.tag) ? " TAG:" + this.tag : " (no stats)");
                 }
 
                 StringBuilder out = new StringBuilder(this.name);
-                if (addTag) {
-                    out.append(" TAG:").append(this.tag);
-                }
                 for (String stat : this.shown) {
                     out.append(' ').append(stat);
                 }

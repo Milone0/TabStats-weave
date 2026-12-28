@@ -159,8 +159,9 @@ Every row does the same thing, each command for its own gamemode.
 <summary>Show what each menu entry does</summary>
 
 - **Stats Source...**: where stats come from; always exactly one is in use.
-  - **Bordic** (default): no key needed. Stats are up to about a day old, have no
-    winstreaks, and in Duels no title or best winstreak. Players Bordic does not know show no
+  - **Bordic** (default): no key needed. Stats are up to about a day old and have no
+    winstreaks, and in Duels no title, so the tab leaves out those columns
+    (`WS`, `BWS`, `TITLE`) and they are grayed out under *Stat Columns...*. Players Bordic does not know show no
     stats.
   - **Hypixel API**: live and complete stats. It needs your own key from the
     [Developer Dashboard](https://developer.hypixel.net/dashboard). A key that Hypixel stops
@@ -176,8 +177,8 @@ Every row does the same thing, each command for its own gamemode.
   `/duels shout`; **For: ...** switches between their rules. It can also shout at the start of
   every Bedwars game by itself, 4 players at most. In Solo it only does so with
   **In Solo** switched on (off by default), since everyone in the game would read it.
-  **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones, and
-  hides the rules for those; *Which tags...* picks the tags that count.
+  **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones, by team,
+  name and tag without any stats (`Red: Hans Closet Cheater`), and hides the rules for good ones; *Which tags...* picks the tags that count.
 - **Game Info...**: messages during a Bed Wars game that only you see, both off by default.
   **Bed Alert** plays a sound and writes a chat line when a player of another team comes
   within 30 blocks of your bed. **Obsidian Alert** writes a chat line, without a sound, when
