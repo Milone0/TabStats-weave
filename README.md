@@ -207,7 +207,7 @@ button beside it turns it on or off, and whatever is on is written green.
 - `/bw weekly` and `/bw monthly` add up the same counts, saved per day in
   `tabstats\bedwars-history-<uuid>.json`, one file per account; Skywars and Duels have their own. Only games played with the mod on this computer are in there, and
   only from the version on that brought these commands. `/bw session reset` leaves them alone.
-- Leaving a game before it is over counts as a loss, and so does closing Minecraft. When you come back into the same
+- Leaving a game before it is over counts as a loss, and so does closing Minecraft. In Bed Wars a loss also counts as soon as your whole team is out. When you come back into the same
   game, with `/rejoin` or by connecting to Hypixel again, that loss is taken back and the result counts. Skywars has no way back. Duels started with `/duel` or within
   your party are left out, and so are private games with modifiers, since Hypixel does not count them either.
 - `SEEN` helps to spot snipers: `×3` means this is the third game with that player, no matter

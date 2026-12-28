@@ -70,6 +70,9 @@ public abstract class SessionStats {
     private int worldId;
     private int leaves;
 
+    /** The player's team in this world, also once they are out. Null where none was seen. */
+    private String team;
+
     /** Whether the player is in a game whose result is still open. */
     private boolean playing;
     /** Whether the player is out for good, so that leaving now is a loss. */
@@ -182,12 +185,20 @@ public abstract class SessionStats {
                 // Otherwise this may be the move into the game itself, or it is only known later that it was left
                 this.unrated = false;
             }
+            this.team = null;
             leaveWorld();
             if (!this.playing) {
                 // What takes a game back comes in the same world: later it would be about one that was not recognised
                 this.game.clear();
             }
         }
+        if (state.getTeam() != null) {
+            this.team = state.getTeam();
+        }
+    }
+
+    String getTeam() {
+        return this.team;
     }
 
     /**

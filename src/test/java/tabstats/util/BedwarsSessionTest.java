@@ -238,6 +238,30 @@ class BedwarsSessionTest {
     }
 
     @Test
+    void theLossCountsOnceTheWholeTeamIsOut() {
+        start();
+        this.game.teams(true, "Yellow", 0L);
+        this.stats.follow(this.game, 0L);
+        feed("TEAM ELIMINATED > Red Team has been eliminated!", "Me was killed by Klaus. FINAL KILL!");
+        this.game.died();
+        this.game.teams(true, null, 1L);
+        this.stats.follow(this.game, 1L);
+        assertGames(0, 0);
+
+        feed("TEAM ELIMINATED > Yellow Team has been eliminated!");
+        assertGames(0, 1);
+        end("          Red - Klaus");
+        assertGames(0, 1);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 1);
+
+        SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
+        feed("To leave Bed Wars, type /lobby", "Your bed was destroyed so you are a spectator!");
+        SessionLines.enterWorld(this.stats, this.game, 3 * LATER);
+        assertGames(0, 1);
+    }
+
+    @Test
     void anotherGameKeepsTheLossOfTheOneBefore() {
         start();
         feed("Me was killed by Klaus. FINAL KILL!");

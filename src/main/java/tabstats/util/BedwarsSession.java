@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 final class BedwarsSession extends SessionStats {
     private static final String FINAL_KILL = "FINAL KILL!";
     private static final String BED_DESTRUCTION = "BED DESTRUCTION > ";
+    private static final String ELIMINATED = "TEAM ELIMINATED > ";
     /** The victim opens a kill line: "Hans was killed by Klaus.", "Hans's ..." */
     private static final Pattern VICTIM = Pattern.compile("^(\\w+)[' ]");
     /**
@@ -72,6 +73,8 @@ final class BedwarsSession extends SessionStats {
             offerFinalKill(text, ownName, now);
         } else if (text.startsWith(BED_DESTRUCTION)) {
             offerBed(text.substring(BED_DESTRUCTION.length()), ownName, now);
+        } else if (text.startsWith(ELIMINATED)) {
+            offerElimination(text.substring(ELIMINATED.length()), now);
         } else if (text.startsWith("Bed Wars") || inBedWarsBanner(now)) {
             offerBannerLine(text, ownName, now);
         } else if (!offerRespawn(text, now)) {
@@ -134,6 +137,15 @@ final class BedwarsSession extends SessionStats {
             count(GameResult.BED_LOST, now);
         } else if (namesOwn(text, ownName)) {
             count(GameResult.BED_BROKEN, now);
+        }
+    }
+
+    /** Nobody is left to win for the player, so there is no need to wait for the end. */
+    private void offerElimination(String text, long now) {
+        if (isPlaying() && getTeam() != null && text.startsWith(getTeam() + " Team ")) {
+            setOut();
+            // As if left, since the player can come back to watch, and the loss would count again
+            leave(now);
         }
     }
 

@@ -601,7 +601,8 @@ and the line of the rejoin come, so lines wait in `HeldLines` for up to 5 s unti
 - `BED DESTRUCTION > Blue Bed was ... by Klaus!`, or `Your Bed` for the player's own.
 - Start and end are a banner headed `Bed Wars`, or `Bed Wars Ultimate` and the like. The one at the end names
   the winners above `1st Killer`, wrapped inside the same message when they are many; one without that line
-  is a start, as its text differs by mode. `To leave Bed Wars, type /lobby` tells that the
+  is a start, as its text differs by mode. `TEAM ELIMINATED > Yellow Team` is a loss if that is
+  the player's own; while somebody of it is left, it can still win. `To leave Bed Wars, type /lobby` tells that the
   player came back into the game, whether with `/rejoin`, a party warp or by connecting to Hypixel again.
 
 A line with `: ` in it was written by a player and is skipped. `You are now nicked as ...` is
