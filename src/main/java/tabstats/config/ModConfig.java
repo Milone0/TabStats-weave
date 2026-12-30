@@ -37,11 +37,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static tabstats.config.ModConfigNames.APIKEY;
+import static tabstats.config.ModConfigNames.AUTO_CLAIM;
 import static tabstats.config.ModConfigNames.BED_ALERT;
 import static tabstats.config.ModConfigNames.MENTION_STATS;
 import static tabstats.config.ModConfigNames.NICKS;
 import static tabstats.config.ModConfigNames.OBSIDIAN_ALERT;
+import static tabstats.config.ModConfigNames.RANK;
 import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
+import static tabstats.config.ModConfigNames.REWARD_RANKING;
 import static tabstats.config.ModConfigNames.SHOUT;
 import static tabstats.config.ModConfigNames.STAT_COLUMNS;
 import static tabstats.config.ModConfigNames.STATS_SOURCE;
@@ -77,6 +80,9 @@ public class ModConfig {
     private volatile boolean bedAlert;
     private volatile boolean obsidianAlert;
     private volatile boolean mentionStats = true;
+    private volatile boolean autoClaim;
+    private volatile HypixelRank rank;
+    private final RewardRanking rewardRanking = new RewardRanking();
     /** The nick each account was last seen under, by its UUID. */
     private final Map<String, String> nicks = new ConcurrentHashMap<>();
     private volatile StatsSource statsSource = StatsSource.BORDIC;
@@ -266,6 +272,30 @@ public class ModConfig {
         this.mentionStats = value;
     }
 
+    /** Whether the rewards of the Delivery Man are picked up when the player opens his menu. */
+    public boolean isAutoClaimEnabled() {
+        return this.autoClaim;
+    }
+
+    /** Stays off without a {@link #getRank rank}. */
+    public void setAutoClaimEnabled(boolean value) {
+        this.autoClaim = value && this.rank != null;
+    }
+
+    /** The rank the player says they have, which decides what the Delivery Man has for them; null until one is chosen. */
+    public HypixelRank getRank() {
+        return this.rank;
+    }
+
+    public void setRank(HypixelRank value) {
+        this.rank = value;
+    }
+
+    /** Which of the three cards of a daily reward is picked. Edited through the /tabstats GUI. */
+    public RewardRanking getRewardRanking() {
+        return this.rewardRanking;
+    }
+
     /** The nick an account was last seen taking, or null when it has none. */
     public String getNick(String account) {
         return this.nicks.get(account);
@@ -423,6 +453,9 @@ public class ModConfig {
         map.put(BED_ALERT.toString(), this.bedAlert);
         map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
         map.put(MENTION_STATS.toString(), this.mentionStats);
+        map.put(AUTO_CLAIM.toString(), this.autoClaim);
+        map.put(RANK.toString(), this.rank == null ? "" : this.rank.name());
+        map.put(REWARD_RANKING.toString(), this.rewardRanking.toSerializable());
         map.put(NICKS.toString(), new TreeMap<>(this.nicks));
         map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
@@ -510,6 +543,10 @@ public class ModConfig {
         bedAlert = getBoolean(config, BED_ALERT, false);
         obsidianAlert = getBoolean(config, OBSIDIAN_ALERT, false);
         mentionStats = getBoolean(config, MENTION_STATS, true);
+        rank = HypixelRank.fromConfig(getString(config, RANK));
+        setAutoClaimEnabled(getBoolean(config, AUTO_CLAIM, false));
+        JsonElement ranking = config == null ? null : config.get(REWARD_RANKING.toString());
+        rewardRanking.loadFrom(ranking != null && ranking.isJsonArray() ? ranking.getAsJsonArray() : null);
         loadNicks(getJsonObject(config, NICKS));
         StatsSource storedSource = StatsSource.fromConfig(getString(config, STATS_SOURCE));
         /*
@@ -524,6 +561,8 @@ public class ModConfig {
         configLastLoaded = modified;
         onDisk = salvaged ? null : config;
         lastInUse = inUse();
+        // On in the file but off in use for want of a rank: the next save has to write that, or it is on once there is one
+        lastInUse.addProperty(AUTO_CLAIM.toString(), getBoolean(config, AUTO_CLAIM, false));
         // A nick taken before this read is a change that is still to be saved
         JsonObject storedNicks = getJsonObject(config, NICKS);
         lastInUse.add(NICKS.toString(), storedNicks == null ? new JsonObject() : storedNicks);

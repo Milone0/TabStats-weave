@@ -278,6 +278,40 @@ class ModConfigTest {
     }
 
     @Test
+    void autoClaimIsOffUntilSwitchedOnAndItsSettingsAreKept() throws IOException {
+        write(configFile(), "{ \"RewardRanking\": [\"DUST\", \"dust\", 5, \"GONE\", \"SOULS\"] }");
+        ModConfig config = loaded();
+        assertFalse(config.isAutoClaimEnabled());
+        assertEquals(0, config.getRewardRanking().placeOf(RewardKind.DUST));
+        assertEquals(1, config.getRewardRanking().placeOf(RewardKind.SOULS));
+        assertEquals(RewardKind.values().length, config.getRewardRanking().getOrder().size());
+
+        config.setAutoClaimEnabled(true);
+        assertFalse(config.isAutoClaimEnabled(), "no rank yet");
+        config.setRank(HypixelRank.VIP_PLUS);
+        config.setAutoClaimEnabled(true);
+        config.getRewardRanking().moveUp(1);
+        config.save();
+        ModConfig again = loaded();
+        assertTrue(again.isAutoClaimEnabled());
+        assertEquals(HypixelRank.VIP_PLUS, again.getRank());
+        assertEquals(0, again.getRewardRanking().placeOf(RewardKind.SOULS));
+    }
+
+    /** As it was left by the version before there was a rank to choose. */
+    @Test
+    void autoClaimThatWasOnWithoutARankIsOff() throws IOException {
+        write(configFile(), "{ \"AutoClaimReward\": true, \"Rank\": \"KING\" }");
+        ModConfig config = loaded();
+        assertNull(config.getRank());
+        assertFalse(config.isAutoClaimEnabled());
+
+        config.setRank(HypixelRank.VIP);
+        config.save();
+        assertFalse(loaded().isAutoClaimEnabled(), "it was off in the menu");
+    }
+
+    @Test
     void aSaveAfterAFailedStartReadsTheFileFirst() throws IOException {
         write(configFile(), "{ \"ModEnabled\": false, \"ApiKey\": \"hypixel-key\" }");
         File aside = lock();

@@ -714,6 +714,28 @@ exact. Neighbouring words are tried together as well (`dark slayer` for `Dark_Sl
 
 The lookup starts a moment after the message, as the listener runs before the line is in the chat.
 
+### Quality of Life: auto claim reward
+
+`AutoClaim` (`AutoClaimReward` in `config.json`, off by default) has two halves:
+
+- **The menu** (`DeliveryRun`): starts when the player opens the menu of the Delivery Man. The mod never opens or closes it
+  itself. It clicks one item a second: the deliveries, then the one that gives the link to the cards. `DeliveryMenu` goes by
+  what the items say, not by their slot: a `Daily Reward` with `click` and `link`, `website` or `token`
+  gives the link, anything else with `click` and `claim` or `loot` is a delivery (but for surveys and social media). It stops when the menu is closed. If it is still open after a card was picked, the next token is used, else
+  when the player opens it again. Deliveries that say `Requires <rank>` are clicked if the rank chosen in the settings
+  (`Rank`, `HypixelRank`) has it: on a click for a higher one the server closes the menu, which ends the run. So without a
+  chosen rank the feature stays off, also when `config.json` says otherwise, and a chosen rank that is too high is told in the
+  chat. With nothing left for that rank and every `Daily Reward` saying `You have claimed`, the chat tells so, with the time
+  the menu gives (it counts down to midnight in New York).
+- **The cards** (`RewardSite`): the link the server writes after a click in the menu is loaded, also if the player clicked. The page
+  holds the cards (`window.appData`) and a token (`window.securityToken`) that belongs to its `_csrf` cookie. A card is
+  picked with `POST /claim-reward/claim`, as the page's own `app.js` does. Unless the page says `skippable` (a rank), the
+  mod waits for as long as the video runs. `RewardRanking` decides, then the rarity, then the amount.
+
+The wording of the menu and the chat lines is from game logs of 2026-12-30, except for the daily items while they are
+ready, which is from other projects. Every run writes the text of the whole menu to the game log (`Delivery Man: ...`),
+to look there when something is left behind.
+
 ### Chat lines of the mod
 
 The chat listener sees the mod's own lines like any other, and one shaped like

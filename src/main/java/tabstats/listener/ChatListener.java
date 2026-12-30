@@ -12,6 +12,7 @@ import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.playerapi.WorldLoader;
+import tabstats.reward.AutoClaim;
 import tabstats.shout.ChatQueue;
 import tabstats.shout.ShoutRequest;
 import tabstats.shout.Shouter;
@@ -195,6 +196,8 @@ public class ChatListener {
         if (OwnChat.isOwn(message)) {
             return;
         }
+
+        AutoClaim.get().offer(ChatColor.stripColor(message.getUnformattedText()), System.currentTimeMillis());
 
         this.held.hold(message.getFormattedText(), GameState.get().getWorldId(), System.currentTimeMillis());
         readHeld();

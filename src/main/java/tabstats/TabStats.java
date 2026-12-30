@@ -3,6 +3,7 @@ package tabstats;
 import tabstats.command.GameStatsCommand;
 import tabstats.command.TabStatsCommand;
 import tabstats.config.ModConfig;
+import tabstats.listener.AutoClaimListener;
 import tabstats.listener.AutoShoutListener;
 import tabstats.listener.BedAlertListener;
 import tabstats.listener.ObsidianAlertListener;
@@ -47,7 +48,7 @@ public class TabStats implements ModInitializer {
         // They are called in this order, and the ChatListener keeps the GameState that the others read
         this.registerListeners(new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
                 new InputListener(), new AutoShoutListener(), new BedAlertListener(),
-                new ObsidianAlertListener(), new EncounterListener());
+                new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener());
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 
