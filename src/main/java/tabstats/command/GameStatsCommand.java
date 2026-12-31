@@ -100,18 +100,16 @@ public class GameStatsCommand extends Command {
         return null;
     }
 
-    /** Whether Tab at the end of this text completes a word of one of these commands. */
-    public static boolean hasSuggestions(String text) {
-        if (!text.startsWith("/")) {
-            return false;
-        }
-        String[] words = text.substring(1).split(" ", -1);
+    /** The words one of these commands has for the last word of a text. */
+    public static List<String> suggestionsFor(String text) {
+        String[] words = text.split(" ", -1);
         for (GameStatsCommand command : ALL) {
-            if (words.length > 1 && command.matches(words[0])) {
-                return command.getSuggestions(Arrays.copyOfRange(words, 1, words.length), null) != null;
+            if (words.length > 1 && words[0].startsWith("/") && command.matches(words[0].substring(1))) {
+                String[] suggestions = command.getSuggestions(Arrays.copyOfRange(words, 1, words.length), null);
+                return suggestions == null ? Collections.emptyList() : Arrays.asList(suggestions);
             }
         }
-        return false;
+        return Collections.emptyList();
     }
 
     /**

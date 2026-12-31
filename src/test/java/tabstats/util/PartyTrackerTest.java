@@ -55,6 +55,20 @@ class PartyTrackerTest {
     }
 
     @Test
+    void anAnswerThePlayerAskedForAsWellIsShown() {
+        Answer answer = new Answer();
+        PartyTracker.expect(answer);
+        PartyTracker.handleSentMessage("/p list");
+        assertFalse(PartyTracker.handleChatMessage(DIVIDER));
+        assertFalse(PartyTracker.handleChatMessage("Party Leader: Hans"));
+        assertFalse(PartyTracker.handleChatMessage(DIVIDER));
+        assertEquals(Arrays.asList("Hans"), answer.members);
+
+        PartyTracker.expect(new Answer());
+        assertTrue(PartyTracker.handleChatMessage(DIVIDER), "the next request is hidden again");
+    }
+
+    @Test
     void nothingIsSwallowedWithoutARequest() {
         assertFalse(PartyTracker.handleChatMessage(DIVIDER));
         assertFalse(PartyTracker.handleChatMessage("Party Leader: Hans ●"));

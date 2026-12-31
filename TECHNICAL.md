@@ -747,17 +747,20 @@ opens the menu is from a test in a game's lobby on 2026-12-30.
 
 - **Drawing:** Weave has no event for drawing on top of a screen, so `NameCompletionField` takes the place of
   `GuiChat.inputField`, checked every tick. A field that is not exactly a `GuiTextField` belongs to another mod and stays.
-- **Tab:** Weave's `KeyboardEvent` does not come while a screen is open. But `GuiChat` sends a `C14PacketTabComplete` on
-  Tab, so that is cancelled when a name is shown, and the name filled in. Without one the packet goes out as always. Words
-  of `/bw`, `/sw` and `/duels` (`GameStatsCommand.hasSuggestions`) go before names, as Weave completes them with this packet.
-  Commands without players, such as `/play`, get no names.
+- **Tab:** Weave's `KeyboardEvent` does not come while a screen is open. But on Tab `GuiChat` asks its field for the cursor
+  before anything else, so the name is filled in there, once per key event. Another Tab takes the next name for what was
+  typed before the first. No other completion gets through: Lunar has one at the head of `sendAutocompleteRequest`, so the
+  field takes no text while Tab is the key at hand, `GuiChat.foundPlayerNames` is a list that stays empty, or the names would
+  be listed in the chat, and the `C14PacketTabComplete` is cancelled. Words of `/bw`, `/sw` and `/duels` come before names
+  (`GameStatsCommand.suggestionsFor`). Commands without players, such as `/play`, get no names. After `/msg `
+  or `/bw ` something is offered before anything is typed (`KNOWN_NEXT`). A held Tab stays at the name.
 - **Names:** `KnownNames` has them in the order they are offered: private messages and party invites of the last 10
   minutes, the party, players the chat revealed in a pre-game lobby, this round, the last round, online friends. A round is
   noted from 5 seconds after its start, as the tab lists made-up names in the lobby. Only supported gamemodes count.
-- **Requests:** `/party list` once after joining Hypixel (`PartyTracker`, again if no answer comes), from then on the chat tells who joins and
-  leaves. `/friend list <page>` after joining as well (`FriendList`), 3 seconds apart and at most 25 pages. Online friends come
-  first, so it stops at the first one who is offline; `Friend > X joined.` and `left.` tell the rest. A page
-  is a single chat message with several lines. It is hidden unless the player typed the command.
+- **Requests:** `/party list` once after joining Hypixel (`PartyTracker`, again if no answer comes), from then on the chat
+  tells who joins and leaves. `/friend list <page>` after joining as well (`FriendList`), 3 seconds apart and at most 25
+  pages. Online friends come first, so it stops at the first one who is offline; `Friend > X joined.` and `left.` tell the
+  rest. A page is a single chat message with several lines. It is hidden unless the player typed the command.
 
 The wording of the chat lines is from game logs up to 2026-12-31, but for that of an empty friends list and of a removed
 friend, which are guesses.

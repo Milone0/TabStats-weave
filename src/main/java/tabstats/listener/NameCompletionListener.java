@@ -31,7 +31,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Offers names while the player types in the chat, and fills them in with Tab. Keeps {@link KnownNames}
+ * Offers names while the player types in the chat, and goes through them with Tab. Keeps {@link KnownNames}
  * and {@link FriendList} up to date; the chat lines they need come from the {@link ChatListener}.
  */
 public class NameCompletionListener {
@@ -39,7 +39,7 @@ public class NameCompletionListener {
     /** The server ignores commands sent right after a change of worlds, and {@code /locraw} goes first. */
     private static final long JOIN_GRACE_MS = 5_000L;
     private static final int MAX_PARTY_TRIES = 3;
-    /** Commands that take no player, so Tab stays with the server there. */
+    /** Commands that take no player, so none is offered there. */
     private static final Set<String> WITHOUT_NAMES = new HashSet<>(Arrays.asList(
             "/play", "/lobby", "/l", "/hub", "/chat", "/lang", "/language"));
 
@@ -69,7 +69,7 @@ public class NameCompletionListener {
             }
 
             if (isOn() && mc.currentScreen instanceof GuiChat) {
-                NameCompletionField.installIn((GuiChat) mc.currentScreen, NameCompletionListener::nameFor);
+                NameCompletionField.installIn((GuiChat) mc.currentScreen, NameCompletionListener::namesFor);
             }
             if (++this.ticks % CHECK_EVERY_TICKS == 0) {
                 long now = System.currentTimeMillis();
@@ -82,8 +82,8 @@ public class NameCompletionListener {
     }
 
     /**
-     * The chat asks the server for names when Tab is pressed. With a name shown there is nothing to ask:
-     * it is filled in instead. An exception from here would end the connection.
+     * The chat asks the server for names when Tab is pressed. The mod's own are all there are, so it need not.
+     * An exception from here would end the connection.
      */
     @SubscribeEvent
     public void onPacketSend(PacketEvent.Send event) {
@@ -92,24 +92,24 @@ public class NameCompletionListener {
         }
         try {
             Minecraft mc = Minecraft.getMinecraft();
-            if (mc.isCallingFromMinecraftThread() && mc.currentScreen instanceof GuiChat) {
-                NameCompletionField field = NameCompletionField.of((GuiChat) mc.currentScreen);
-                if (field != null && field.complete()) {
-                    event.setCancelled(true);
-                }
+            if (mc.isCallingFromMinecraftThread() && mc.currentScreen instanceof GuiChat
+                    && NameCompletionField.of((GuiChat) mc.currentScreen) != null) {
+                event.setCancelled(true);
             }
         } catch (RuntimeException ex) {
             Log.warn("Could not complete a name", ex);
         }
     }
 
-    /** The name for the last word of a text, or null. */
-    private static String nameFor(String text) {
-        // Tab belongs to the command when it has a word of its own there
-        if (!isOn() || GameStatsCommand.hasSuggestions(text)
-                || WITHOUT_NAMES.contains(text.split(" ", 2)[0].toLowerCase(Locale.ROOT))) {
-            return null;
+    /** What fits the last word of a text, the likeliest first: words of the mod's own commands, then names. */
+    private static List<String> namesFor(String text) {
+        List<String> fitting = new ArrayList<>();
+        if (!isOn() || WITHOUT_NAMES.contains(text.split(" ", 2)[0].toLowerCase(Locale.ROOT))) {
+            return fitting;
         }
+        String typed = text.substring(NameCompletionField.wordStart(text));
+        fitting.addAll(GameStatsCommand.suggestionsFor(text));
+        fitting.removeIf(word -> word.length() <= typed.length());
 
         List<String> lobby = new ArrayList<>();
         if (Gamemodes.inSupportedGame()) {
@@ -119,8 +119,9 @@ public class NameCompletionListener {
                 }
             }
         }
-        return KnownNames.get().complete(text.substring(NameCompletionField.wordStart(text)), lobby,
-                FriendList.get().getNames(), SessionStats::isSelf, System.currentTimeMillis());
+        fitting.addAll(KnownNames.get().complete(typed, lobby, FriendList.get().getNames(), SessionStats::isSelf,
+                System.currentTimeMillis()));
+        return fitting;
     }
 
     /** Notes who is in the game. Not in its lobby, where the tab lists made-up names. */

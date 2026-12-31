@@ -37,6 +37,8 @@ public final class PartyTracker {
     /** "Party Members (4)", the line above the list. Party chat starts with "Party" as well. */
     private static final Pattern HEADLINE = Pattern.compile("Party Members \\(\\d+\\)");
 
+    private static final Pattern LIST_COMMAND = Pattern.compile("(?i)^/(?:(?:p|party) list|pl)$");
+
     private static final List<Callback> WAITING = new ArrayList<>();
     private static final List<String> MEMBERS = new ArrayList<>();
 
@@ -44,6 +46,9 @@ public final class PartyTracker {
     private static boolean capturing;
     /** Whether the next line may be the divider below an answer that is already dealt with. */
     private static boolean closingDividerDue;
+    private static boolean sending;
+    /** Whether the player asked for the list themselves meanwhile, so the answer may be theirs and is shown. */
+    private static boolean typed;
 
     private PartyTracker() {
     }
@@ -67,7 +72,19 @@ public final class PartyTracker {
             return;
         }
 
-        mc.thePlayer.sendChatMessage("/party list");
+        sending = true;
+        try {
+            mc.thePlayer.sendChatMessage("/party list");
+        } finally {
+            sending = false;
+        }
+    }
+
+    /** Notes what the player sends, which the request of the mod itself comes through as well. */
+    public static void handleSentMessage(String message) {
+        if (!sending && requestedAt != 0L && message != null && LIST_COMMAND.matcher(message.trim()).matches()) {
+            typed = true;
+        }
     }
 
     /**
@@ -85,6 +102,7 @@ public final class PartyTracker {
         MEMBERS.clear();
         capturing = false;
         closingDividerDue = false;
+        typed = false;
         requestedAt = System.currentTimeMillis();
         return true;
     }
@@ -96,6 +114,10 @@ public final class PartyTracker {
      *         the chat.
      */
     public static boolean handleChatMessage(String rawMessage) {
+        return isAnswer(rawMessage) && !typed;
+    }
+
+    private static boolean isAnswer(String rawMessage) {
         boolean closing = closingDividerDue;
         closingDividerDue = false;
         if (rawMessage == null || (requestedAt == 0L && !closing)) {

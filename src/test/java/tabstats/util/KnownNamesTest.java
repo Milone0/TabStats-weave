@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -18,7 +19,8 @@ class KnownNamesTest {
     }
 
     private String complete(String typed, long now) {
-        return this.names.complete(typed, NONE, NONE, "Me"::equals, now);
+        List<String> found = this.names.complete(typed, NONE, NONE, "Me"::equals, now);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     @Test
@@ -27,12 +29,22 @@ class KnownNamesTest {
         assertEquals("HansParty", complete("hans"));
         this.names.offer("From [MVP++] Hans_1: hey", 0L);
         assertEquals("Hans_1", complete("hans"));
+        assertEquals("Hans_1", complete(""), "nothing typed yet");
         this.names.offer("-----------------------------\n[VIP] HansInvite has invited you to join their party!\n"
                 + "You have 60 seconds to accept. Click here to join!\n-----------------------------", 1L);
         assertEquals("HansInvite", complete("HANS", 1L));
         this.names.offer("From Hans_1: again", 2L);
         assertEquals("Hans_1", complete("hans", 2L));
         assertEquals("HansParty", complete("hans", 2L + KnownNames.CONTACT_MS));
+    }
+
+    @Test
+    void allThatFitComeOnceInOrder() {
+        this.names.offer("From Hans3: hi", 0L);
+        this.names.setParty(Arrays.asList("Hans2", "Peter"));
+        this.names.meet(Arrays.asList("Hans3", "Hans1"), 1L, true);
+        assertEquals(Arrays.asList("Hans3", "Hans2", "Hans1", "Hans4"),
+                this.names.complete("ha", NONE, Arrays.asList("Hans4", "hans2"), "Me"::equals, 0L));
     }
 
     @Test
@@ -56,6 +68,14 @@ class KnownNamesTest {
         assertEquals("Milone0", complete("mi"));
         this.names.offer("You have been kicked from the party by [VIP] w292 ", 0L);
         assertNull(complete("fl"));
+    }
+
+    @Test
+    void aListThatIsCutOffHasNoOrdinaryWords() {
+        this.names.offer("You'll be partying with: [VIP] Hans, Peter, and 5 other players!", 0L);
+        assertEquals("Peter", complete("p"));
+        assertNull(complete("an"));
+        assertNull(complete("ot"));
     }
 
     @Test
@@ -97,11 +117,11 @@ class KnownNamesTest {
     }
 
     @Test
-    void nothingIsOfferedForAFullNameOrTheOwn() {
+    void aFullNameComesLastAndTheOwnNever() {
         this.names.setParty(Arrays.asList("Hans123", "Hans", "Me"));
-        assertNull(complete("hans"));
+        assertEquals(Arrays.asList("Hans123", "Hans"), this.names.complete("hans", NONE, NONE, "Me"::equals, 0L));
         assertEquals("Hans123", complete("han"));
         assertNull(complete("m"));
-        assertEquals("Friend1", this.names.complete("fr", NONE, Arrays.asList("Friend1"), "Me"::equals, 0L));
+        assertEquals(Arrays.asList("Friend1"), this.names.complete("fr", NONE, Arrays.asList("Friend1"), "Me"::equals, 0L));
     }
 }

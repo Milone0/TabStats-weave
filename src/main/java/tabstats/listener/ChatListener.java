@@ -302,6 +302,7 @@ public class ChatListener {
         }
 
         HypixelLocation.handleSentMessage(event.getMessage());
+        PartyTracker.handleSentMessage(event.getMessage());
         FriendList.get().handleSentMessage(event.getMessage(), System.currentTimeMillis());
     }
 }

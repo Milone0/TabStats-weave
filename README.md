@@ -200,8 +200,10 @@ Every row does the same thing, each command for its own gamemode.
   **Hypixel forbids automation, so this can get you banned.** Use it at your own risk.
   **Name Completion** (on by default) shows the rest of a player name in gray while you type it in the chat, and Tab
   fills it in. It knows who wrote to you or invited you to a party in the last 10 minutes, your party, the players of this
-  game and the last one, and your online friends, in this order. It starts with the second letter, in a command with the first.
-  Without a gray name, Tab works as always. For this the mod sends a hidden `/party list` when you join Hypixel, and
+  game and the last one, and your online friends, in this order. It starts with the second letter, in a command with the first,
+  and right after `/msg `, `/p invite ` or `/bw `.
+  Tab again puts in the next name that fits what you typed. It takes the place of the Tab of Lunar and the server in the
+  chat: when the mod knows no name, nothing happens. For this the mod sends a hidden `/party list` when you join Hypixel, and
   reads who of your friends is online.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 

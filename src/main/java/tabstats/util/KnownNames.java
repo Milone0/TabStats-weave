@@ -35,6 +35,8 @@ public final class KnownNames {
     private static final Pattern JOINED_OTHERS = Pattern.compile("^You have joined (\\w+)'s? party!$");
     /** The members a player finds on joining, or one part of the answer to {@code /party list}. */
     private static final Pattern MEMBERS = Pattern.compile("^(?:You'll be partying with|Party (?:Leader|Moderators|Members)): (.*)$");
+    /** A large party may not be listed in full. */
+    private static final Pattern MORE_MEMBERS = Pattern.compile(",? and \\d+ (?:other|more)\\b.*$");
     private static final Pattern LEFT = Pattern.compile(
             "^(\\w+) (?:has left the party|has been removed from the party|was removed from your party because they disconnected)\\.$");
     private static final Pattern LEADER_LEFT = Pattern.compile("^The party was transferred to (\\w+) because (\\w+) left$");
@@ -95,7 +97,7 @@ public final class KnownNames {
         }
         matcher = MEMBERS.matcher(line);
         if (matcher.matches()) {
-            for (String word : matcher.group(1).split("\\W+")) {
+            for (String word : MORE_MEMBERS.matcher(matcher.group(1)).replaceFirst("").split("\\W+")) {
                 if (PlayerNames.isValid(word)) {
                     this.party.add(word);
                 }
@@ -152,33 +154,39 @@ public final class KnownNames {
     }
 
     /**
-     * The name that starts with what was typed, in any case.
+     * The names that start with what was typed, in any case, the likeliest first.
      *
      * @param lobby   who is known to wait in the same pre-game lobby
-     * @param friends the player's friends
+     * @param friends the player's friends who are online
      * @param skip    names not to offer, as the player's own
-     * @return null when there is none, or when the name is typed in full already
+     * @return a name that is typed in full already comes last
      */
-    public String complete(String typed, Collection<String> lobby, Collection<String> friends, Predicate<String> skip, long now) {
+    public List<String> complete(String typed, Collection<String> lobby, Collection<String> friends, Predicate<String> skip, long now) {
         this.contacts.values().removeIf(at -> now - at >= CONTACT_MS);
         List<String> latestFirst = new ArrayList<>(this.contacts.keySet());
         Collections.reverse(latestFirst);
 
         String start = typed.toLowerCase(Locale.ROOT);
-        String found = null;
+        // By the name in lower case, as someone may be known from several places
+        Map<String, String> found = new LinkedHashMap<>();
+        String full = null;
         for (Collection<String> names : Arrays.asList(latestFirst, this.party, lobby, this.round, this.lastRound, friends)) {
             for (String name : names) {
-                if (!name.toLowerCase(Locale.ROOT).startsWith(start) || skip.test(name)) {
+                String key = name.toLowerCase(Locale.ROOT);
+                if (!key.startsWith(start) || skip.test(name)) {
                     continue;
                 }
-                if (name.length() == typed.length()) {
-                    return null;
+                if (key.equals(start)) {
+                    full = full == null ? name : full;
+                    continue;
                 }
-                if (found == null) {
-                    found = name;
-                }
+                found.putIfAbsent(key, name);
             }
         }
-        return found;
+        List<String> all = new ArrayList<>(found.values());
+        if (full != null) {
+            all.add(full);
+        }
+        return all;
     }
 }
