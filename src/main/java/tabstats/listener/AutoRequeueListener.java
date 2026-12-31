@@ -22,8 +22,8 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * Queues for another game while a player to get away from waits in the same pre-game lobby, see
- * {@link RequeueSettings}. Never in a running game, whose loss would count, nor in any other lobby.
+ * Queues for another game while a player to get away from waits in the same pre-game lobby, or its map is
+ * blacklisted, see {@link RequeueSettings}. Never in a running game, whose loss would count, nor in any other lobby.
  *
  * <p>The lobby hides who is in it, so only players who wrote something in its chat are known.
  */
@@ -39,12 +39,19 @@ public class AutoRequeueListener {
     /** Lets the first lines of the new lobby go by, or they would push the reason up. */
     private static final long TELL_AFTER_MS = 1_000L;
 
+    /** So many lobbies left in a row, and it rests: with that much to get away from, there may be nothing else. */
+    private static final int MAX_IN_A_ROW = 10;
+    private static final long REST_MS = 60_000L;
+
     private int ticks;
     private int worldId;
     /** Whether a game was seen in this world: whatever a chat line makes of it later, it is no lobby any more. */
     private boolean played;
     private int tries;
     private long sentAt;
+    /** Lobbies left since the last game, or since a minute went by without leaving any. */
+    private int inARow;
+    private boolean restTold;
     /** Why the last command was sent, until the new lobby is reached and it is told. */
     private String reason;
     private long enteredAt;
@@ -67,6 +74,10 @@ public class AutoRequeueListener {
             this.reason = null;
         }
         this.played |= game.getPhase() == GameState.Phase.RUNNING || game.getPhase() == GameState.Phase.OVER;
+        if (this.played) {
+            this.inARow = 0;
+            this.restTold = false;
+        }
 
         if (this.played || game.getPhase() != GameState.Phase.LOBBY || ++this.ticks % CHECK_EVERY_TICKS != 0) {
             return;
@@ -92,17 +103,45 @@ public class AutoRequeueListener {
             return;
         }
 
-        ShoutPlayer dodged = findDodged(TabSnapshot.revealed(gamemode), gamemode, settings,
-                name -> KnownNames.get().isInParty(name) || LobbyParties.get().isOwnParty(name));
-        if (dodged == null) {
+        String found = findReason(settings, gamemode);
+        if (found == null || isResting(now)) {
             return;
         }
 
         String command = HypixelLocation.queueCommand(this.tries > 0);
-        this.tries++;
+        if (this.tries++ == 0) {
+            this.inARow++;
+        }
         this.sentAt = now;
-        this.reason = reasonFor(dodged, gamemode);
+        this.reason = found;
         mc.thePlayer.sendChatMessage(command);
+    }
+
+    private static String findReason(RequeueSettings settings, String gamemode) {
+        String map = HypixelLocation.getMap();
+        String why = settings.mapReason(map, HypixelLocation.getMode());
+        if (why != null) {
+            return ChatColor.YELLOW + "RQ because of the map " + ChatColor.WHITE + map + ChatColor.GRAY + ": " + ChatColor.RED + why;
+        }
+
+        ShoutPlayer dodged = findDodged(TabSnapshot.revealed(gamemode), gamemode, settings,
+                name -> KnownNames.get().isInParty(name) || LobbyParties.get().isOwnParty(name));
+        return dodged == null ? null : reasonFor(dodged, gamemode);
+    }
+
+    private boolean isResting(long now) {
+        if (now - this.sentAt >= REST_MS) {
+            this.inARow = 0;
+            this.restTold = false;
+        }
+        if (this.inARow < MAX_IN_A_ROW || this.tries > 0) {
+            return false;
+        }
+        if (!this.restTold) {
+            this.restTold = true;
+            OwnChat.tell(ChatColor.YELLOW + "Auto requeue left " + MAX_IN_A_ROW + " lobbies in a row and rests for a minute.");
+        }
+        return true;
     }
 
     /** {@code RQ because of Hans: STAR:512 FKDR:12.3 | Sniper (Urchin: queues after me)}, with the stats a rule can be about. */

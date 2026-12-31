@@ -117,7 +117,7 @@ public class QualityOfLifeGui extends GuiScreen {
         drawHint("Stats of whoever writes your name in a main lobby", this.top);
         drawHint("Open the Delivery Man once to pick up all rewards", this.top + ROW_STRIDE);
         drawHint("Names in gray while you type, Tab fills them in", this.top + 2 * ROW_STRIDE);
-        drawHint("Leaves a pre-game lobby with good or tagged players", this.top + 3 * ROW_STRIDE);
+        drawHint("Leaves pre-game lobbies for certain players or maps", this.top + 3 * ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
         // Drawn last, on top of everything
         if (!this.claimToggle.enabled && this.claimToggle.isMouseOver()) {

@@ -206,8 +206,14 @@ Every row does the same thing, each command for its own gamemode.
   chat: when the mod knows no name, nothing happens. For this the mod sends a hidden `/party list` when you join Hypixel, and
   reads who of your friends is online.
   **Auto Requeue** (off by default) leaves a pre-game lobby for another game of the same mode when a player you do not
-  want to meet is in it. Its name opens the settings, which work like those of auto shout but are kept apart: good players by a
-  minimum per stat, or **Tagged only** by blacklist tags. It never leaves a running game, nor does anything in other lobbies.
+  want to meet is in it, or when you do not like its map. It never leaves a running game, nor does anything in other lobbies.
+  Its name opens the settings, with a menu each for players and maps:
+  **Players** works like auto shout but is kept apart: good players by a minimum per stat, or **Tagged only** by blacklist tags.
+  **Maps** is a blacklist: click the maps you do not want, or search for them. A map missing in the list can be typed in.
+  **Slow gen** blacklists all Bed Wars maps with slow generators at once. Hypixel does not tell which those are, so
+  the mod has a fixed list (as of December 2026), which may be out of date.
+  After 10 lobbies left in a row it rests for a minute.
+  The mod cannot tell a private game, or a map you picked yourself, from any other: switch **Maps** off for those.
   In the new lobby your chat says why, only for you: `RQ because of Hans: STAR:512 FKDR:12.3 | Sniper (Urchin: ...)`.
   Hypixel hides who is in the lobby, so **only players who write in its chat are recognised**. Your party never
   counts; in a party, only its leader can queue. An open chat or menu holds it back.

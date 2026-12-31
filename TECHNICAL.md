@@ -768,8 +768,8 @@ friend, which are guesses.
 ### Quality of Life: auto requeue
 
 `AutoRequeueListener` (`AutoRequeue` in `config.json`, off by default) queues for another game while a player to get away
-from waits in the same pre-game lobby. Who that is, `RequeueSettings` tells. It shares `PlayerRules` with `ShoutSettings`,
-and its screen shares `RulesGui`, but the values are its own. With no minimum set nobody counts as good, or no lobby would do.
+from waits in the same pre-game lobby, or while its map is blacklisted. Who that is, `RequeueSettings` tells. It shares `PlayerRules` with `ShoutSettings`,
+and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the values are its own. With no minimum set nobody counts as good, or no lobby would do.
 
 - **Where**: only while `GameState` says `LOBBY`, and not from 1.5 s before the countdown runs out (`LobbyParties.isStarting`), as
   the command might arrive after the start. After that SkyWars players sit in their cages before a line tells of the start.
@@ -781,13 +781,21 @@ and its screen shares `RulesGui`, but the values are its own. With no minimum se
   after joining Hypixel also when name completion is off.
   Their tags are read from `BlacklistTags` directly: the stats bring them along in Bed Wars only. Quit lines carry made-up names,
   so somebody who left still counts until the lobby is left.
+- **Maps**: name and mode come from `/locraw`, about 1 s after joining. `RequeueSettings.mapReason` compares the name without case,
+  spaces and signs (`BedwarsMaps.key`), in every gamemode. A map is checked before the players.
+- **Slow generators**: neither `/locraw` nor the scoreboard tells the speed, so `BedwarsMaps` has a fixed list, from
+  https://jaayminecraft.github.io/bedwars/ (`data/maps.json` and `data/seasonal_maps.json`, as of 2026-12-03). Only 8-team maps are
+  slow; Lotus, Lotice and Rooftop only in Solo, being medium in Doubles. Medium does not count as slow. The source names no speed for
+  Atlas Prime, Echo Ruins, Pantheon, Station, Beldam, Dinner Time and Tidings, so they do not count either.
+- **Rest**: after 10 lobbies left with neither a game nor a minute without leaving one in between, it pauses for a minute and says so, or a long blacklist would have
+  it send commands without end.
 - **How**: `/requeue`, a command of Hypixel itself (no official page names it, but forum posts of 2025 and 2026 do, and other
   overlays send it from pre-game lobbies; `/rq` is only an alias of some mods). If the player is still there 4 s later,
   `/play <mode>` with the mode from `/locraw`, such as `bedwars_eight_two`. Then it gives up on that lobby.
 - **Reason**: written into the player's own chat 1 s after the new lobby is reached: name, stats (those shown in the tab, and those a rule
   can be about), then every tag with its source and reason.
 
-Stored under `AutoRequeue`: `Enabled`, `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
+Stored under `AutoRequeue`: `Enabled`, `Players`, `Maps`, `SlowGenerators`, `MapBlacklist` (names), `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
 
 Not tried in a game yet.
 

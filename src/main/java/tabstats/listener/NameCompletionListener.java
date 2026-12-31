@@ -12,6 +12,7 @@ import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.command.GameStatsCommand;
 import tabstats.config.ModConfig;
+import tabstats.config.RequeueSettings;
 import tabstats.gui.NameCompletionField;
 import tabstats.playerapi.ChatRevealedPlayer;
 import tabstats.util.Encounters;
@@ -150,7 +151,8 @@ public class NameCompletionListener {
         FriendList friends = FriendList.get();
         friends.followAccount(SessionStats.account());
         // Auto requeue has to know the party as well, not to leave a lobby because of it
-        boolean partyNeeded = isOn() || ModConfig.getInstance().getRequeueSettings().isEnabled();
+        RequeueSettings requeue = ModConfig.getInstance().getRequeueSettings();
+        boolean partyNeeded = isOn() || requeue.isEnabled() && requeue.isPlayers();
         if (!partyNeeded || now - this.joinedAt < JOIN_GRACE_MS) {
             return;
         }

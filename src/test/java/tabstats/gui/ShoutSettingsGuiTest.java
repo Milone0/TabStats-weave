@@ -55,7 +55,7 @@ class ShoutSettingsGuiTest {
     @Test
     void everythingFitsOnTheSmallestScreens() throws ReflectiveOperationException {
         for (int[] size : new int[][]{{320, 240}, {427, 240}, {480, 270}, {960, 540}}) {
-            for (RulesGui screen : new RulesGui[]{new ShoutSettingsGui(null), new AutoRequeueGui(null)}) {
+            for (RulesGui screen : new RulesGui[]{new ShoutSettingsGui(null), new RequeuePlayersGui(null)}) {
                 Screens.open(screen, size[0], size[1]);
                 Screens.assertFits(screen);
                 for (GuiTextField field : fields(screen)) {

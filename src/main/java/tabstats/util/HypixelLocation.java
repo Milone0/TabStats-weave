@@ -249,6 +249,16 @@ public final class HypixelLocation {
         }
     }
 
+    /** The map of the game or its pre-game lobby, or null while that is not known. */
+    public static String getMap() {
+        return map;
+    }
+
+    /** The mode the way {@code /locraw} names it, as {@code BEDWARS_EIGHT_TWO}, or null while that is not known. */
+    public static String getMode() {
+        return mode;
+    }
+
     /**
      * The command that queues for another game of the mode being played. {@code /requeue} leaves it to Hypixel to
      * know the mode. Should that not work, {@code /play} names it.
