@@ -730,8 +730,8 @@ The lookup starts a moment after the message, as the listener runs before the li
   (`Rank`, `HypixelRank`) has it: on a click for a higher one the server closes the menu and says so in the chat,
   which ends the run. So without a chosen rank the feature stays off, also when `config.json` says otherwise, and a
   chosen rank that is too high is told in the chat. With nothing left for that rank and every `Daily Reward` saying
-  `You have claimed`, the menu is closed and the chat tells so, with the time the menu gives (it counts down to
-  midnight in New York).
+  `You have claimed` for half a second (two after a click in it), the menu is closed and the chat tells so, with the
+  time the menu gives (it counts down to midnight in New York).
 - **The cards** (`RewardSite`): the link the server writes after a click in the menu is loaded, also if the player clicked. The page
   holds the cards (`window.appData`) and a token (`window.securityToken`) that belongs to its `_csrf` cookie. A card is
   picked with `POST /claim-reward/claim`, as the page's own `app.js` does. Both requests

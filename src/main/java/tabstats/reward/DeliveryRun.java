@@ -42,6 +42,10 @@ final class DeliveryRun {
     static final long ANSWER_MS = 6_000L;
     /** The items of a menu come one by one, and a click changes some of them. */
     static final long CLICK_PAUSE_MS = 1_000L;
+    /** How long the menu has to say that all is claimed, as its items come one by one. */
+    static final long CLAIMED_MS = 500L;
+    /** The same after a click in it: what was clicked is gone until the server answers, and may come back. */
+    static final long CLAIMED_AFTER_CLICK_MS = 2_000L;
     /** The video in front of the cards included. */
     static final long CARDS_MS = 700_000L;
     /** More than anyone has tokens for, in case the end is never noticed. */
@@ -68,6 +72,8 @@ final class DeliveryRun {
     private boolean away;
     private boolean reopening;
     private boolean menuMissing;
+    /** Since when the menu says that all is claimed, or -1. */
+    private long claimedSince = -1L;
     private boolean allClaimed;
     private String nextRewards = "";
 
@@ -130,6 +136,7 @@ final class DeliveryRun {
                 this.away = false;
                 this.reopening = false;
                 this.clickedInMenu = false;
+                this.claimedSince = -1L;
                 this.nextClick = now + CLICK_PAUSE_MS;
             }
         } else if (!this.away) {
@@ -180,6 +187,22 @@ final class DeliveryRun {
     }
 
     private void followMenu(DeliveryMenu menu, long now) {
+        boolean deliveryLeft = menu.delivery(Collections.emptySet(), this.rank) >= 0;
+        if (deliveryLeft || menu.cards() >= 0 || !menu.isDailyClaimed()) {
+            this.claimedSince = -1L;
+        } else {
+            if (this.claimedSince < 0L) {
+                this.claimedSince = now;
+            }
+            if (now - this.claimedSince >= (this.clickedInMenu ? CLAIMED_AFTER_CLICK_MS : CLAIMED_MS)) {
+                this.allClaimed = true;
+                this.nextRewards = menu.nextDaily();
+                enter(State.DONE, now);
+                this.game.close();
+            }
+            return;
+        }
+
         if (now < this.nextClick) {
             return;
         }
@@ -206,20 +229,14 @@ final class DeliveryRun {
             return;
         }
 
-        boolean deliveryLeft = menu.delivery(Collections.emptySet(), this.rank) >= 0;
         if (deliveryLeft && !this.clickedAgain) {
             // The click was lost
             this.clickedAgain = true;
             this.clicked.clear();
             this.nextClick = now + CLICK_PAUSE_MS;
         } else if (this.foundNothing) {
-            this.allClaimed = !deliveryLeft && menu.isDailyClaimed();
-            this.nextRewards = menu.nextDaily();
+            // The menu stays, for the player to see what is left
             enter(State.DONE, now);
-            if (this.allClaimed) {
-                // Else it stays, for the player to see what is left
-                this.game.close();
-            }
         } else {
             this.foundNothing = true;
             this.nextClick = now + CLICK_PAUSE_MS;

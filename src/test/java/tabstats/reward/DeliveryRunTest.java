@@ -379,6 +379,61 @@ class DeliveryRunTest {
         assertEquals("15h 31m", this.run.getNextRewards());
     }
 
+    @Test
+    void theMenuIsClosedHalfASecondAfterItSaysThatAllIsClaimed() {
+        List<String> daily = this.game.items.remove(DAILY);
+        List<String> monthly = this.game.items.remove(MONTHLY);
+        this.game.items.put(CARDS, Arrays.asList("Daily Reward", "You have claimed this reward and have no", "tokens!", "Check back in 15h 31m 0s!"));
+        pass(DeliveryRun.CLAIMED_MS - TICK);
+        // These come late
+        this.game.items.put(DAILY, daily);
+        this.game.items.put(MONTHLY, monthly);
+        pass(DeliveryRun.CLAIMED_MS - TICK);
+        assertTrue(this.game.open);
+        assertEquals(Collections.emptyList(), this.game.clicks, "clicks keep their pause");
+
+        claimAll();
+        pass(DeliveryRun.CLAIMED_MS);
+        assertTrue(this.game.open);
+        pass(TICK);
+        assertFalse(this.game.open);
+        assertTrue(this.run.wasAllClaimed());
+    }
+
+    /** The game takes a clicked item out of the menu by itself, until the server answers. */
+    @Test
+    void anItemThatIsGoneAfterItsClickIsNotTakenForClaimed() {
+        claimAll();
+        List<String> monthly = Arrays.asList("Mystery Dust Delivery", "CLICK TO LOOT!");
+        this.game.items.put(MONTHLY, monthly);
+        while (this.game.clicks.isEmpty()) {
+            pass(TICK);
+        }
+        this.game.items.remove(MONTHLY);
+        pass(1_500L);
+        assertTrue(this.game.open);
+
+        this.game.items.put(MONTHLY, monthly);
+        while (this.game.clicks.size() < 2) {
+            pass(TICK);
+        }
+        claimAll();
+        pass(DeliveryRun.CLAIMED_AFTER_CLICK_MS + TICK);
+        assertFalse(this.game.open);
+        assertTrue(this.run.wasAllClaimed());
+    }
+
+    @Test
+    void aMenuThatSaysSoLateIsStillClosed() {
+        claimAll();
+        List<String> cards = this.game.items.put(CARDS, Arrays.asList("Daily Reward", "Loading"));
+        pass(DeliveryRun.CLICK_PAUSE_MS * 2 - 200L);
+        this.game.items.put(CARDS, cards);
+        pass(DeliveryRun.CLAIMED_MS + TICK);
+        assertFalse(this.game.open);
+        assertTrue(this.run.wasAllClaimed());
+    }
+
     /** As on 2026-12-30: all claimed but what needs a rank the player does not have. */
     @Test
     void ranksThePlayerLacksDoNotKeepItFromBeingAllClaimed() {
