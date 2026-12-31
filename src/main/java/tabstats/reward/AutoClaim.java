@@ -189,7 +189,6 @@ public final class AutoClaim {
     }
 
     private void finish() {
-        Log.info("Delivery Man: " + this.run.getState() + ", his menu: " + this.run.getMenuText());
         if (this.run.wasAllClaimed()) {
             String next = this.run.getNextRewards();
             OwnChat.tell(ChatColor.GREEN + "All rewards for " + ModConfig.getInstance().getRank().getLabel()

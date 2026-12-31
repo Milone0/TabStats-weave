@@ -729,12 +729,12 @@ The lookup starts a moment after the message, as the listener runs before the li
   the menu gives (it counts down to midnight in New York).
 - **The cards** (`RewardSite`): the link the server writes after a click in the menu is loaded, also if the player clicked. The page
   holds the cards (`window.appData`) and a token (`window.securityToken`) that belongs to its `_csrf` cookie. A card is
-  picked with `POST /claim-reward/claim`, as the page's own `app.js` does. Unless the page says `skippable` (a rank), the
+  picked with `POST /claim-reward/claim`, as the page's own `app.js` does. Both requests
+  carry the headers of a browser (Firefox) instead of the mod's name. Unless the page says `skippable` (a rank), the
   mod waits for as long as the video runs. `RewardRanking` decides, then the rarity, then the amount.
 
-The wording of the menu and the chat lines is from game logs of 2026-12-30, except for the daily items while they are
-ready, which is from other projects. Every run writes the text of the whole menu to the game log (`Delivery Man: ...`),
-to look there when something is left behind.
+The wording of the menu and the chat lines is from game logs of 2026-12-30 and 2026-12-31. The server closes the menu
+itself after every reward, so the player opens it once for each.
 
 ### Chat lines of the mod
 

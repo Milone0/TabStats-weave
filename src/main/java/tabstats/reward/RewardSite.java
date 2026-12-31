@@ -7,7 +7,6 @@ import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpUriRequest;
 import tabstats.playerapi.api.Http;
 import tabstats.playerapi.api.Json;
-import tabstats.util.BuildInfo;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
@@ -26,7 +25,8 @@ import java.util.regex.Pattern;
  */
 final class RewardSite {
     static final String URL = "https://rewards.hypixel.net/claim-reward/";
-    private static final String USER_AGENT = "TabStats/" + BuildInfo.VERSION;
+    /** The website gets to see a browser, not the mod: Firefox on Windows. */
+    private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0";
 
     private static final Pattern DATA = Pattern.compile("window\\.appData\\s*=\\s*'([^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+)'");
     private static final Pattern TOKEN = Pattern.compile("window\\.securityToken\\s*=\\s*[\"']([^\"']+)[\"']");
@@ -61,7 +61,9 @@ final class RewardSite {
 
     /** @throws IOException with a message for the player when there is nothing to pick from */
     Offer load(String id) throws IOException {
-        Http.Response response = send(new HttpGet(this.url + id));
+        HttpGet request = new HttpGet(this.url + id);
+        request.setHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        Http.Response response = send(request);
         if (!response.isSuccess()) {
             throw new IOException("the website answered " + response.status);
         }
@@ -116,8 +118,11 @@ final class RewardSite {
 
     /** @throws IOException with a message for the player when the card was not picked */
     void claim(Offer offer, int card) throws IOException {
-        Http.Response response = send(new HttpPost(this.url + "claim?option=" + card + "&id=" + encode(offer.id)
-                + "&activeAd=" + encode(offer.activeAd) + "&_csrf=" + encode(offer.token) + "&watchedFallback=false"));
+        HttpPost request = new HttpPost(this.url + "claim?option=" + card + "&id=" + encode(offer.id)
+                + "&activeAd=" + encode(offer.activeAd) + "&_csrf=" + encode(offer.token) + "&watchedFallback=false");
+        request.setHeader("Accept", "*/*");
+        request.setHeader("Referer", this.url + offer.id);
+        Http.Response response = send(request);
         if (!response.isSuccess()) {
             throw new IOException("the website answered " + response.status + ", the link may have been used already");
         }
@@ -125,6 +130,7 @@ final class RewardSite {
 
     private static Http.Response send(HttpUriRequest request) throws IOException {
         request.setHeader("User-Agent", USER_AGENT);
+        request.setHeader("Accept-Language", "en-US,en;q=0.5");
         return Http.execute(request);
     }
 

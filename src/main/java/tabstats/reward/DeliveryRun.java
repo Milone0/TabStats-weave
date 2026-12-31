@@ -48,7 +48,6 @@ final class DeliveryRun {
     private int cards;
     private boolean picked;
     private boolean linkMissed;
-    private String menuText = "";
     private boolean allClaimed;
     private String nextRewards = "";
 
@@ -75,11 +74,6 @@ final class DeliveryRun {
     /** Whether a delivery was clicked by the run itself. */
     boolean hasClickedDelivery() {
         return !this.clicked.isEmpty();
-    }
-
-    /** What the menu said at the first look; empty when it was closed before. */
-    String getMenuText() {
-        return this.menuText;
     }
 
     /** Whether there was nothing left for the player from the start, as the menu says that all was claimed. */
@@ -135,9 +129,6 @@ final class DeliveryRun {
                 enter(State.STOPPED, now);
             }
             return;
-        }
-        if (this.menuText.isEmpty()) {
-            this.menuText = menu.toString();
         }
 
         int delivery = menu.delivery(this.clicked, this.rank);

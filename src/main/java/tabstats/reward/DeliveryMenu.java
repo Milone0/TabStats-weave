@@ -121,14 +121,4 @@ final class DeliveryMenu {
         }
         return "";
     }
-
-    /** For the log, to find out why something was not picked up. */
-    @Override
-    public String toString() {
-        StringBuilder text = new StringBuilder();
-        for (Item item : this.items) {
-            text.append(text.length() == 0 ? "" : " | ").append(item.slot).append(": ").append(item.text);
-        }
-        return text.toString();
-    }
 }

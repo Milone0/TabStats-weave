@@ -1,5 +1,6 @@
 package tabstats.reward;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,9 +11,12 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,6 +28,8 @@ class RewardSiteTest {
             + "{\"reward\":\"experience\",\"rarity\":\"COMMON\",\"amount\":10000}]";
 
     private final AtomicReference<String> claimed = new AtomicReference<>();
+    /** Every header the website got, as {@code name: value}. */
+    private final List<String> headers = new CopyOnWriteArrayList<>();
     private volatile int claimStatus = 200;
     private HttpServer server;
     private RewardSite site;
@@ -40,6 +46,7 @@ class RewardSiteTest {
     void start() throws IOException {
         this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         this.server.createContext("/claim-reward/3f6c7218", exchange -> {
+            keepHeaders(exchange);
             byte[] body = offer("\"skippable\":true").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Set-Cookie", "_csrf=secret; Path=/");
             exchange.sendResponseHeaders(200, body.length);
@@ -47,6 +54,7 @@ class RewardSiteTest {
             exchange.close();
         });
         this.server.createContext("/claim-reward/claim", exchange -> {
+            keepHeaders(exchange);
             this.claimed.set(exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawQuery()
                     + " " + exchange.getRequestHeaders().getFirst("Cookie"));
             exchange.sendResponseHeaders(this.claimStatus, -1);
@@ -54,6 +62,10 @@ class RewardSiteTest {
         });
         this.server.start();
         this.site = new RewardSite("http://127.0.0.1:" + this.server.getAddress().getPort() + "/claim-reward/");
+    }
+
+    private void keepHeaders(HttpExchange exchange) {
+        exchange.getRequestHeaders().forEach((name, values) -> values.forEach(value -> this.headers.add(name + ": " + value)));
     }
 
     @AfterEach
@@ -67,6 +79,14 @@ class RewardSiteTest {
         assertEquals(3, offer.cards.size());
         this.site.claim(offer, RewardCard.best(offer.cards, new RewardRanking()));
         assertEquals("POST option=2&id=3f6c7218&activeAd=2&_csrf=to%2Fk%2Ben&watchedFallback=false _csrf=secret", this.claimed.get());
+    }
+
+    @Test
+    void theWebsiteSeesABrowserAndNotTheMod() throws IOException {
+        this.site.claim(this.site.load("3f6c7218"), 0);
+        String all = String.join("\n", this.headers);
+        assertEquals(2, this.headers.stream().filter(header -> header.startsWith("User-agent: Mozilla/5.0 ")).count(), all);
+        assertFalse(all.matches("(?is).*(tabstats|java|apache|httpclient).*"), all);
     }
 
     @Test
