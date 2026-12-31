@@ -10,6 +10,7 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.playerapi.ChatRevealedPlayer;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
+import tabstats.playerapi.api.BlacklistTags;
 import tabstats.render.StatsTab;
 import tabstats.util.GameState;
 import tabstats.util.GameTeams;
@@ -84,12 +85,35 @@ public final class TabSnapshot {
                     || listedNames.contains(name.toLowerCase(Locale.ROOT))) {
                 continue;
             }
-
-            HPlayer player = statWorld.getPlayerByIdentity(revealed.getUuid(), name);
-            players.add(ShoutPlayer.of(name, null, false, player, gamemode, !revealed.hasRealProfile()));
+            players.add(read(statWorld, revealed, gamemode));
         }
 
         return new TabSnapshot(Collections.unmodifiableList(players), ownTeam);
+    }
+
+    /**
+     * The players of a pre-game lobby known from the chat alone. The others its tab lists are the
+     * player's own party, or have made-up names.
+     */
+    public static List<ShoutPlayer> revealed(String gamemode) {
+        TabStats tabStats = TabStats.getTabStats();
+        StatWorld statWorld = tabStats == null ? null : tabStats.getStatWorld();
+        List<ShoutPlayer> players = new ArrayList<>();
+        if (statWorld != null) {
+            for (ChatRevealedPlayer revealed : statWorld.getChatRevealedPlayers()) {
+                if (revealed.getName() != null && revealed.getUuid() != null) {
+                    String identity = revealed.getUuid().toString();
+                    players.add(read(statWorld, revealed, gamemode)
+                            .withTags(BlacklistTags.kindsOf(identity), BlacklistTags.describe(identity)));
+                }
+            }
+        }
+        return players;
+    }
+
+    private static ShoutPlayer read(StatWorld statWorld, ChatRevealedPlayer revealed, String gamemode) {
+        HPlayer player = statWorld.getPlayerByIdentity(revealed.getUuid(), revealed.getName());
+        return ShoutPlayer.of(revealed.getName(), null, false, player, gamemode, !revealed.hasRealProfile());
     }
 
     public List<ShoutPlayer> getPlayers() {

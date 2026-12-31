@@ -141,7 +141,7 @@ public class NameCompletionListener {
         KnownNames.get().meet(players, game.getStartedAt(), game.sawStart());
     }
 
-    /** Asks for the party once after joining Hypixel, then for the friends, page by page. */
+    /** Asks for the party once after joining Hypixel, then for the friends, page by page, those for name completion only. */
     private void ask(Minecraft mc, long now) {
         if (GameState.get().getWorldId() != this.worldId) {
             this.worldId = GameState.get().getWorldId();
@@ -149,7 +149,9 @@ public class NameCompletionListener {
         }
         FriendList friends = FriendList.get();
         friends.followAccount(SessionStats.account());
-        if (!isOn() || now - this.joinedAt < JOIN_GRACE_MS) {
+        // Auto requeue has to know the party as well, not to leave a lobby because of it
+        boolean partyNeeded = isOn() || ModConfig.getInstance().getRequeueSettings().isEnabled();
+        if (!partyNeeded || now - this.joinedAt < JOIN_GRACE_MS) {
             return;
         }
 
@@ -164,6 +166,9 @@ public class NameCompletionListener {
                     this.partyAsked = false;
                 }
             });
+            return;
+        }
+        if (!isOn()) {
             return;
         }
 

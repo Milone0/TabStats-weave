@@ -126,6 +126,11 @@ public final class KnownNames {
         }
     }
 
+    /** Whether a player is known to be in the party. */
+    public boolean isInParty(String name) {
+        return this.party.stream().anyMatch(name::equalsIgnoreCase);
+    }
+
     /** Takes over the party as the server listed it; empty when there is none. */
     public void setParty(Collection<String> members) {
         this.party.clear();

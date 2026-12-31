@@ -147,4 +147,12 @@ class BlacklistTagsTest {
         assertEquals(BlacklistTags.normalize("AAAA-bbbb"), BlacklistTags.normalize("aaaabbbb"));
         assertNull(BlacklistTags.normalize("  "));
     }
+
+    @Test
+    void everyTagIsDescribedWithItsSourceAndReason() {
+        assertEquals("Caution (Urchin: seen in game), Sniper (Xadia: reason)", BlacklistTags.describe(Arrays.asList(
+                BlacklistTags.urchinHit(Collections.singletonList(urchin(UrchinReportType.CAUTION))),
+                BlacklistTags.xadiaHit(Collections.singletonList(xadia("sniper", true))))));
+        assertEquals("", BlacklistTags.describe(Collections.emptyList()));
+    }
 }

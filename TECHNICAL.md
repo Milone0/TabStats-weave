@@ -576,7 +576,7 @@ start banner to pass, and up to 12 s for everyone's stats. What it adds to a sho
 - In Solo it stays quiet unless *In Solo* is on, since there is no team chat there. The team size
   comes from `/locraw`; without one, a game in which nobody shares a team counts as Solo.
 - With *tagged players only* the rules do not matter, just the blacklist tags picked in
-  `ShoutTagsGui` - by default every cheater and sniper tag. It then waits for the tags as well
+  `RuleTagsGui` - by default every cheater and sniper tag. It then waits for the tags as well
   as the stats, and each line has just team, name and the most serious tag, spelled out:
   `Red: Hans Closet Cheater`.
 
@@ -764,6 +764,32 @@ opens the menu is from a test in a game's lobby on 2026-12-30.
 
 The wording of the chat lines is from game logs up to 2026-12-31, but for that of an empty friends list and of a removed
 friend, which are guesses.
+
+### Quality of Life: auto requeue
+
+`AutoRequeueListener` (`AutoRequeue` in `config.json`, off by default) queues for another game while a player to get away
+from waits in the same pre-game lobby. Who that is, `RequeueSettings` tells. It shares `PlayerRules` with `ShoutSettings`,
+and its screen shares `RulesGui`, but the values are its own. With no minimum set nobody counts as good, or no lobby would do.
+
+- **Where**: only while `GameState` says `LOBBY`, and not from 1.5 s before the countdown runs out (`LobbyParties.isStarting`), as
+  the command might arrive after the start. After that SkyWars players sit in their cages before a line tells of the start.
+  `We don't have enough players! Start cancelled.` lifts it. Once a game was seen in a world,
+  nothing is sent there any more.
+- **Who**: only players the chat revealed (`TabSnapshot.revealed`). The tab of such a lobby lists the own party, and strangers
+  under made-up names. The party is left out, as `KnownNames` and `LobbyParties` know it (also
+  nicked: whoever writes under the name of their join line is no stranger); for that `/party list` is sent once
+  after joining Hypixel also when name completion is off.
+  Their tags are read from `BlacklistTags` directly: the stats bring them along in Bed Wars only. Quit lines carry made-up names,
+  so somebody who left still counts until the lobby is left.
+- **How**: `/requeue`, a command of Hypixel itself (no official page names it, but forum posts of 2025 and 2026 do, and other
+  overlays send it from pre-game lobbies; `/rq` is only an alias of some mods). If the player is still there 4 s later,
+  `/play <mode>` with the mode from `/locraw`, such as `bedwars_eight_two`. Then it gives up on that lobby.
+- **Reason**: written into the player's own chat 1 s after the new lobby is reached: name, stats (those shown in the tab, and those a rule
+  can be about), then every tag with its source and reason.
+
+Stored under `AutoRequeue`: `Enabled`, `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
+
+Not tried in a game yet.
 
 ### Chat lines of the mod
 

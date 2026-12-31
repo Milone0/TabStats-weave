@@ -205,6 +205,15 @@ Every row does the same thing, each command for its own gamemode.
   Tab again puts in the next name that fits what you typed. It takes the place of the Tab of Lunar and the server in the
   chat: when the mod knows no name, nothing happens. For this the mod sends a hidden `/party list` when you join Hypixel, and
   reads who of your friends is online.
+  **Auto Requeue** (off by default) leaves a pre-game lobby for another game of the same mode when a player you do not
+  want to meet is in it. Its name opens the settings, which work like those of auto shout but are kept apart: good players by a
+  minimum per stat, or **Tagged only** by blacklist tags. It never leaves a running game, nor does anything in other lobbies.
+  In the new lobby your chat says why, only for you: `RQ because of Hans: STAR:512 FKDR:12.3 | Sniper (Urchin: ...)`.
+  Hypixel hides who is in the lobby, so **only players who write in its chat are recognised**. Your party never
+  counts; in a party, only its leader can queue. An open chat or menu holds it back.
+  For this the mod sends the hidden `/party list` too, even with Name Completion off. The mod
+  cannot tell when somebody who wrote leaves again, so it may leave a lobby they are no longer in.
+  This is automation as well: use it at your own risk.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 
 In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small

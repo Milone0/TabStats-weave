@@ -4,13 +4,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import tabstats.config.ModConfig;
-import tabstats.config.ShoutSettings;
+import tabstats.config.PlayerRules;
 import tabstats.config.TagKind;
 import tabstats.playerapi.api.BlacklistTags;
 import tabstats.util.ChatColor;
 
-/** Which blacklist tags auto shout reports while it is set to tagged players only. */
-public class ShoutTagsGui extends GuiScreen {
+/** Which blacklist tags count for {@link PlayerRules} that are set to tagged players only. */
+public class RuleTagsGui extends GuiScreen {
     private static final int ID_DONE = 0;
     /** Tag i is switched by TAG_ID_BASE + i. */
     private static final int TAG_ID_BASE = 100;
@@ -21,14 +21,17 @@ public class ShoutTagsGui extends GuiScreen {
     private static final int ROW_STRIDE = 24;
 
     private final GuiScreen parent;
+    private final PlayerRules rules;
+    private final String title;
+    private final String hint;
     private int top;
 
-    public ShoutTagsGui(GuiScreen parent) {
+    /** @param hint says what happens to players with such a tag */
+    RuleTagsGui(GuiScreen parent, PlayerRules rules, String title, String hint) {
         this.parent = parent;
-    }
-
-    private static ShoutSettings settings() {
-        return ModConfig.getInstance().getShoutSettings();
+        this.rules = rules;
+        this.title = title;
+        this.hint = hint;
     }
 
     @Override
@@ -58,7 +61,7 @@ public class ShoutTagsGui extends GuiScreen {
         int index = button.id - TAG_ID_BASE;
         if (index >= 0 && index < TagKind.values().length) {
             TagKind kind = TagKind.values()[index];
-            settings().setAutoTag(kind, !settings().isAutoTag(kind));
+            this.rules.setAutoTag(kind, !this.rules.isAutoTag(kind));
             ModConfig.getInstance().save();
             button.displayString = label(kind);
         }
@@ -76,15 +79,15 @@ public class ShoutTagsGui extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        drawCenteredString(this.fontRendererObj, "Auto Shout Tags", this.width / 2, this.top - 34, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, this.title, this.width / 2, this.top - 34, 0xFFFFFF);
         String hint = BlacklistTags.anyActive()
-                ? ChatColor.GRAY + "Players with one of these tags are reported:"
+                ? ChatColor.GRAY + this.hint
                 : ChatColor.RED + "No blacklist is on - turn one on under Blacklists";
         drawCenteredString(this.fontRendererObj, hint, this.width / 2, this.top - 16, 0xFFFFFF);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
-    private static String label(TagKind kind) {
-        return kind.getDisplayName() + ": " + Labels.onOff(settings().isAutoTag(kind));
+    private String label(TagKind kind) {
+        return kind.getDisplayName() + ": " + Labels.onOff(this.rules.isAutoTag(kind));
     }
 }

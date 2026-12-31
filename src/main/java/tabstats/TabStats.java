@@ -4,6 +4,7 @@ import tabstats.command.GameStatsCommand;
 import tabstats.command.TabStatsCommand;
 import tabstats.config.ModConfig;
 import tabstats.listener.AutoClaimListener;
+import tabstats.listener.AutoRequeueListener;
 import tabstats.listener.AutoShoutListener;
 import tabstats.listener.BedAlertListener;
 import tabstats.listener.ObsidianAlertListener;
@@ -50,7 +51,7 @@ public class TabStats implements ModInitializer {
         this.registerListeners(new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
                 new InputListener(), new AutoShoutListener(), new BedAlertListener(),
                 new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener(),
-                new NameCompletionListener());
+                new NameCompletionListener(), new AutoRequeueListener());
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 

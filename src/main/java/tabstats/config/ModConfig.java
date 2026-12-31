@@ -38,6 +38,7 @@ import java.util.regex.Pattern;
 
 import static tabstats.config.ModConfigNames.APIKEY;
 import static tabstats.config.ModConfigNames.AUTO_CLAIM;
+import static tabstats.config.ModConfigNames.AUTO_REQUEUE;
 import static tabstats.config.ModConfigNames.BED_ALERT;
 import static tabstats.config.ModConfigNames.MENTION_STATS;
 import static tabstats.config.ModConfigNames.NAME_COMPLETION;
@@ -90,6 +91,7 @@ public class ModConfig {
     private volatile StatsSource statsSource = StatsSource.BORDIC;
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
+    private final RequeueSettings requeueSettings = new RequeueSettings();
     private long configLastLoaded = -1L;
     /** What config.json held when it was last read or written; null when that was no valid JSON. */
     private JsonObject onDisk;
@@ -347,6 +349,11 @@ public class ModConfig {
         return this.shoutSettings;
     }
 
+    /** Whether, and because of whom, a pre-game lobby is left for another one. Edited through the /tabstats GUI. */
+    public RequeueSettings getRequeueSettings() {
+        return this.requeueSettings;
+    }
+
     /**
      * Takes over keys edited in config.json by hand, except for those set in the menu since.
      *
@@ -420,7 +427,7 @@ public class ModConfig {
      */
     private JsonObject merged(JsonObject current) {
         JsonObject merged = merge(this.lastInUse, current, this.onDisk);
-        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, TAB_SORT, SHOUT, NICKS}) {
+        for (ModConfigNames group : new ModConfigNames[]{STAT_COLUMNS, TAB_SORT, SHOUT, AUTO_REQUEUE, NICKS}) {
             String name = group.toString();
             merged.add(name, merge(getJsonObject(this.lastInUse, group), current.getAsJsonObject(name),
                     getJsonObject(this.onDisk, group)));
@@ -478,6 +485,7 @@ public class ModConfig {
         map.put(STAT_COLUMNS.toString(), this.statColumns.toSerializable());
         map.put(TAB_SORT.toString(), this.statColumns.sortToSerializable());
         map.put(SHOUT.toString(), this.shoutSettings.toSerializable());
+        map.put(AUTO_REQUEUE.toString(), this.requeueSettings.toSerializable());
         return Handler.getGson().toJsonTree(map).getAsJsonObject();
     }
 
@@ -571,6 +579,7 @@ public class ModConfig {
         statColumns.loadFrom(getJsonObject(config, STAT_COLUMNS));
         statColumns.loadSortFrom(getJsonObject(config, TAB_SORT));
         shoutSettings.loadFrom(getJsonObject(config, SHOUT));
+        requeueSettings.loadFrom(getJsonObject(config, AUTO_REQUEUE));
         configLastLoaded = modified;
         onDisk = salvaged ? null : config;
         lastInUse = inUse();

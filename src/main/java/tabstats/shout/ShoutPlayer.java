@@ -9,6 +9,7 @@ import tabstats.util.StatFormatting;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -103,6 +104,20 @@ public final class ShoutPlayer {
                 Collections.<String, Double>emptyMap(), null, Collections.<TagKind>emptySet(), null);
     }
 
+    /**
+     * The same player with what the blacklists have on them. The stats bring the tag along in Bed Wars only,
+     * and not before they are there.
+     *
+     * @param tags all of them spelled out
+     */
+    ShoutPlayer withTags(Set<TagKind> kinds, String tags) {
+        if (kinds.isEmpty()) {
+            return this;
+        }
+        State known = this.state == State.NICKED ? State.NICKED : State.DONE;
+        return new ShoutPlayer(this.name, this.team, this.self, known, this.shown, this.numbers, tags, kinds, tags);
+    }
+
     private static boolean hasTag(String tag) {
         return tag != null && !tag.isEmpty() && !"-".equals(tag);
     }
@@ -151,6 +166,34 @@ public final class ShoutPlayer {
     /** Just the name and the tag, spelled out: {@code Hans Closet Cheater}. For players reported because of it. */
     public String describeTag() {
         return this.tagName == null ? describe() : this.name + " " + ShoutText.plain(this.tagName);
+    }
+
+    /** The stats the tab shows, without the tag, and those of {@code more} it does not; empty without any. */
+    public String describeStats(String... more) {
+        List<String> stats = new ArrayList<>();
+        Set<String> keys = new HashSet<>();
+        for (String stat : this.shown) {
+            String key = stat.substring(0, stat.indexOf(':'));
+            if (!"TAG".equals(key)) {
+                stats.add(stat);
+                keys.add(key);
+            }
+        }
+        for (String key : more) {
+            Double number = this.numbers.get(key);
+            if (number != null && keys.add(key)) {
+                stats.add(key + ":" + (number == Math.rint(number) ? Long.toString(number.longValue()) : number.toString()));
+            }
+        }
+        return String.join(" ", stats);
+    }
+
+    /** What makes the player {@link #isFlagged flagged}: a nick, or the tag spelled out. Empty for nothing. */
+    public String describeFlag() {
+        if (this.tagName != null) {
+            return ShoutText.plain(this.tagName);
+        }
+        return this.state == State.NICKED ? "Nicked" : "";
     }
 
     /**

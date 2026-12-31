@@ -249,6 +249,25 @@ public final class HypixelLocation {
         }
     }
 
+    /**
+     * The command that queues for another game of the mode being played. {@code /requeue} leaves it to Hypixel to
+     * know the mode. Should that not work, {@code /play} names it.
+     *
+     * @param again whether {@code /requeue} was tried already
+     */
+    public static String queueCommand(boolean again) {
+        String play = again ? playCommandFor(mode) : null;
+        return play == null ? "/requeue" : play;
+    }
+
+    /**
+     * {@code /play} takes the modes the way {@code /locraw} names them, {@code bedwars_eight_one} or {@code solo_normal}. Null when
+     * the mode is not known.
+     */
+    static String playCommandFor(String mode) {
+        return mode == null ? null : "/play " + mode.toLowerCase(Locale.ROOT);
+    }
+
     /** A short summary of the current location, for the debug output of {@code /tabstats}. */
     public static String describe() {
         if (!resolved) {

@@ -419,4 +419,37 @@ class LobbyPartiesTest {
         assertEquals(Collections.singletonList("Aqualotial"), this.parties.takeOwnPartyNames(
                 2, LobbyPartiesTest::isSelf, 200 + LATER + LobbyParties.SETTLE_MS, "Aqualotial"::equals));
     }
+
+    @Test
+    void aLobbyIsStartingFromTheEndOfItsCountdownOn() {
+        LobbyParties lobby = new LobbyParties();
+        lobby.offer("Hans has joined (3/8)!", false, name -> false, 1_000L);
+        assertFalse(lobby.isStarting(1_000L), "no countdown yet");
+        lobby.offer("The game starts in 5 seconds!", false, name -> false, 10_000L);
+        assertFalse(lobby.isStarting(13_000L));
+        assertTrue(lobby.isStarting(14_000L), "a command would come too late");
+        assertTrue(lobby.isStarting(25_000L), "in the cages of SkyWars");
+        lobby.offer("We don't have enough players! Start cancelled.", false, name -> false, 26_000L);
+        assertFalse(lobby.isStarting(26_000L));
+        lobby.offer("The game starts in 1 second!", false, name -> false, 30_000L);
+        lobby.reset();
+        assertFalse(lobby.isStarting(40_000L));
+    }
+
+    @Test
+    void whoWritesUnderTheNameTheyJoinedWithIsOfTheOwnParty() {
+        // Three who queue for teams of two: no team of theirs can be told, but they are no strangers
+        line("Milone0 has joined (6/16)!", 0);
+        line("Friend has joined (7/16)!", 10);
+        line("Other has joined (8/16)!", 20);
+        line("LateNick has joined (9/16)!", 20_000);
+        scrambled("Xy12 has joined (10/16)!", 30_000);
+        ownParty(2, 30_000 + LATER);
+        assertTrue(this.parties.isOwnParty("friend"));
+        assertTrue(this.parties.isOwnParty("LateNick"));
+        assertFalse(this.parties.isOwnParty("Xy12"));
+        assertFalse(this.parties.isOwnParty("Stranger"));
+        this.parties.reset();
+        assertFalse(this.parties.isOwnParty("Friend"));
+    }
 }

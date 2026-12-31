@@ -12,6 +12,7 @@ public enum ModConfigNames {
     MENTION_STATS("MentionStats"),
     NAME_COMPLETION("NameCompletion"),
     AUTO_CLAIM("AutoClaimReward"),
+    AUTO_REQUEUE("AutoRequeue"),
     RANK("Rank"),
     REWARD_RANKING("RewardRanking"),
     NICKS("Nicks"),

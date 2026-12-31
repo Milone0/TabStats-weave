@@ -143,6 +143,26 @@ public final class BlacklistTags {
         return worst == null ? null : ChatColor.stripColor(worst.chatLabel);
     }
 
+    /** Every tag the active sources have on a player so far, with its source and reason, in plain text; empty for none. */
+    public static String describe(String identity) {
+        String normalized = normalize(identity);
+        if (normalized == null) {
+            return "";
+        }
+
+        List<TagSource> active = ModConfig.getInstance().getActiveTagSources();
+        return describe(combine(normalized, active, answersFor(normalized, active)).hits);
+    }
+
+    static String describe(List<Hit> hits) {
+        List<String> tags = new ArrayList<>();
+        for (Hit hit : hits) {
+            tags.add(ChatColor.stripColor(hit.chatLabel) + " (" + hit.source.getDisplayName()
+                    + (hit.reason.isEmpty() ? "" : ": " + ChatColor.stripColor(hit.reason)) + ")");
+        }
+        return String.join(", ", tags);
+    }
+
     static Set<TagKind> kinds(Map<TagSource, Answer> answers) {
         Set<TagKind> kinds = EnumSet.noneOf(TagKind.class);
         for (Answer answer : answers.values()) {

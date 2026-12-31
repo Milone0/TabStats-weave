@@ -8,7 +8,9 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownNamesTest {
     private static final Collection<String> NONE = Collections.emptyList();
@@ -123,5 +125,13 @@ class KnownNamesTest {
         assertEquals("Hans123", complete("han"));
         assertNull(complete("m"));
         assertEquals(Arrays.asList("Friend1"), this.names.complete("fr", NONE, Arrays.asList("Friend1"), "Me"::equals, 0L));
+    }
+
+    @Test
+    void thePartyIsKnownInAnyCase() {
+        KnownNames names = new KnownNames();
+        names.setParty(Arrays.asList("Hans"));
+        assertTrue(names.isInParty("hans"));
+        assertFalse(names.isInParty("Klaus"));
     }
 }

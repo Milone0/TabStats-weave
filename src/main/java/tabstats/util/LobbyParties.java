@@ -55,7 +55,11 @@ public final class LobbyParties {
     private static final Pattern QUIT = Pattern.compile("^([A-Za-z0-9_]{1,16}) has quit!$");
 
     /** Tells of a pre-game lobby when the mod was switched on in one that nobody joins any more. */
-    private static final Pattern COUNTDOWN = Pattern.compile("^The game starts in \\d+ seconds?!$");
+    private static final Pattern COUNTDOWN = Pattern.compile("^The game starts in (\\d+) seconds?!$");
+    /** The whole line is "We don't have enough players! Start cancelled." */
+    private static final Pattern CANCELLED = Pattern.compile("^We don't have enough players!.*");
+    /** A command sent this shortly before the start may arrive after it. */
+    static final long START_MARGIN_MS = 1_500L;
 
     private static final LobbyParties INSTANCE = new LobbyParties();
 
@@ -74,6 +78,8 @@ public final class LobbyParties {
     private final List<Integer> changes = new ArrayList<>();
     /** The other members of the player's own party, as their join lines named them. */
     private final Set<String> ownParty = new HashSet<>();
+    /** Everybody whose join line was readable. Of those who write under that name, only the own party is among them. */
+    private final Set<String> joined = new HashSet<>();
     /** How many join lines arrived together with the player's own, the player included. */
     private int ownBurstSize;
     /** The player's own group as the join lines spelled it, in their order, the player included. */
@@ -99,6 +105,8 @@ public final class LobbyParties {
     private long lastQuitAt;
     /** Whether join lines or the countdown have been seen since the last reset, which means a pre-game lobby. */
     private boolean waiting;
+    /** When the countdown runs out, or 0 while there is none. */
+    private long startsAt;
     /** The world the counts belong to. Weak, or one left while the mod is off would stay in memory. */
     private WeakReference<Object> world = new WeakReference<>(null);
     /** Until when a join line may be the player's own, 0 once the lobby that was entered is gone. */
@@ -144,6 +152,8 @@ public final class LobbyParties {
         this.lastQuitAt = 0L;
         this.lastJoinAt = 0L;
         this.waiting = false;
+        this.startsAt = 0L;
+        this.joined.clear();
     }
 
     /**
@@ -174,8 +184,12 @@ public final class LobbyParties {
             return;
         }
 
-        if (COUNTDOWN.matcher(line).matches()) {
+        Matcher countdown = COUNTDOWN.matcher(line);
+        if (countdown.matches()) {
             this.waiting = true;
+            this.startsAt = now + Integer.parseInt(countdown.group(1)) * 1_000L;
+        } else if (CANCELLED.matcher(line).matches()) {
+            this.startsAt = 0L;
         }
     }
 
@@ -185,6 +199,9 @@ public final class LobbyParties {
         closeQuitRunIfOver(now);
 
         String key = key(name);
+        if (!scrambled) {
+            this.joined.add(key);
+        }
         if (this.ownParty.contains(key)) {
             /* One of the player's own party, back again: not a stranger party, and worth showing again. */
             this.ownAway.remove(key);
@@ -268,6 +285,14 @@ public final class LobbyParties {
     }
 
     /**
+     * Whether the countdown has run out, or is about to. SkyWars players are in their cages then, before
+     * anything else tells of the start.
+     */
+    public boolean isStarting(long now) {
+        return this.startsAt != 0L && now >= this.startsAt - START_MARGIN_MS;
+    }
+
+    /**
      * The other members of the player's own party, each handed out once - again after they quit
      * and came back. The pre-game lobby gives them no usable tab entry when they are nicked, but
      * their join line, unlike a stranger's, carries the name they play under.
@@ -306,6 +331,14 @@ public final class LobbyParties {
         List<String> names = new ArrayList<>(this.ownPartyToReveal);
         this.ownPartyToReveal.clear();
         return names;
+    }
+
+    /**
+     * Whether somebody who wrote in this lobby is of the player's own party, also when they came later or are
+     * nicked. The join line of a stranger has a made-up name, never the one they write under.
+     */
+    public boolean isOwnParty(String name) {
+        return this.joined.contains(key(name));
     }
 
     /** The keys of the own group from its first listed member to its last, or none past a team. */

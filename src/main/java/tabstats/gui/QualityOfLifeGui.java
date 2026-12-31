@@ -15,9 +15,11 @@ public class QualityOfLifeGui extends GuiScreen {
     private static final int ID_CLAIM = 2;
     private static final int ID_CLAIM_TOGGLE = 3;
     private static final int ID_COMPLETION = 4;
+    private static final int ID_REQUEUE = 5;
+    private static final int ID_REQUEUE_TOGGLE = 6;
 
     /** How many settings there are, each a button plus the line under it that says what it does. */
-    private static final int ROWS = 3;
+    private static final int ROWS = 4;
     private static final int WIDTH = 200;
     private static final int TOGGLE_WIDTH = 46;
     private static final int GAP = 4;
@@ -28,6 +30,8 @@ public class QualityOfLifeGui extends GuiScreen {
     private int top;
     private GuiButton claimButton;
     private GuiButton claimToggle;
+    private GuiButton requeueButton;
+    private GuiButton requeueToggle;
 
     public QualityOfLifeGui(GuiScreen parent) {
         this.parent = parent;
@@ -51,6 +55,13 @@ public class QualityOfLifeGui extends GuiScreen {
         this.buttonList.add(this.claimToggle);
         labelClaim(ModConfig.getInstance());
         this.buttonList.add(new GuiButton(ID_COMPLETION, left, this.top + 2 * ROW_STRIDE, WIDTH, ROW_HEIGHT, completionLabel(ModConfig.getInstance())));
+
+        int requeueY = this.top + 3 * ROW_STRIDE;
+        this.requeueButton = new GuiButton(ID_REQUEUE, left, requeueY, nameWidth, ROW_HEIGHT, "");
+        this.requeueToggle = new GuiButton(ID_REQUEUE_TOGGLE, left + nameWidth + GAP, requeueY, TOGGLE_WIDTH, ROW_HEIGHT, "");
+        this.buttonList.add(this.requeueButton);
+        this.buttonList.add(this.requeueToggle);
+        labelRequeue(ModConfig.getInstance());
         this.buttonList.add(new GuiButton(ID_DONE, left, this.top + ROWS * ROW_STRIDE, WIDTH, ROW_HEIGHT, "Done"));
     }
 
@@ -72,6 +83,13 @@ public class QualityOfLifeGui extends GuiScreen {
             case ID_COMPLETION:
                 cfg.setNameCompletionEnabled(!cfg.isNameCompletionEnabled());
                 button.displayString = completionLabel(cfg);
+                break;
+            case ID_REQUEUE:
+                Minecraft.getMinecraft().displayGuiScreen(new AutoRequeueGui(this));
+                return;
+            case ID_REQUEUE_TOGGLE:
+                cfg.getRequeueSettings().setEnabled(!cfg.getRequeueSettings().isEnabled());
+                labelRequeue(cfg);
                 break;
             case ID_DONE:
                 Minecraft.getMinecraft().displayGuiScreen(this.parent);
@@ -99,6 +117,7 @@ public class QualityOfLifeGui extends GuiScreen {
         drawHint("Stats of whoever writes your name in a main lobby", this.top);
         drawHint("Open the Delivery Man once to pick up all rewards", this.top + ROW_STRIDE);
         drawHint("Names in gray while you type, Tab fills them in", this.top + 2 * ROW_STRIDE);
+        drawHint("Leaves a pre-game lobby with good or tagged players", this.top + 3 * ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
         // Drawn last, on top of everything
         if (!this.claimToggle.enabled && this.claimToggle.isMouseOver()) {
@@ -117,6 +136,12 @@ public class QualityOfLifeGui extends GuiScreen {
         // Grayed out by the game, without the colour of its own that would hide it
         this.claimToggle.enabled = cfg.getRank() != null;
         this.claimToggle.displayString = this.claimToggle.enabled ? Labels.onOff(on) : "Off";
+    }
+
+    private void labelRequeue(ModConfig cfg) {
+        boolean on = cfg.getRequeueSettings().isEnabled();
+        this.requeueButton.displayString = (on ? ChatColor.GREEN.toString() : "") + "Auto Requeue";
+        this.requeueToggle.displayString = Labels.onOff(on);
     }
 
     private static String mentionLabel(ModConfig cfg) {

@@ -35,8 +35,8 @@ class ShoutSettingsGuiTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<GuiTextField> fields(ShoutSettingsGui screen) throws ReflectiveOperationException {
-        Field fields = ShoutSettingsGui.class.getDeclaredField("fields");
+    private static List<GuiTextField> fields(RulesGui screen) throws ReflectiveOperationException {
+        Field fields = RulesGui.class.getDeclaredField("fields");
         fields.setAccessible(true);
         return (List<GuiTextField>) fields.get(screen);
     }
@@ -55,13 +55,15 @@ class ShoutSettingsGuiTest {
     @Test
     void everythingFitsOnTheSmallestScreens() throws ReflectiveOperationException {
         for (int[] size : new int[][]{{320, 240}, {427, 240}, {480, 270}, {960, 540}}) {
-            ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), size[0], size[1]);
-            Screens.assertFits(screen);
-            for (GuiTextField field : fields(screen)) {
-                for (GuiButton button : Screens.buttons(screen)) {
-                    boolean apart = field.yPosition + 18 <= button.yPosition || button.yPosition + 20 <= field.yPosition
-                            || field.xPosition + 60 <= button.xPosition || button.xPosition + button.getButtonWidth() <= field.xPosition;
-                    assertTrue(apart, button.displayString + " covers a field");
+            for (RulesGui screen : new RulesGui[]{new ShoutSettingsGui(null), new AutoRequeueGui(null)}) {
+                Screens.open(screen, size[0], size[1]);
+                Screens.assertFits(screen);
+                for (GuiTextField field : fields(screen)) {
+                    for (GuiButton button : Screens.buttons(screen)) {
+                        boolean apart = field.yPosition + 18 <= button.yPosition || button.yPosition + 20 <= field.yPosition
+                                || field.xPosition + 60 <= button.xPosition || button.xPosition + button.getButtonWidth() <= field.xPosition;
+                        assertTrue(apart, button.displayString + " covers a field");
+                    }
                 }
             }
         }
