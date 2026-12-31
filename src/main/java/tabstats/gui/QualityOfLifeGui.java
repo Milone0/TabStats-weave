@@ -91,7 +91,7 @@ public class QualityOfLifeGui extends GuiScreen {
         this.drawDefaultBackground();
         drawCenteredString(this.fontRendererObj, "Quality of Life", this.width / 2, this.top - 24, 0xFFFFFF);
         drawHint("Stats of whoever writes your name in a main lobby", this.top);
-        drawHint("Clicks your rewards when you open the Delivery Man", this.top + ROW_STRIDE);
+        drawHint("Open the Delivery Man once to pick up all rewards", this.top + ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
         // Drawn last, on top of everything
         if (!this.claimToggle.enabled && this.claimToggle.isMouseOver()) {

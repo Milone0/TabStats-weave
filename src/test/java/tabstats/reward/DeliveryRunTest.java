@@ -25,6 +25,15 @@ class DeliveryRunTest {
         final TreeMap<Integer, List<String>> items = new TreeMap<>();
         final List<Integer> clicks = new ArrayList<>();
         boolean open = true;
+        boolean closedByServer;
+        /** Whether the menu comes when asked for, and whether another screen is in its way. */
+        boolean opens = true;
+        boolean busy;
+        int opened;
+        /** As on Hypixel: a click picks the reward up and closes the menu. */
+        boolean closesOnClick;
+        /** How many clicks do nothing, but for closing the menu. */
+        int lostClicks;
 
         FakeGame() {
             this.items.put(MONTHLY, Arrays.asList("\u00a7aMystery Dust Delivery", "Your FREE monthly 25 Mystery Dust", "for December has arrived!", "Requires MVP", "CLICK TO LOOT!"));
@@ -51,6 +60,35 @@ class DeliveryRunTest {
         @Override
         public void click(int slot) {
             this.clicks.add(slot);
+            this.closedByServer = this.closesOnClick;
+            if (this.closesOnClick) {
+                this.open = false;
+                if (this.lostClicks > 0) {
+                    this.lostClicks--;
+                } else if (slot != CARDS) {
+                    this.items.put(slot, this.items.get(LOCKED));
+                }
+            }
+        }
+
+        @Override
+        public boolean isClosedByServer() {
+            return this.closedByServer;
+        }
+
+        @Override
+        public boolean open() {
+            if (this.busy) {
+                return false;
+            }
+            this.opened++;
+            this.open = this.opens;
+            return true;
+        }
+
+        @Override
+        public void close() {
+            this.open = false;
         }
     }
 
@@ -93,12 +131,80 @@ class DeliveryRunTest {
         pass(40_000L);
         this.run.onCards(true, this.now);
         untilCards();
-        pass(DeliveryRun.ANSWER_MS + 2 * TICK);
+        assertEquals(Arrays.asList(MONTHLY, DAILY, CARDS, CARDS), this.game.clicks);
+        pass(30_000L);
+
+        // None of it goes away here, so all of it is tried once more
+        assertEquals(DeliveryRun.State.DONE, this.run.getState());
+        assertEquals(Arrays.asList(MONTHLY, DAILY, CARDS, CARDS, CARDS, MONTHLY, DAILY), this.game.clicks);
+        assertTrue(this.game.open, "the menu does not say that all is claimed");
+        assertFalse(this.run.wasAllClaimed());
+    }
+
+    /** As on 2026-12-31, when the player had to open the menu for each of them. */
+    @Test
+    void theMenuIsOpenedAgainUntilNothingIsLeft() {
+        this.game.closesOnClick = true;
+        untilCards();
+        this.run.onLink(this.now);
+        pass(40_000L);
+        assertEquals(DeliveryRun.State.CARDS, this.run.getState());
+        assertEquals(2, this.game.opened, "not while a card is being picked");
+        this.game.items.put(CARDS, Arrays.asList("Daily Reward", "You have claimed this reward but have 1", "tokens!", "Click to use a token!"));
+        this.run.onCards(true, this.now);
+        untilCards();
+        this.run.onLink(this.now);
+        claimAll();
+        this.run.onCards(true, this.now);
+        pass(6_000L);
 
         assertEquals(DeliveryRun.State.DONE, this.run.getState());
         assertEquals(Arrays.asList(MONTHLY, DAILY, CARDS, CARDS), this.game.clicks);
-        assertTrue(this.game.open, "it is the player's to close");
-        assertFalse(this.run.wasAllClaimed());
+        assertEquals(4, this.game.opened);
+        assertTrue(this.run.wasAllClaimed());
+        assertTrue(this.run.hasClicked());
+        assertFalse(this.game.open);
+    }
+
+    @Test
+    void theMenuIsNotOpenedAgainWhenThePlayerClosesIt() {
+        // The server closes something before anything was clicked
+        this.game.closedByServer = true;
+        this.game.open = false;
+        pass(10_000L);
+        assertEquals(DeliveryRun.State.STOPPED, this.run.getState());
+
+        // Opened by the mod, closed by the player
+        this.game.closesOnClick = true;
+        openAgain();
+        while (this.game.opened == 0) {
+            pass(TICK);
+        }
+        pass(2 * TICK);
+        this.game.open = false;
+        pass(10_000L);
+        assertEquals(DeliveryRun.State.STOPPED, this.run.getState());
+        assertEquals(1, this.game.opened);
+        assertFalse(this.run.isMenuMissing());
+    }
+
+    @Test
+    void anotherScreenIsNotReplacedByTheMenu() {
+        this.game.closesOnClick = true;
+        this.game.busy = true;
+        pass(10_000L);
+        assertEquals(DeliveryRun.State.STOPPED, this.run.getState());
+        assertEquals(Collections.singletonList(MONTHLY), this.game.clicks);
+    }
+
+    @Test
+    void aMenuThatDoesNotComeBackIsAskedForOnce() {
+        this.game.closesOnClick = true;
+        this.game.opens = false;
+        pass(30_000L);
+        assertEquals(DeliveryRun.State.STOPPED, this.run.getState());
+        assertEquals(1, this.game.opened);
+        assertTrue(this.run.isMenuMissing());
     }
 
     @Test
@@ -107,8 +213,53 @@ class DeliveryRunTest {
         pass(DeliveryRun.ANSWER_MS + 2 * TICK);
         untilCards();
         assertEquals(Arrays.asList(MONTHLY, DAILY, CARDS, CARDS), this.game.clicks);
-        pass(DeliveryRun.ANSWER_MS + 2 * TICK);
+        claimAll();
+        pass(DeliveryRun.ANSWER_MS + 4_000L);
         assertEquals(DeliveryRun.State.DONE, this.run.getState());
+        assertTrue(this.run.wasAllClaimed());
+    }
+
+    @Test
+    void aTokenIsUsedAlthoughItsFirstClickWasLost() {
+        this.game.closesOnClick = true;
+        untilCards();
+        this.run.onLink(this.now);
+        this.run.onCards(true, this.now);
+        untilCards();
+        pass(DeliveryRun.ANSWER_MS + 2 * TICK);
+        untilCards();
+        this.run.onLink(this.now);
+        claimAll();
+        this.run.onCards(true, this.now);
+        pass(6_000L);
+        assertEquals(Arrays.asList(MONTHLY, DAILY, CARDS, CARDS, CARDS), this.game.clicks);
+        assertTrue(this.run.wasAllClaimed());
+    }
+
+    @Test
+    void aDeliveryWhoseClickWasLostGetsAnother() {
+        List<String> monthly = this.game.items.get(MONTHLY);
+        claimAll();
+        this.game.items.put(MONTHLY, monthly);
+        this.game.closesOnClick = true;
+        this.game.lostClicks = 1;
+        pass(15_000L);
+        assertEquals(Arrays.asList(MONTHLY, MONTHLY), this.game.clicks);
+        assertTrue(this.run.wasAllClaimed());
+    }
+
+    @Test
+    void whatCannotBePickedUpIsNotCalledClaimed() {
+        List<String> monthly = this.game.items.get(MONTHLY);
+        claimAll();
+        this.game.items.put(MONTHLY, monthly);
+        this.game.closesOnClick = true;
+        this.game.lostClicks = 100;
+        pass(60_000L);
+        assertEquals(Arrays.asList(MONTHLY, MONTHLY), this.game.clicks);
+        assertEquals(DeliveryRun.State.DONE, this.run.getState());
+        assertFalse(this.run.wasAllClaimed());
+        assertTrue(this.game.open);
     }
 
     @Test
@@ -222,8 +373,9 @@ class DeliveryRunTest {
         pass(4_000L);
         assertEquals(DeliveryRun.State.DONE, this.run.getState());
         assertEquals(Collections.emptyList(), this.game.clicks);
-        assertFalse(this.run.hasClickedDelivery());
+        assertFalse(this.run.hasClicked());
         assertTrue(this.run.wasAllClaimed());
+        assertFalse(this.game.open);
         assertEquals("15h 31m", this.run.getNextRewards());
     }
 
@@ -247,6 +399,7 @@ class DeliveryRunTest {
         pass(4_000L);
         assertEquals(DeliveryRun.State.DONE, this.run.getState());
         assertFalse(this.run.wasAllClaimed());
+        assertTrue(this.game.open);
     }
 
     @Test
@@ -256,7 +409,7 @@ class DeliveryRunTest {
             this.run.onLink(this.now);
             this.run.onCards(true, this.now);
         }
-        pass(5_000L);
+        pass(10_000L);
         assertEquals(DeliveryRun.State.DONE, this.run.getState());
     }
 }

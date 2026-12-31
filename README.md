@@ -189,13 +189,14 @@ Every row does the same thing, each command for its own gamemode.
   at most once a minute per player: like `/bw` in a Bed Wars lobby, `/sw` in a Skywars and `/duels` in a Duels one. Not in
   the lobby where you wait for a game. Case does not matter, and about 80% of the name has to be right:
   one mistake per 5 letters, such as a missing one. While you are nicked, both your real name and your nick count.
-  **Auto Claim Reward** (off by default) goes through the Delivery Man's menu when you open it: it clicks the monthly and
-  daily rewards, then picks one of the three cards of the website's daily reward for you. Its name opens the settings:
-  choose your rank there first, or it cannot be switched on (`No Rank` is a choice too). The rank decides which monthly
-  rewards are clicked. The list below it decides which card is picked: the one that is highest in it. For each Reward Token
-  you have, open the menu again. If you have no rank on Hypixel, you wait for as long as the video would take. Close the menu
-  to stop the clicks; a card whose link is in the chat already is still picked. When everything is claimed already, the chat
-  says so.
+  **Auto Claim Reward** (off by default) picks up everything the Delivery Man has once you click him: it clicks the
+  monthly and daily rewards, then picks one of the three cards of the website's daily reward for you. Its name opens
+  the settings: choose your rank there first, or it cannot be switched on (`No Rank` is a choice too). The rank
+  decides which monthly rewards are clicked. The list below it decides which card is picked: the one that is highest
+  in it. Your Reward Tokens are used up too. Hypixel closes the menu after each reward, so the mod opens it again with
+  `/delivery`. If you have no rank on Hypixel, you wait for as long as the video would take. Close the menu to stop
+  it, or have another screen open when the mod would open it again; a card whose link is in the chat already is still
+  picked. When everything is claimed, the chat says so and the menu is closed.
   **Hypixel forbids automation, so this can get you banned.** Use it at your own risk.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 

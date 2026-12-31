@@ -9,6 +9,7 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.world.World;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.util.ChatColor;
@@ -23,13 +24,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Picks up the rewards of the Delivery Man when the player opens his menu ({@link DeliveryRun}), and
+ * Picks up all rewards of the Delivery Man when the player opens his menu ({@link DeliveryRun}), and
  * picks a card behind every reward link the server writes, by the player's ranking. The links count
  * whoever asked for them, so one the player clicked for is taken care of as well.
  *
  * <p>Client thread, but for the website.
  */
 public final class AutoClaim {
+    private static final int NBT_COMPOUND = 10;
+    private static final int NBT_STRING = 8;
+
     private enum LinkState {
         PICKING, PICKED, FAILED
     }
@@ -49,6 +53,10 @@ public final class AutoClaim {
 
     private final RewardSite site = new RewardSite(RewardSite.URL);
     private DeliveryRun run;
+    /** Where the run began. In another world, maybe a game by then, the menu must not be opened. */
+    private World runWorld;
+    /** Set on the network thread, so ahead of the menu being closed. */
+    private volatile boolean closedByServer;
     /** Whether the menu that is open was gone through already. */
     private boolean menuHandled;
     private String lastLink;
@@ -68,6 +76,11 @@ public final class AutoClaim {
         return link.matches() ? link.group(1) : null;
     }
 
+    /** The server closes a menu. It does not say so when the player closed it. */
+    public void onServerClose() {
+        this.closedByServer = true;
+    }
+
     /** Offers a line of the server, without its colours. */
     public void offer(String line, long now) {
         if (line == null || !ModConfig.getInstance().isAutoClaimEnabled()) {
@@ -78,16 +91,21 @@ public final class AutoClaim {
         if (this.run != null && this.run.hasClickedDelivery() && line.trim().startsWith(RANK_TOO_LOW)) {
             tell(ChatColor.RED + "Your rank is not " + ModConfig.getInstance().getRank().getLabel()
                     + "? Choose the right one under /tabstats > Quality of Life > Auto Claim Reward.");
+            this.run.stop();
             return;
         }
 
         String link = linkIn(line);
         // The server gives the same link until a card is picked
         boolean known = link != null && link.equals(this.lastLink);
-        if (link == null || known && this.linkState == LinkState.PICKED) {
+        if (link == null) {
             return;
         }
+        // For its book to be closed, also when the menu was not up to date and gave a used one
         this.lastLinkAt = now;
+        if (known && this.linkState == LinkState.PICKED) {
+            return;
+        }
         if (this.run != null) {
             this.run.onLink(now);
         }
@@ -166,24 +184,30 @@ public final class AutoClaim {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.theWorld == null || mc.thePlayer == null || !TabStats.isActive()
                 || !ModConfig.getInstance().isAutoClaimEnabled()) {
-            this.run = null;
+            endRun();
             this.menuHandled = false;
             return;
         }
 
         if (now - this.lastLinkAt < BOOK_MS && mc.currentScreen instanceof GuiScreenBook) {
+            // It has taken the place of the menu, which so was not closed by the player
+            this.closedByServer = true;
             mc.displayGuiScreen(null);
         }
 
+        if (this.run != null && this.runWorld != mc.theWorld) {
+            endRun();
+        }
         if (this.run != null) {
             this.run.tick(now);
             if (this.run.isOver()) {
                 finish();
             }
-        } else if (Menu.chest() == null) {
+        } else if (chest() == null) {
             this.menuHandled = false;
         } else if (!this.menuHandled) {
             this.menuHandled = true;
+            this.runWorld = mc.theWorld;
             this.run = new DeliveryRun(new Menu(), ModConfig.getInstance().getRank(), now);
         }
     }
@@ -192,34 +216,44 @@ public final class AutoClaim {
         if (this.run.wasAllClaimed()) {
             String next = this.run.getNextRewards();
             OwnChat.tell(ChatColor.GREEN + "All rewards for " + ModConfig.getInstance().getRank().getLabel()
-                    + " are already claimed." + ChatColor.GRAY
+                    + (this.run.hasClicked() ? " are claimed." : " are already claimed.") + ChatColor.GRAY
                     + (next.isEmpty() ? "" : " The next ones come in " + next + "."));
+        } else if (this.run.isMenuMissing()) {
+            OwnChat.tell(ChatColor.RED + "The Delivery Man's menu did not open again. Click him to go on.");
         }
+        endRun();
+    }
+
+    private void endRun() {
         this.run = null;
+        this.runWorld = null;
+    }
+
+    /** The chest of the menu, or null while there is another screen or none. */
+    private static ContainerChest chest() {
+        Minecraft mc = Minecraft.getMinecraft();
+        GuiScreen screen = mc.currentScreen;
+        if (!(screen instanceof GuiChest) || !(mc.thePlayer.openContainer instanceof ContainerChest)) {
+            return null;
+        }
+        ContainerChest chest = (ContainerChest) mc.thePlayer.openContainer;
+        String title = ChatColor.stripColor(chest.getLowerChestInventory().getDisplayName().getUnformattedText());
+        return DeliveryMenu.TITLE.equalsIgnoreCase(title.trim()) ? chest : null;
     }
 
     /** The menu in the game. */
-    private static final class Menu implements DeliveryRun.Game {
-        private static final int NBT_COMPOUND = 10;
-        private static final int NBT_STRING = 8;
-
-        /** The chest of the menu, or null while there is another screen or none. */
-        private static ContainerChest chest() {
-            Minecraft mc = Minecraft.getMinecraft();
-            GuiScreen screen = mc.currentScreen;
-            if (!(screen instanceof GuiChest) || !(mc.thePlayer.openContainer instanceof ContainerChest)) {
-                return null;
-            }
-            ContainerChest chest = (ContainerChest) mc.thePlayer.openContainer;
-            String title = ChatColor.stripColor(chest.getLowerChestInventory().getDisplayName().getUnformattedText());
-            return DeliveryMenu.TITLE.equalsIgnoreCase(title.trim()) ? chest : null;
-        }
+    private final class Menu implements DeliveryRun.Game {
+        private int clickedWindow = -1;
 
         @Override
         public DeliveryMenu menu() {
             ContainerChest chest = chest();
             if (chest == null) {
                 return null;
+            }
+            if (chest.windowId != this.clickedWindow) {
+                // The one the server closed was replaced by this one right away
+                AutoClaim.this.closedByServer = false;
             }
 
             DeliveryMenu menu = new DeliveryMenu();
@@ -233,7 +267,7 @@ public final class AutoClaim {
             return menu;
         }
 
-        private static List<String> lore(ItemStack stack) {
+        private List<String> lore(ItemStack stack) {
             List<String> lines = new ArrayList<>();
             NBTTagCompound tag = stack.getTagCompound();
             if (tag != null && tag.hasKey("display", NBT_COMPOUND)) {
@@ -250,7 +284,32 @@ public final class AutoClaim {
             Minecraft mc = Minecraft.getMinecraft();
             ContainerChest chest = chest();
             if (chest != null) {
+                AutoClaim.this.closedByServer = false;
+                this.clickedWindow = chest.windowId;
                 mc.playerController.windowClick(chest.windowId, slot, 0, 0, mc.thePlayer);
+            }
+        }
+
+        @Override
+        public boolean isClosedByServer() {
+            // The book with the link takes the place of the menu
+            return AutoClaim.this.closedByServer || Minecraft.getMinecraft().currentScreen instanceof GuiScreenBook;
+        }
+
+        @Override
+        public boolean open() {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.currentScreen != null) {
+                return false;
+            }
+            mc.thePlayer.sendChatMessage("/delivery");
+            return true;
+        }
+
+        @Override
+        public void close() {
+            if (chest() != null) {
+                Minecraft.getMinecraft().thePlayer.closeScreen();
             }
         }
     }

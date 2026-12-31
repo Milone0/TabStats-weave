@@ -2,13 +2,15 @@ package tabstats.reward;
 
 import tabstats.config.HypixelRank;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Goes through the menu of the Delivery Man while the player has it open: picks up every delivery
+ * Goes through the menu of the Delivery Man once the player has opened it: picks up every delivery
  * the player's rank gets, then asks for the link to the website's cards. {@link AutoClaim} picks the card and says here how that
- * went; with the menu still open, the next token is used. It is over as soon as the menu is closed.
+ * went, and the next token is used. The server closes the menu after most clicks; it is opened again until nothing
+ * is left, and then closed. It is over as soon as the player closes it.
  *
  * <p>Client thread, one {@link #tick} per client tick.
  */
@@ -19,13 +21,21 @@ final class DeliveryRun {
         DeliveryMenu menu();
 
         void click(int slot);
+
+        /** Whether it was the server that closed the menu, since the last click. */
+        boolean isClosedByServer();
+
+        /** Asks the server for the menu. @return false if the player is busy with another screen */
+        boolean open();
+
+        void close();
     }
 
     enum State {
         MENU, LINK, CARDS,
         /** There is nothing left in the menu. */
         DONE,
-        /** The menu was closed, or something went wrong. */
+        /** The player closed the menu, or something went wrong. */
         STOPPED
     }
 
@@ -36,18 +46,28 @@ final class DeliveryRun {
     static final long CARDS_MS = 700_000L;
     /** More than anyone has tokens for, in case the end is never noticed. */
     static final int MAX_CARDS = 30;
+    /** Clicks in a row for the link to the cards that may go without an answer. */
+    private static final int MAX_MISSED_LINKS = 2;
 
     private final Game game;
     private final HypixelRank rank;
     private final Set<Integer> clicked = new HashSet<>();
+    private boolean deliveryClicked;
+    /** Whether what was still there after a click got its second one. */
+    private boolean clickedAgain;
     private State state = State.MENU;
     private long since;
     private long nextClick;
     /** Whether the last look at the menu found nothing to click. It takes two, as it may just be changing. */
     private boolean foundNothing;
     private int cards;
-    private boolean picked;
-    private boolean linkMissed;
+    private int missedLinks;
+    /** Whether something was clicked since the menu came up: only then the server has a reason to close it. */
+    private boolean clickedInMenu;
+    /** Whether the server has closed the menu. */
+    private boolean away;
+    private boolean reopening;
+    private boolean menuMissing;
     private boolean allClaimed;
     private String nextRewards = "";
 
@@ -71,12 +91,26 @@ final class DeliveryRun {
         return this.state == State.DONE || this.state == State.STOPPED;
     }
 
-    /** Whether a delivery was clicked by the run itself. */
-    boolean hasClickedDelivery() {
-        return !this.clicked.isEmpty();
+    void stop() {
+        this.state = State.STOPPED;
     }
 
-    /** Whether there was nothing left for the player from the start, as the menu says that all was claimed. */
+    /** Whether the menu did not come back, with something maybe left in it. */
+    boolean isMenuMissing() {
+        return this.menuMissing;
+    }
+
+    /** Whether anything was picked up, or at least clicked. */
+    boolean hasClicked() {
+        return hasClickedDelivery() || this.cards > 0;
+    }
+
+    /** Whether a delivery was clicked by the run itself. */
+    boolean hasClickedDelivery() {
+        return this.deliveryClicked;
+    }
+
+    /** Whether there is nothing left for the player, as the menu says that all was claimed. */
     boolean wasAllClaimed() {
         return this.allClaimed;
     }
@@ -91,25 +125,34 @@ final class DeliveryRun {
             return;
         }
         DeliveryMenu menu = this.game.menu();
-        if (menu == null) {
-            enter(State.STOPPED, now);
-            return;
+        if (menu != null) {
+            if (this.away) {
+                this.away = false;
+                this.reopening = false;
+                this.clickedInMenu = false;
+                this.nextClick = now + CLICK_PAUSE_MS;
+            }
+        } else if (!this.away) {
+            if (!this.clickedInMenu || !this.game.isClosedByServer()) {
+                stop();
+                return;
+            }
+            this.away = true;
         }
 
         switch (this.state) {
             case MENU:
-                followMenu(menu, now);
+                if (this.away) {
+                    reopen(now);
+                } else {
+                    followMenu(menu, now);
+                }
                 break;
             case LINK:
                 if (now - this.since > ANSWER_MS) {
-                    if (this.picked || this.linkMissed) {
-                        // Nothing comes of the click, so there is no token left
-                        enter(State.DONE, now);
-                    } else {
-                        // The click may just have been lost
-                        this.linkMissed = true;
-                        enter(State.MENU, now);
-                    }
+                    // The click may have been lost, or the menu not have been up to date
+                    this.missedLinks++;
+                    enter(State.MENU, now);
                 }
                 break;
             default:
@@ -117,6 +160,22 @@ final class DeliveryRun {
                     enter(State.STOPPED, now);
                 }
                 break;
+        }
+    }
+
+    private void reopen(long now) {
+        if (this.reopening) {
+            if (now - this.since > ANSWER_MS) {
+                this.menuMissing = true;
+                stop();
+            }
+        } else if (now >= this.nextClick) {
+            if (this.game.open()) {
+                this.reopening = true;
+                this.since = now;
+            } else {
+                stop();
+            }
         }
     }
 
@@ -134,21 +193,33 @@ final class DeliveryRun {
         int delivery = menu.delivery(this.clicked, this.rank);
         if (delivery >= 0) {
             this.clicked.add(delivery);
+            this.deliveryClicked = true;
             click(delivery, now);
             return;
         }
 
-        int link = this.cards >= MAX_CARDS ? -1 : menu.cards();
+        int link = this.cards >= MAX_CARDS || this.missedLinks >= MAX_MISSED_LINKS ? -1 : menu.cards();
         if (link >= 0) {
             this.cards++;
             click(link, now);
             enter(State.LINK, now);
             return;
         }
-        if (this.foundNothing) {
-            this.allClaimed = !hasClickedDelivery() && this.cards == 0 && menu.isDailyClaimed();
+
+        boolean deliveryLeft = menu.delivery(Collections.emptySet(), this.rank) >= 0;
+        if (deliveryLeft && !this.clickedAgain) {
+            // The click was lost
+            this.clickedAgain = true;
+            this.clicked.clear();
+            this.nextClick = now + CLICK_PAUSE_MS;
+        } else if (this.foundNothing) {
+            this.allClaimed = !deliveryLeft && menu.isDailyClaimed();
             this.nextRewards = menu.nextDaily();
             enter(State.DONE, now);
+            if (this.allClaimed) {
+                // Else it stays, for the player to see what is left
+                this.game.close();
+            }
         } else {
             this.foundNothing = true;
             this.nextClick = now + CLICK_PAUSE_MS;
@@ -157,6 +228,7 @@ final class DeliveryRun {
 
     private void click(int slot, long now) {
         this.foundNothing = false;
+        this.clickedInMenu = true;
         this.nextClick = now + CLICK_PAUSE_MS;
         this.game.click(slot);
     }
@@ -171,7 +243,7 @@ final class DeliveryRun {
     /** @param claimed whether a card was picked; if not, the menu would only give the same link again */
     void onCards(boolean claimed, long now) {
         if (this.state == State.CARDS) {
-            this.picked |= claimed;
+            this.missedLinks = 0;
             this.nextClick = now + CLICK_PAUSE_MS;
             enter(claimed ? State.MENU : State.STOPPED, now);
         }

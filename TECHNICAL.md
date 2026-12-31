@@ -718,23 +718,28 @@ The lookup starts a moment after the message, as the listener runs before the li
 
 `AutoClaim` (`AutoClaimReward` in `config.json`, off by default) has two halves:
 
-- **The menu** (`DeliveryRun`): starts when the player opens the menu of the Delivery Man. The mod never opens or closes it
-  itself. It clicks one item a second: the deliveries, then the one that gives the link to the cards. `DeliveryMenu` goes by
-  what the items say, not by their slot: a `Daily Reward` with `click` and `link`, `website` or `token`
-  gives the link, anything else with `click` and `claim` or `loot` is a delivery (but for surveys and social media). It stops when the menu is closed. If it is still open after a card was picked, the next token is used, else
-  when the player opens it again. Deliveries that say `Requires <rank>` are clicked if the rank chosen in the settings
-  (`Rank`, `HypixelRank`) has it: on a click for a higher one the server closes the menu, which ends the run. So without a
-  chosen rank the feature stays off, also when `config.json` says otherwise, and a chosen rank that is too high is told in the
-  chat. With nothing left for that rank and every `Daily Reward` saying `You have claimed`, the chat tells so, with the time
-  the menu gives (it counts down to midnight in New York).
+- **The menu** (`DeliveryRun`): starts when the player opens the menu of the Delivery Man. It clicks one item a
+  second: the deliveries, then the one that gives the link to the cards. `DeliveryMenu` goes by what the items say,
+  not by their slot: a `Daily Reward` with `click` and `link`, `website` or `token` gives the link, anything else with
+  `click` and `claim` or `loot` is a delivery (but for surveys and social media). The server closes the menu after
+  most clicks (`S2EPacketCloseWindow`, or the book with the link in its place). Then, and after a card was picked,
+  `/delivery` opens it again until a look at it finds nothing to click. No such packet comes when the player closes
+  it, which ends the run, as do another screen at the time it would be opened, another world, and a menu that does not
+  come within 6 seconds. A delivery that is still there at the end gets one more click, and a link that does not come
+  is asked for once more. Deliveries that say `Requires <rank>` are clicked if the rank chosen in the settings
+  (`Rank`, `HypixelRank`) has it: on a click for a higher one the server closes the menu and says so in the chat,
+  which ends the run. So without a chosen rank the feature stays off, also when `config.json` says otherwise, and a
+  chosen rank that is too high is told in the chat. With nothing left for that rank and every `Daily Reward` saying
+  `You have claimed`, the menu is closed and the chat tells so, with the time the menu gives (it counts down to
+  midnight in New York).
 - **The cards** (`RewardSite`): the link the server writes after a click in the menu is loaded, also if the player clicked. The page
   holds the cards (`window.appData`) and a token (`window.securityToken`) that belongs to its `_csrf` cookie. A card is
   picked with `POST /claim-reward/claim`, as the page's own `app.js` does. Both requests
   carry the headers of a browser (Firefox) instead of the mod's name. Unless the page says `skippable` (a rank), the
   mod waits for as long as the video runs. `RewardRanking` decides, then the rarity, then the amount.
 
-The wording of the menu and the chat lines is from game logs of 2026-12-30 and 2026-12-31. The server closes the menu
-itself after every reward, so the player opens it once for each.
+The wording of the menu and the chat lines is from game logs of 2026-12-30 and 2026-12-31. That `/delivery`
+opens the menu is from a test in a game's lobby on 2026-12-30.
 
 ### Chat lines of the mod
 
