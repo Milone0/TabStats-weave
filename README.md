@@ -198,6 +198,11 @@ Every row does the same thing, each command for its own gamemode.
   it, or have another screen open when the mod would open it again; a card whose link is in the chat already is still
   picked. When everything is claimed, the chat says so and the menu is closed.
   **Hypixel forbids automation, so this can get you banned.** Use it at your own risk.
+  **Name Completion** (on by default) shows the rest of a player name in gray while you type it in the chat, and Tab
+  fills it in. It knows who wrote to you or invited you to a party in the last 10 minutes, your party, the players of this
+  game and the last one, and your online friends, in this order. It starts with the second letter, in a command with the first.
+  Without a gray name, Tab works as always. For this the mod sends a hidden `/party list` when you join Hypixel, and
+  reads who of your friends is online.
 - **Mod** and **Header/Footer**: switch the mod or the tab's header and footer on or off.
 
 In *Stats Source...* and *Blacklists...*, a source's name opens its settings, the small

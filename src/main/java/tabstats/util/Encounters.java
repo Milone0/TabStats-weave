@@ -25,7 +25,7 @@ public final class Encounters {
      * Players are noted this long after the start, when the tab lists the game and no longer the
      * lobby.
      */
-    static final long SETTLE_MS = 5_000L;
+    public static final long SETTLE_MS = 5_000L;
 
     private final GameState game;
     /** Keyed by what {@link #identity} makes of a player. */

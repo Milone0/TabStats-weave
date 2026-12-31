@@ -25,6 +25,9 @@ public final class PartyTracker {
         void onParty(List<String> members, String error);
     }
 
+    /** The error when the server said so, unlike one for an answer that did not come. */
+    public static final String NOT_IN_PARTY = "You are not in a party.";
+
     /** Hypixel answers within a tick or two; well before this the request is lost. */
     private static final long TIMEOUT_MS = 6_000L;
 
@@ -112,7 +115,7 @@ public final class PartyTracker {
 
         if (isNotInParty(text)) {
             boolean dividerBelow = capturing;
-            finish(null, "You are not in a party.");
+            finish(null, NOT_IN_PARTY);
             // Only now: a line the callback prints comes through here too, and would use it up
             closingDividerDue = dividerBelow;
             return true;

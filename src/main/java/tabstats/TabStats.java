@@ -12,6 +12,7 @@ import tabstats.listener.EncounterListener;
 import tabstats.listener.GameOverlayListener;
 import tabstats.listener.GuiOpenListener;
 import tabstats.listener.InputListener;
+import tabstats.listener.NameCompletionListener;
 import tabstats.playerapi.WorldLoader;
 import tabstats.util.HypixelServer;
 import net.weavemc.api.ModInitializer;
@@ -48,7 +49,8 @@ public class TabStats implements ModInitializer {
         // They are called in this order, and the ChatListener keeps the GameState that the others read
         this.registerListeners(new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
                 new InputListener(), new AutoShoutListener(), new BedAlertListener(),
-                new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener());
+                new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener(),
+                new NameCompletionListener());
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 

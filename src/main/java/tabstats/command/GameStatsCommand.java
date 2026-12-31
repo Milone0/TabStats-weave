@@ -100,6 +100,20 @@ public class GameStatsCommand extends Command {
         return null;
     }
 
+    /** Whether Tab at the end of this text completes a word of one of these commands. */
+    public static boolean hasSuggestions(String text) {
+        if (!text.startsWith("/")) {
+            return false;
+        }
+        String[] words = text.substring(1).split(" ", -1);
+        for (GameStatsCommand command : ALL) {
+            if (words.length > 1 && command.matches(words[0])) {
+                return command.getSuggestions(Arrays.copyOfRange(words, 1, words.length), null) != null;
+            }
+        }
+        return false;
+    }
+
     /**
      * Off Hypixel the command is left to the server, which may well have a {@code /bw} of its own -
      * neither run nor tab-completed here.

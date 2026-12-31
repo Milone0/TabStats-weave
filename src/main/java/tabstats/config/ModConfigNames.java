@@ -10,6 +10,7 @@ public enum ModConfigNames {
     BED_ALERT("BedAlert"),
     OBSIDIAN_ALERT("ObsidianAlert"),
     MENTION_STATS("MentionStats"),
+    NAME_COMPLETION("NameCompletion"),
     AUTO_CLAIM("AutoClaimReward"),
     RANK("Rank"),
     REWARD_RANKING("RewardRanking"),

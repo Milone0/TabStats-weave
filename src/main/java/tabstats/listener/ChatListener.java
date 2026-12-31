@@ -18,12 +18,14 @@ import tabstats.shout.ShoutRequest;
 import tabstats.shout.Shouter;
 import tabstats.util.ChatArrivals;
 import tabstats.util.ChatNameParser;
+import tabstats.util.FriendList;
 import tabstats.util.GameState;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.HeldLines;
 import tabstats.util.HypixelLocation;
 import tabstats.util.HypixelServer;
+import tabstats.util.KnownNames;
 import tabstats.util.LobbyParties;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
@@ -177,6 +179,13 @@ public class ChatListener {
             return;
         }
 
+        /* Same for the pages of the /friend list. */
+        if (HypixelServer.isOnHypixel()
+                && FriendList.get().handleChatMessage(ChatColor.stripColor(message.getUnformattedText()), System.currentTimeMillis())) {
+            event.setCancelled(true);
+            return;
+        }
+
         /* Same for the answer to the /party list that the stat commands send. */
         if (PartyTracker.handleChatMessage(message.getFormattedText())) {
             event.setCancelled(true);
@@ -198,6 +207,7 @@ public class ChatListener {
         }
 
         AutoClaim.get().offer(ChatColor.stripColor(message.getUnformattedText()), System.currentTimeMillis());
+        KnownNames.get().offer(ChatColor.stripColor(message.getUnformattedText()), System.currentTimeMillis());
 
         this.held.hold(message.getFormattedText(), GameState.get().getWorldId(), System.currentTimeMillis());
         readHeld();
@@ -292,5 +302,6 @@ public class ChatListener {
         }
 
         HypixelLocation.handleSentMessage(event.getMessage());
+        FriendList.get().handleSentMessage(event.getMessage(), System.currentTimeMillis());
     }
 }

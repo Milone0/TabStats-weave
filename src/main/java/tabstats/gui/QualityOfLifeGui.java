@@ -14,9 +14,10 @@ public class QualityOfLifeGui extends GuiScreen {
     private static final int ID_MENTION = 1;
     private static final int ID_CLAIM = 2;
     private static final int ID_CLAIM_TOGGLE = 3;
+    private static final int ID_COMPLETION = 4;
 
     /** How many settings there are, each a button plus the line under it that says what it does. */
-    private static final int ROWS = 2;
+    private static final int ROWS = 3;
     private static final int WIDTH = 200;
     private static final int TOGGLE_WIDTH = 46;
     private static final int GAP = 4;
@@ -49,6 +50,7 @@ public class QualityOfLifeGui extends GuiScreen {
         this.buttonList.add(this.claimButton);
         this.buttonList.add(this.claimToggle);
         labelClaim(ModConfig.getInstance());
+        this.buttonList.add(new GuiButton(ID_COMPLETION, left, this.top + 2 * ROW_STRIDE, WIDTH, ROW_HEIGHT, completionLabel(ModConfig.getInstance())));
         this.buttonList.add(new GuiButton(ID_DONE, left, this.top + ROWS * ROW_STRIDE, WIDTH, ROW_HEIGHT, "Done"));
     }
 
@@ -66,6 +68,10 @@ public class QualityOfLifeGui extends GuiScreen {
             case ID_CLAIM_TOGGLE:
                 cfg.setAutoClaimEnabled(!cfg.isAutoClaimEnabled());
                 labelClaim(cfg);
+                break;
+            case ID_COMPLETION:
+                cfg.setNameCompletionEnabled(!cfg.isNameCompletionEnabled());
+                button.displayString = completionLabel(cfg);
                 break;
             case ID_DONE:
                 Minecraft.getMinecraft().displayGuiScreen(this.parent);
@@ -92,6 +98,7 @@ public class QualityOfLifeGui extends GuiScreen {
         drawCenteredString(this.fontRendererObj, "Quality of Life", this.width / 2, this.top - 24, 0xFFFFFF);
         drawHint("Stats of whoever writes your name in a main lobby", this.top);
         drawHint("Open the Delivery Man once to pick up all rewards", this.top + ROW_STRIDE);
+        drawHint("Names in gray while you type, Tab fills them in", this.top + 2 * ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
         // Drawn last, on top of everything
         if (!this.claimToggle.enabled && this.claimToggle.isMouseOver()) {
@@ -114,5 +121,9 @@ public class QualityOfLifeGui extends GuiScreen {
 
     private static String mentionLabel(ModConfig cfg) {
         return "Name Mention: " + Labels.enabled(cfg.isMentionStatsEnabled());
+    }
+
+    private static String completionLabel(ModConfig cfg) {
+        return "Name Completion: " + Labels.enabled(cfg.isNameCompletionEnabled());
     }
 }

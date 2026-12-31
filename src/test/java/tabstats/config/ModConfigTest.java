@@ -278,6 +278,18 @@ class ModConfigTest {
     }
 
     @Test
+    void nameCompletionIsOnUntilSwitchedOff() throws IOException {
+        write(configFile(), "{ \"ModEnabled\": true }");
+        ModConfig config = loaded();
+        assertTrue(config.isNameCompletionEnabled());
+
+        config.setNameCompletionEnabled(false);
+        config.save();
+        assertFalse(saved().get("NameCompletion").getAsBoolean());
+        assertFalse(loaded().isNameCompletionEnabled());
+    }
+
+    @Test
     void autoClaimIsOffUntilSwitchedOnAndItsSettingsAreKept() throws IOException {
         write(configFile(), "{ \"RewardRanking\": [\"DUST\", \"dust\", 5, \"GONE\", \"SOULS\"] }");
         ModConfig config = loaded();

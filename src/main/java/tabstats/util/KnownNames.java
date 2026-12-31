@@ -1,0 +1,184 @@
+package tabstats.util;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The names a player is likely to type: whoever just wrote to them or invited them, their party, the
+ * players of this game and of the last one, and their friends ({@link FriendList}).
+ *
+ * <p>The party is followed by what the chat says about it. Use it on the client thread.
+ */
+public final class KnownNames {
+    private static final KnownNames INSTANCE = new KnownNames();
+
+    /** How long someone who wrote or invited counts as having just done so. */
+    static final long CONTACT_MS = 10 * 60_000L;
+
+    private static final Pattern RANK_TAG = Pattern.compile("\\[[^\\]]*\\] ?");
+    private static final Pattern WROTE = Pattern.compile("^From (\\w+): .*");
+    private static final Pattern INVITED = Pattern.compile("^(\\w+) has invited you to join (?:their|(\\w+)'s?) party!.*");
+
+    private static final Pattern JOINED = Pattern.compile("^(\\w+) joined the party\\.$");
+    private static final Pattern PARTY_CHAT = Pattern.compile("^Party > (\\w+): .*");
+    private static final Pattern JOINED_OTHERS = Pattern.compile("^You have joined (\\w+)'s? party!$");
+    /** The members a player finds on joining, or one part of the answer to {@code /party list}. */
+    private static final Pattern MEMBERS = Pattern.compile("^(?:You'll be partying with|Party (?:Leader|Moderators|Members)): (.*)$");
+    private static final Pattern LEFT = Pattern.compile(
+            "^(\\w+) (?:has left the party|has been removed from the party|was removed from your party because they disconnected)\\.$");
+    private static final Pattern LEADER_LEFT = Pattern.compile("^The party was transferred to (\\w+) because (\\w+) left$");
+    private static final Pattern PARTY_OVER = Pattern.compile("^(?:You left the party\\.|The party was disbanded.*|\\w+ has disbanded the party!"
+            + "|You have been kicked from the party by .*|You are not (?:currently )?in a party.*)$");
+
+    /** When each last wrote or invited; the latest is at the end. */
+    private final Map<String, Long> contacts = new LinkedHashMap<>();
+    private final Set<String> party = new LinkedHashSet<>();
+    private Set<String> round = new LinkedHashSet<>();
+    private Set<String> lastRound = new LinkedHashSet<>();
+    private long roundStartedAt;
+
+    KnownNames() {
+    }
+
+    public static KnownNames get() {
+        return INSTANCE;
+    }
+
+    /** Offers a chat message of the server, without colour codes. It may have several lines. */
+    public void offer(String message, long now) {
+        if (message == null) {
+            return;
+        }
+        for (String line : message.split("\n")) {
+            offerLine(RANK_TAG.matcher(line).replaceAll("").trim(), now);
+        }
+    }
+
+    private void offerLine(String line, long now) {
+        Matcher matcher = WROTE.matcher(line);
+        if (matcher.matches()) {
+            contact(matcher.group(1), now);
+            return;
+        }
+        matcher = INVITED.matcher(line);
+        if (matcher.matches()) {
+            // Whose party it is, should somebody else have invited
+            contact(matcher.group(2), now);
+            contact(matcher.group(1), now);
+            return;
+        }
+
+        matcher = JOINED.matcher(line);
+        if (!matcher.matches()) {
+            matcher = PARTY_CHAT.matcher(line);
+        }
+        if (matcher.matches()) {
+            this.party.add(matcher.group(1));
+            return;
+        }
+        matcher = JOINED_OTHERS.matcher(line);
+        if (matcher.matches()) {
+            this.party.clear();
+            this.party.add(matcher.group(1));
+            return;
+        }
+        matcher = MEMBERS.matcher(line);
+        if (matcher.matches()) {
+            for (String word : matcher.group(1).split("\\W+")) {
+                if (PlayerNames.isValid(word)) {
+                    this.party.add(word);
+                }
+            }
+            return;
+        }
+        matcher = LEADER_LEFT.matcher(line);
+        if (matcher.matches()) {
+            this.party.add(matcher.group(1));
+            this.party.remove(matcher.group(2));
+            return;
+        }
+        matcher = LEFT.matcher(line);
+        if (matcher.matches()) {
+            this.party.remove(matcher.group(1));
+        } else if (PARTY_OVER.matcher(line).matches()) {
+            this.party.clear();
+        }
+    }
+
+    private void contact(String name, long now) {
+        if (name != null) {
+            // Taken out first, or it would keep its place
+            this.contacts.remove(name);
+            this.contacts.put(name, now);
+        }
+    }
+
+    /** Takes over the party as the server listed it; empty when there is none. */
+    public void setParty(Collection<String> members) {
+        this.party.clear();
+        this.party.addAll(members);
+    }
+
+    /**
+     * Notes the players of the game that started at {@code startedAt}. They stay known once they are out.
+     *
+     * @param sawStart whether the player was there at the start. If not, it may be the round they were in
+     *                 before: coming back into a game looks like a new one
+     */
+    public void meet(Collection<String> players, long startedAt, boolean sawStart) {
+        if (players.isEmpty()) {
+            return;
+        }
+        if (this.roundStartedAt != startedAt) {
+            this.roundStartedAt = startedAt;
+            long known = players.stream().filter(this.round::contains).count();
+            if (sawStart || known * 2 < players.size()) {
+                this.lastRound = this.round;
+                this.round = new LinkedHashSet<>();
+            }
+        }
+        this.round.addAll(players);
+    }
+
+    /**
+     * The name that starts with what was typed, in any case.
+     *
+     * @param lobby   who is known to wait in the same pre-game lobby
+     * @param friends the player's friends
+     * @param skip    names not to offer, as the player's own
+     * @return null when there is none, or when the name is typed in full already
+     */
+    public String complete(String typed, Collection<String> lobby, Collection<String> friends, Predicate<String> skip, long now) {
+        this.contacts.values().removeIf(at -> now - at >= CONTACT_MS);
+        List<String> latestFirst = new ArrayList<>(this.contacts.keySet());
+        Collections.reverse(latestFirst);
+
+        String start = typed.toLowerCase(Locale.ROOT);
+        String found = null;
+        for (Collection<String> names : Arrays.asList(latestFirst, this.party, lobby, this.round, this.lastRound, friends)) {
+            for (String name : names) {
+                if (!name.toLowerCase(Locale.ROOT).startsWith(start) || skip.test(name)) {
+                    continue;
+                }
+                if (name.length() == typed.length()) {
+                    return null;
+                }
+                if (found == null) {
+                    found = name;
+                }
+            }
+        }
+        return found;
+    }
+}

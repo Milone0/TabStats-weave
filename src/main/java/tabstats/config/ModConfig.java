@@ -40,6 +40,7 @@ import static tabstats.config.ModConfigNames.APIKEY;
 import static tabstats.config.ModConfigNames.AUTO_CLAIM;
 import static tabstats.config.ModConfigNames.BED_ALERT;
 import static tabstats.config.ModConfigNames.MENTION_STATS;
+import static tabstats.config.ModConfigNames.NAME_COMPLETION;
 import static tabstats.config.ModConfigNames.NICKS;
 import static tabstats.config.ModConfigNames.OBSIDIAN_ALERT;
 import static tabstats.config.ModConfigNames.RANK;
@@ -80,6 +81,7 @@ public class ModConfig {
     private volatile boolean bedAlert;
     private volatile boolean obsidianAlert;
     private volatile boolean mentionStats = true;
+    private volatile boolean nameCompletion = true;
     private volatile boolean autoClaim;
     private volatile HypixelRank rank;
     private final RewardRanking rewardRanking = new RewardRanking();
@@ -272,6 +274,15 @@ public class ModConfig {
         this.mentionStats = value;
     }
 
+    /** Whether names are offered while typing in the chat, to be filled in with Tab. */
+    public boolean isNameCompletionEnabled() {
+        return this.nameCompletion;
+    }
+
+    public void setNameCompletionEnabled(boolean value) {
+        this.nameCompletion = value;
+    }
+
     /** Whether the rewards of the Delivery Man are picked up when the player opens his menu. */
     public boolean isAutoClaimEnabled() {
         return this.autoClaim;
@@ -453,6 +464,7 @@ public class ModConfig {
         map.put(BED_ALERT.toString(), this.bedAlert);
         map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
         map.put(MENTION_STATS.toString(), this.mentionStats);
+        map.put(NAME_COMPLETION.toString(), this.nameCompletion);
         map.put(AUTO_CLAIM.toString(), this.autoClaim);
         map.put(RANK.toString(), this.rank == null ? "" : this.rank.name());
         map.put(REWARD_RANKING.toString(), this.rewardRanking.toSerializable());
@@ -543,6 +555,7 @@ public class ModConfig {
         bedAlert = getBoolean(config, BED_ALERT, false);
         obsidianAlert = getBoolean(config, OBSIDIAN_ALERT, false);
         mentionStats = getBoolean(config, MENTION_STATS, true);
+        nameCompletion = getBoolean(config, NAME_COMPLETION, true);
         rank = HypixelRank.fromConfig(getString(config, RANK));
         setAutoClaimEnabled(getBoolean(config, AUTO_CLAIM, false));
         JsonElement ranking = config == null ? null : config.get(REWARD_RANKING.toString());
