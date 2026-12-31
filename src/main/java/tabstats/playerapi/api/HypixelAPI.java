@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Semaphore;
 
 public class HypixelAPI {
     private static final String PLAYER_ENDPOINT = "https://api.hypixel.net/v2/player?uuid=%s";
@@ -32,7 +33,14 @@ public class HypixelAPI {
     private static final Pause PAUSE = new Pause();
     /** The keys that are throttled. Another key has a request window of its own. */
     private static final Map<String, Pause> KEY_PAUSES = new ConcurrentHashMap<>();
+    /** The key Hypixel rejected last, which is not worth falling back on. */
     private static volatile String lastRejectedKey;
+    private static final StatsFallback FALLBACK = new StatsFallback(System::currentTimeMillis);
+    /**
+     * How many requests go to Hypixel at once. The loads of a whole lobby run on threads of their
+     * own ({@link Handler#scheduleWaiting}), and would ask for everyone in the same moment.
+     */
+    private static final Semaphore SLOTS = new Semaphore(16, true);
     /** Until when Hypixel refuses a player it just handed out, or just refused. */
     private static final Map<UUID, Long> COOLDOWNS = new ConcurrentHashMap<>();
     /** The requests under way, by key and player. */
@@ -55,6 +63,8 @@ public class HypixelAPI {
             KeyCheck result = keyCheckOf(Http.execute(request));
             if (result == KeyCheck.VALID) {
                 lastRejectedKey = null;
+            } else if (result == KeyCheck.INVALID) {
+                lastRejectedKey = key;
             }
             return result;
         } catch (IOException ex) {
@@ -111,10 +121,10 @@ public class HypixelAPI {
     }
 
     /**
-     * Unless Hypixel is the chosen stats source, the answer comes from the bordic.xyz cache instead
-     * ({@link BordicStatsAPI}): older, and without winstreaks, but stats all the same. Such an
-     * answer carries {@link BordicStatsAPI#AS_OF}. A key Hypixel rejects switches the source back
-     * to Bordic, so an expired key leaves older stats behind rather than an empty tab.
+     * Asks the chosen stats source, and the other one while that fails, see {@link StatsFallback}.
+     * An answer from the bordic.xyz cache ({@link BordicStatsAPI}) is older and without winstreaks,
+     * and carries {@link BordicStatsAPI#AS_OF}. Hypixel only comes into it with a key it has not
+     * rejected. A rejected one also switches the source to Bordic for good.
      *
      * @param uuid Target player's UUID
      * @return JsonObject of the player's whole api result, with a non-null "player" object
@@ -127,20 +137,41 @@ public class HypixelAPI {
     public JsonObject getWholeObject(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
         ModConfig config = ModConfig.getInstance();
         String apiKey = config.getApiKey().trim();
-        if (config.getStatsSource() != StatsSource.HYPIXEL || apiKey.isEmpty()) {
+        StatsSource chosen = config.getStatsSource();
+        // Bordic turns version 2 UUIDs down without asking, so they are not worth a request of the key either
+        if (apiKey.isEmpty() || (chosen == StatsSource.BORDIC && (uuid.version() == 2 || apiKey.equals(lastRejectedKey)))) {
             return new BordicStatsAPI().getWholeObject(uuid);
         }
 
-        JsonObject whole = askOnce(apiKey, uuid);
+        return FALLBACK.fetch(uuid, chosen, (source, player) -> source == StatsSource.HYPIXEL
+                ? askWithKey(apiKey, chosen, player) : new BordicStatsAPI().getWholeObject(player));
+    }
+
+    /** @throws KeyRejectedException when Hypixel does not take the key */
+    private static JsonObject askWithKey(String apiKey, StatsSource chosen, UUID uuid)
+            throws PlayerNullException, ApiRequestException, BadJsonException {
+        boolean wasUnreachable = FALLBACK.isUnreachable(StatsSource.HYPIXEL);
+        SLOTS.acquireUninterruptibly();
+        JsonObject whole;
+        try {
+            if (!wasUnreachable && FALLBACK.isUnreachable(StatsSource.HYPIXEL)) {
+                throw new UnreachableException("Hypixel stopped answering while this lookup waited its turn");
+            }
+            // Whoever waited for a slot meanwhile need not find out about the key again
+            whole = chosen == StatsSource.BORDIC && apiKey.equals(lastRejectedKey) ? null : askOnce(apiKey, uuid);
+        } finally {
+            SLOTS.release();
+        }
         if (whole != null) {
+            if (apiKey.equals(lastRejectedKey)) {
+                lastRejectedKey = null;
+            }
             return whole;
         }
 
-        if (!apiKey.equals(lastRejectedKey)) {
-            lastRejectedKey = apiKey;
-            Handler.onClientThread(() -> dropRejectedKey(apiKey));
-        }
-        return new BordicStatsAPI().getWholeObject(uuid);
+        lastRejectedKey = apiKey;
+        Handler.onClientThread(() -> dropRejectedKey(apiKey));
+        throw new KeyRejectedException();
     }
 
     /**
@@ -184,7 +215,7 @@ public class HypixelAPI {
         try {
             response = Http.execute(request);
         } catch (IOException ex) {
-            throw new ApiRequestException("Could not reach the Hypixel API: " + ex);
+            throw new UnreachableException("Could not reach the Hypixel API: " + ex);
         }
 
         try {
@@ -203,11 +234,11 @@ public class HypixelAPI {
     /**
      * Switches to Bordic after Hypixel rejected a key: developer keys expire after a few days, and
      * older stats beat an empty tab. Not when another key was set since the request went out - the
-     * rejection is about the old one. Client thread.
+     * rejection is about the old one - nor when Bordic is the source already. Client thread.
      */
     static void dropRejectedKey(String rejected) {
         ModConfig config = ModConfig.getInstance();
-        if (!rejected.equals(config.getApiKey().trim())) {
+        if (!rejected.equals(config.getApiKey().trim()) || config.getStatsSource() != StatsSource.HYPIXEL) {
             return;
         }
 

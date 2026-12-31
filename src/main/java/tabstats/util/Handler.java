@@ -57,8 +57,8 @@ public class Handler {
 
     /**
      * As {@link #schedule}, for a task that mostly waits for a batch it shares with others: it
-     * neither has to queue for the pool nor keeps others from it. Not for tasks that each send a
-     * request, as nothing would limit how many go out at once.
+     * neither has to queue for the pool nor keeps others from it. Whoever sends a request per task
+     * has to limit how many go out at once, as nothing here does.
      */
     public static void scheduleWaiting(Runnable runnable, long delayMs) {
         // Never from the calling thread, which may be the client's: starting a hundred threads takes a while

@@ -13,6 +13,7 @@ import tabstats.playerapi.exception.ApiThrottleException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.playerapi.exception.NotCachedException;
 import tabstats.playerapi.exception.PlayerNullException;
+import tabstats.playerapi.exception.UnreachableException;
 import tabstats.util.BuildInfo;
 import tabstats.util.Log;
 
@@ -107,7 +108,7 @@ public class BordicStatsAPI {
             Thread.currentThread().interrupt();
             throw new ApiRequestException("Interrupted while waiting for bordic.xyz");
         } catch (ExecutionException | TimeoutException ex) {
-            throw new ApiRequestException("No answer from bordic.xyz: " + ex);
+            throw new UnreachableException("No answer from bordic.xyz: " + ex);
         }
 
         Exception error = outcome.error;
@@ -157,7 +158,7 @@ public class BordicStatsAPI {
         try {
             response = Http.execute(request);
         } catch (IOException ex) {
-            return allFailed(ids, new ApiRequestException("Could not reach bordic.xyz: " + ex));
+            return allFailed(ids, new UnreachableException("Could not reach bordic.xyz: " + ex));
         }
 
         ApiThrottleException pause = pauseFor(response);
@@ -241,7 +242,7 @@ public class BordicStatsAPI {
         try {
             response = Http.execute(request);
         } catch (IOException ex) {
-            return BordicBatcher.Outcome.failed(new ApiRequestException("Could not reach bordic.xyz: " + ex));
+            return BordicBatcher.Outcome.failed(new UnreachableException("Could not reach bordic.xyz: " + ex));
         }
 
         ApiThrottleException pause = pauseFor(response);

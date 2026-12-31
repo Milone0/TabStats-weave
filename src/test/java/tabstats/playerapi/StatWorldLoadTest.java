@@ -408,6 +408,34 @@ class StatWorldLoadTest {
     }
 
     @Test
+    void olderStatsOfTheCacheDoNotReplaceLiveOnes() {
+        this.environment.hypixelChosen = true;
+        HPlayer live = outdatedHans();
+        answer(StatWorldLoadTest::statsFromBordic);
+        answer(StatWorldLoadTest::stats);
+
+        ensureHans();
+        this.environment.runNext();
+        assertSame(live, this.world.getPlayerByUUID(HANS));
+
+        this.environment.runAll();
+        assertEquals(2, this.environment.asked.size(), "Hypixel is tried again");
+        assertNotSame(live, this.world.getPlayerByUUID(HANS));
+    }
+
+    @Test
+    void withBordicChosenNewerLiveStatsStayForThisWorld() {
+        HPlayer live = outdatedHans();
+        answer(StatWorldLoadTest::statsFromBordic);
+
+        ensureHans();
+        this.environment.runAll();
+
+        assertSame(live, this.world.getPlayerByUUID(HANS));
+        assertFalse(ensureHans());
+    }
+
+    @Test
     void aRealPlayerIsLoadedThoughANickOfThatNameIsKnown() {
         UUID nickId = UUID.fromString("44444444-4444-1444-8444-444444444444");
         HPlayer nick = new HPlayer(nickId, "Hans");

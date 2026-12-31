@@ -211,6 +211,9 @@ class HypixelAPITest {
 
             HypixelAPI.dropRejectedKey("new-key");
             assertEquals(StatsSource.BORDIC, config.getStatsSource());
+
+            HypixelAPI.dropRejectedKey("new-key");
+            assertEquals("new-key", config.getApiKey(), "the key stays, for another check");
         }
     }
 }

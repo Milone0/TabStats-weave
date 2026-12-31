@@ -166,6 +166,8 @@ Every row does the same thing, each command for its own gamemode.
   - **Hypixel API**: live and complete stats. It needs your own key from the
     [Developer Dashboard](https://developer.hypixel.net/dashboard). A key that Hypixel stops
     accepting switches back to Bordic by itself.
+  - If the source in use is down or throttles you, the mod asks the other one until it is back. Falling back on
+    Hypixel needs a saved key. Your choice in the menu stays as it is.
 - **Blacklists...**: cheater and sniper tags in a `TAG` column (Bedwars only), from **Urchin**
   and **Xadia**. Each needs its own key; its settings say where to get one.
 - **Stat Columns...**: which columns are shown and in what order, per gamemode. This
@@ -253,7 +255,8 @@ button beside it turns it on or off, and whatever is on is written green.
 - Outside Hypixel, the mod switches itself off; `/ts` still opens the menu.
 - Bordic and the PING column send the UUIDs of the players in your games, of those you look up, and of those who write your name in a main lobby, to
   [bordic.xyz](https://bordic.xyz). Active blacklists send them to Urchin or Xadia.
-  With the Hypixel API as the source, they go to Hypixel instead of the Bordic stats.
+  With the Hypixel API as the source, they go to Hypixel instead of the Bordic stats. While one of the two is down,
+  they go to the other (to Hypixel only with a saved key).
 - Names the tab does not list - typed into a command, or read in the chat of a game or its lobby, or of someone
   who writes your name in a main lobby - are sent to
   Mojang to find the player, and to [playerdb.co](https://playerdb.co) if Mojang does not answer.

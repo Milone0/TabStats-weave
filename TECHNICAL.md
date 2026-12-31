@@ -297,8 +297,23 @@ a looked-up player is usually not in the same game.
 ### Stats without a Hypixel key
 
 `HypixelAPI.getWholeObject` is the one door every stat lookup goes through (the tab and `/bw`
-alike). It asks Hypixel only while `ModConfig.getStatsSource()` is `HYPIXEL`, and otherwise
+alike). It asks Hypixel first while `ModConfig.getStatsSource()` is `HYPIXEL`, and otherwise
 `BordicStatsAPI`: `api.bordic.xyz/v3/cache/hypixel?uuid=`, no key.
+
+When the chosen source fails, `StatsFallback` asks the other one for that lookup; the stored choice
+stays. Bordic falls back on Hypixel only with a stored key that Hypixel has not rejected.
+
+- An outage, a throttle, an error or an unreadable answer falls back. A player Bordic has not
+  cached does not (it would cost a request of the key for each), nor does Hypixel's own "no such
+  player" or its cooldown for one player.
+- A source that cannot be reached at all (`UnreachableException`) goes second for 30 s, so that not every
+  lookup runs into the timeout first. As a second choice it is not asked at all in that time. A paused source
+  turns lookups down at once anyway.
+- When both fail, the chosen source's error counts, or the shorter wait when both ask for one.
+- At most 16 requests go to Hypixel at once (`HypixelAPI.SLOTS`), as every player being loaded has a thread of
+  their own whatever the source: any lookup may end up waiting for a Bordic batch.
+- Players who got cached stats this way keep them until the next world, like any other loaded player. Live stats
+  from an earlier game are not replaced by a cached answer that is older; with Hypixel chosen it is asked again every 30 s.
 
 The source is picked in `StatsSourceGui` and stored as `StatsSource` in `config.json`; Bordic is
 the default. `HYPIXEL` is only chosen with a key `HypixelAPI.checkKey` accepted (one player

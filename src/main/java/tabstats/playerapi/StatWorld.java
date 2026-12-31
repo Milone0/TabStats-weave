@@ -27,6 +27,8 @@ public class StatWorld {
     private static final int MAX_API_RETRIES = 8;
     /** Spreads the retries that wait for the same throttle to lift, so they do not all fire at once. */
     private static final long THROTTLE_JITTER_MS = 500L;
+    /** How long live stats stay on screen before Hypixel is tried again, while only older ones are to be had. */
+    private static final long LIVE_RETRY_MS = 30_000L;
     /** Upper bound on chat reveals, so a busy lobby cannot grow the tab list without end. */
     private static final int MAX_CHAT_REVEALED = 80;
     /** Failed name lookups are skipped for 30 s, so this covers the wait for a full lobby. */
@@ -313,6 +315,14 @@ public class StatWorld {
             if (versionTwo) {
                 this.v2Hits.incrementAndGet();
             }
+            if (isOlderThanShown(hPlayer)) {
+                if (this.environment.isHypixelChosen()) {
+                    waitOut(load, LIVE_RETRY_MS);
+                } else {
+                    giveUp(load);
+                }
+                return;
+            }
             cachePlayer(load, hPlayer, playerName, displayComponent);
         } catch (ApiThrottleException ex) {
             // Requests are paused for everyone; come back once the pause is over. That can take
@@ -357,6 +367,13 @@ public class StatWorld {
             Log.warn("Unexpected API answer for " + playerName, ex);
             retryLater(load, backoff(load.attempt));
         }
+    }
+
+    /** Whether a cached answer is from before the live stats on screen, which it would only make worse. */
+    private boolean isOlderThanShown(HPlayer answer) {
+        HPlayer shown = getPlayerByUUID(answer.getUuid());
+        return answer.isFromCache() && shown != null && shown.hasGameData() && !shown.isFromCache()
+                && answer.getCachedAt() < shown.getLoadedAt();
     }
 
     /** Tries again after a failure, up to {@link #MAX_API_RETRIES} times. */

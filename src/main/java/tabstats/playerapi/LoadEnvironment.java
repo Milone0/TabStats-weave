@@ -74,12 +74,8 @@ interface LoadEnvironment {
 
         @Override
         public void scheduleFetch(Runnable task, long delayMs) {
-            if (isHypixelChosen()) {
-                // One request each, so the pool limits how many go out at once
-                Handler.schedule(task, delayMs);
-            } else {
-                Handler.scheduleWaiting(task, delayMs);
-            }
+            // Any lookup may end up waiting for a batch at Bordic; HypixelAPI itself limits its requests
+            Handler.scheduleWaiting(task, delayMs);
         }
 
         @Override
