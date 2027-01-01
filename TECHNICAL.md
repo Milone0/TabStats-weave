@@ -958,7 +958,10 @@ installer and one launch). Lunar must be closed while it runs, so
 the launcher cannot write its own copy of the profiles over the change. The database
 is copied to `profiles.db.tabstats-<date>` before the change. The launcher splits the field
 on spaces, so a home folder with a space in it is written with its 8.3 short name; the jar
-keeps its long name, so a rerun still recognises the agent. Weave is pinned to 1.4.0 and
+keeps its long name, so a rerun still recognises the agent. Java reads the argument in the system's
+code page and does not start when a letter is missing there (`Łukasz` on a western Windows), and turns
+a short name back into the long one. So with any letter outside ASCII in the path the agent is copied to
+`%ProgramData%\TabStats-Weave`. Weave is pinned to 1.4.0 and
 checked by SHA-256; the TabStats jar comes from the latest GitHub release, checked by the
 `digest` the API reports. If a `TabStats-*.jar` lies next to the installer, it asks which of the
 two to install - Enter takes the release, so an old jar left in the downloads folder does not

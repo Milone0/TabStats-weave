@@ -202,20 +202,23 @@ try {
         Save-Download $WeaveUrl $agent 'SHA256' $WeaveSha256
         Write-Done "Saved to $agent"
     }
-    # Lunar splits the JVM arguments on spaces, so the agent's path must not contain one.
-    # The folder gets its short 8.3 name; the file keeps its own, so a rerun still knows it.
+    # Lunar splits the JVM arguments on spaces, so the agent's path must not contain one. Java reads the
+    # argument in the system's code page, where a letter from another one is lost, and then does not start:
+    # so nothing but plain ASCII.
+    # Against spaces the folder gets its short 8.3 name; the file keeps its own, so a rerun still knows it.
+    # That does not help against letters, as Java turns it back into the long name.
     $agentPath = $agent
-    if ($agentPath -match '\s') {
+    if ($agentPath -match '\s' -and $agentPath -notmatch '[^\x20-\x7E]') {
         $shortDir = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($AgentDir).ShortPath
         $agentPath = Join-Path $shortDir (Split-Path -Leaf $agent)
     }
-    if ($agentPath -match '\s') {
+    if ($agentPath -match '[^\x21-\x7E]') {
         $spareDir = Join-Path $env:ProgramData 'TabStats-Weave'
         New-Item -ItemType Directory -Force -Path $spareDir | Out-Null
         $agentPath = Join-Path $spareDir (Split-Path -Leaf $agent)
         Copy-Item -Force -LiteralPath $agent -Destination $agentPath
     }
-    if ($agentPath -match '\s') { throw "Found no path without spaces for Weave ($agentPath)." }
+    if ($agentPath -match '[^\x21-\x7E]') { throw "Found no path without spaces or special letters for Weave ($agentPath)." }
     $agentArg = '-javaagent:' + ($agentPath -replace '\\', '/')
 
     # 4. Weave builds its name mappings from the vanilla jar.
