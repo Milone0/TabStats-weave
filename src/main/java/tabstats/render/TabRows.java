@@ -93,7 +93,29 @@ final class TabRows {
                 filtered.add(info);
             }
         }
-        return filtered;
+        return withoutCopies(filtered);
+    }
+
+    /**
+     * Without the copies of a player that Hypixel lists after a win, dozens at once: they have the
+     * player's name, and with it their stats, but version 2 UUIDs. Should the player be gone, one
+     * of them stays.
+     */
+    static List<NetworkPlayerInfo> withoutCopies(List<NetworkPlayerInfo> players) {
+        Set<String> names = new HashSet<>();
+        for (NetworkPlayerInfo info : players) {
+            if (info.getGameProfile().getId().version() != 2) {
+                names.add(info.getGameProfile().getName());
+            }
+        }
+
+        List<NetworkPlayerInfo> kept = new ArrayList<>(players.size());
+        for (NetworkPlayerInfo info : players) {
+            if (info.getGameProfile().getId().version() != 2 || names.add(info.getGameProfile().getName())) {
+                kept.add(info);
+            }
+        }
+        return kept;
     }
 
     private boolean isEligiblePlayer(NetworkPlayerInfo playerInfo, StatWorld statWorld) {

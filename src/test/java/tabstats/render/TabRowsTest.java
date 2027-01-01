@@ -1,5 +1,7 @@
 package tabstats.render;
 
+import com.mojang.authlib.GameProfile;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import org.junit.jupiter.api.Test;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.api.stats.Stat;
@@ -49,6 +51,25 @@ class TabRowsTest {
     @Test
     void equalValuesKeepTheirOrder() {
         assertEquals(Arrays.asList("a", "b", "c"), sorted(row("a", "", "2"), row("b", "", "2"), row("c", "", "2")));
+    }
+
+    private static NetworkPlayerInfo listed(String name, int uuidVersion, long number) {
+        return new NetworkPlayerInfo(new GameProfile(new UUID((long) uuidVersion << 12, number), name));
+    }
+
+    @Test
+    void theCopiesOfAWinnerAreLeftOut() {
+        NetworkPlayerInfo hans = listed("Hans", 4, 1);
+        NetworkPlayerInfo nick = listed("Shadow", 1, 2);
+        NetworkPlayerInfo other = listed("Peter", 2, 3);
+        assertEquals(Arrays.asList(hans, nick, other), TabRows.withoutCopies(Arrays.asList(
+                listed("Hans", 2, 4), hans, listed("Hans", 2, 5), nick, listed("Shadow", 2, 6), other)));
+    }
+
+    @Test
+    void oneCopyStaysWhenThePlayerIsGone() {
+        NetworkPlayerInfo first = listed("Hans", 2, 1);
+        assertEquals(Collections.singletonList(first), TabRows.withoutCopies(Arrays.asList(first, listed("Hans", 2, 2))));
     }
 
     @Test

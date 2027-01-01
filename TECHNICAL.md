@@ -230,6 +230,8 @@ permits writing non-static final fields through reflection once access is grante
 
 `StatsTab` only draws. `TabRows` puts the rows together every frame - who is listed, in what order,
 under what name - as `TabRow`s, and `LiveStats` adds the columns that come from the game itself.
+After a win Hypixel lists dozens of copies of a player for some seconds (14 to 47 in recordings), with the same name but
+version 2 UUIDs. `TabRows.withoutCopies` leaves them out.
 
 The rows of the player's own team are tinted in the team colour, their own row more strongly. Teams
 are read off the tab prefix by `GameTeams`, so teammates waiting to respawn stay tinted. Without a
