@@ -35,10 +35,14 @@ public final class KnownNames {
     private static final Pattern JOINED_OTHERS = Pattern.compile("^You have joined (\\w+)'s? party!$");
     /** The members a player finds on joining, or one part of the answer to {@code /party list}. */
     private static final Pattern MEMBERS = Pattern.compile("^(?:You'll be partying with|Party (?:Leader|Moderators|Members)): (.*)$");
+    /** Above the answer to {@code /party list}. */
+    private static final Pattern LIST_HEADLINE = Pattern.compile("^Party Members \\(\\d+\\)$");
     /** A large party may not be listed in full. */
     private static final Pattern MORE_MEMBERS = Pattern.compile(",? and \\d+ (?:other|more)\\b.*$");
     private static final Pattern LEFT = Pattern.compile(
             "^(\\w+) (?:has left the party|has been removed from the party|was removed from your party because they disconnected)\\.$");
+    /** After {@code /party kickoffline}. */
+    private static final Pattern KICKED_OFFLINE = Pattern.compile("^Kicked (.+) because they were offline\\.$");
     private static final Pattern LEADER_LEFT = Pattern.compile("^The party was transferred to (\\w+) because (\\w+) left$");
     private static final Pattern PARTY_OVER = Pattern.compile("^(?:You left the party\\.|The party was disbanded.*|\\w+ has disbanded the party!"
             + "|You have been kicked from the party by .*|You are not (?:currently )?in a party.*)$");
@@ -95,6 +99,11 @@ public final class KnownNames {
             this.party.add(matcher.group(1));
             return;
         }
+        if (LIST_HEADLINE.matcher(line).matches()) {
+            // Everyone in it is listed below, so whoever left unnoticed is not
+            this.party.clear();
+            return;
+        }
         matcher = MEMBERS.matcher(line);
         if (matcher.matches()) {
             for (String word : MORE_MEMBERS.matcher(matcher.group(1)).replaceFirst("").split("\\W+")) {
@@ -108,6 +117,11 @@ public final class KnownNames {
         if (matcher.matches()) {
             this.party.add(matcher.group(1));
             this.party.remove(matcher.group(2));
+            return;
+        }
+        matcher = KICKED_OFFLINE.matcher(line);
+        if (matcher.matches()) {
+            this.party.removeAll(Arrays.asList(matcher.group(1).split("\\W+")));
             return;
         }
         matcher = LEFT.matcher(line);

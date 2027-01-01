@@ -774,7 +774,7 @@ seen on 2027-01-01. The item for the cards says `Loading...` for up to a second 
   minutes, the party, players the chat revealed in a pre-game lobby, this round, the last round, online friends. A round is
   noted from 5 seconds after its start, as the tab lists made-up names in the lobby. Only supported gamemodes count.
 - **Requests:** `/party list` once after joining Hypixel (`PartyTracker`, again if no answer comes), from then on the chat
-  tells who joins and leaves. `/friend list <page>` after joining as well (`FriendList`), 3 seconds apart and at most 25
+  tells who joins and leaves. Every later answer, whoever asked for it, takes the place of what was known. `/friend list <page>` after joining as well (`FriendList`), 3 seconds apart and at most 25
   pages. Online friends come first, so it stops at the first one who is offline; `Friend > X joined.` and `left.` tell the
   rest. A page is a single chat message with several lines. It is hidden unless the player typed the command.
 

@@ -187,6 +187,10 @@ public final class PartyTracker {
         requestedAt = 0L;
 
         List<String> result = members == null ? new ArrayList<>() : members;
+        if (error == null || NOT_IN_PARTY.equals(error)) {
+            // Its lines are hidden, so KnownNames does not read them in the chat
+            KnownNames.get().setParty(result);
+        }
         for (Callback callback : callbacks) {
             callback.onParty(result, error);
         }

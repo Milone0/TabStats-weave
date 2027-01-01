@@ -55,6 +55,23 @@ class PartyTrackerTest {
     }
 
     @Test
+    void whateverItWasAskedForTheAnswerIsThePartyKnownFromThenOn() {
+        KnownNames.get().setParty(Arrays.asList("Gone", "Hans"));
+        PartyTracker.expect(new Answer());
+        PartyTracker.handleChatMessage(DIVIDER);
+        PartyTracker.handleChatMessage("Party Leader: Hans \u25CF");
+        PartyTracker.handleChatMessage("Party Members: Klaus \u25CF");
+        PartyTracker.handleChatMessage(DIVIDER);
+        assertFalse(KnownNames.get().isInParty("Gone"));
+        assertTrue(KnownNames.get().isInParty("Hans"));
+        assertTrue(KnownNames.get().isInParty("Klaus"));
+
+        PartyTracker.expect(new Answer());
+        PartyTracker.handleChatMessage("You are not currently in a party.");
+        assertFalse(KnownNames.get().isInParty("Hans"));
+    }
+
+    @Test
     void anAnswerThePlayerAskedForAsWellIsShown() {
         Answer answer = new Answer();
         PartyTracker.expect(answer);

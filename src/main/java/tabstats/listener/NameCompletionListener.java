@@ -161,10 +161,9 @@ public class NameCompletionListener {
             this.partyAsked = true;
             this.partyTries++;
             PartyTracker.request((members, error) -> {
-                if (error == null || PartyTracker.NOT_IN_PARTY.equals(error)) {
-                    KnownNames.get().setParty(members);
-                } else if (this.partyTries < MAX_PARTY_TRIES) {
-                    // The answer got lost, as in a change of servers
+                // KnownNames has the answer already
+                if (error != null && !PartyTracker.NOT_IN_PARTY.equals(error) && this.partyTries < MAX_PARTY_TRIES) {
+                    // It got lost, as in a change of servers
                     this.partyAsked = false;
                 }
             });

@@ -128,6 +128,37 @@ class KnownNamesTest {
     }
 
     @Test
+    void whoIsKickedForBeingOfflineIsNoLongerInTheParty() {
+        KnownNames names = new KnownNames();
+        names.setParty(Arrays.asList("Hans", "Klaus", "Peter", "Fritz"));
+        names.offer("Kicked [MVP++] Hans because they were offline.", 0L);
+        assertFalse(names.isInParty("Hans"));
+        names.offer("Kicked [VIP] Klaus, Peter because they were offline.", 0L);
+        assertFalse(names.isInParty("Klaus"));
+        assertFalse(names.isInParty("Peter"));
+        names.offer("Party > [VIP] Writer: Kicked Fritz because they were offline.", 0L);
+        assertTrue(names.isInParty("Fritz"));
+    }
+
+    @Test
+    void theListTakesThePlaceOfWhoWasKnownBefore() {
+        KnownNames names = new KnownNames();
+        names.setParty(Arrays.asList("Gone", "Hans"));
+        names.offer("-----------------------------------------------------", 0L);
+        names.offer("Party Members (4)", 0L);
+        names.offer("", 0L);
+        names.offer("Party Leader: [MVP+] Hans \u25CF", 0L);
+        names.offer("Party Moderators: [VIP] Klaus \u25CF", 0L);
+        names.offer("Party Members: Peter \u25CF [VIP+] Fritz \u25CF", 0L);
+        assertFalse(names.isInParty("Gone"));
+        for (String name : new String[]{"Hans", "Klaus", "Peter", "Fritz"}) {
+            assertTrue(names.isInParty(name), name);
+        }
+        names.offer("Party > [VIP] Hans: Party Members (1)", 0L);
+        assertTrue(names.isInParty("Klaus"));
+    }
+
+    @Test
     void thePartyIsKnownInAnyCase() {
         KnownNames names = new KnownNames();
         names.setParty(Arrays.asList("Hans"));
