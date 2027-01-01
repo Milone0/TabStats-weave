@@ -424,6 +424,31 @@ class StatWorldLoadTest {
     }
 
     @Test
+    void olderStatsAChatCommandGotFromTheCacheDoNotReplaceLiveOnes() throws InterruptedException {
+        this.environment.hypixelChosen = true;
+        HPlayer live = HPlayer.fromApi(HANS, "Hans", stats());
+        this.world.addPlayer(HANS, live);
+        this.environment.ahead = 1L;
+        this.world.startNewWorld();
+        // The command is typed in the new world, so what it got is not outdated
+        Thread.sleep(50L);
+        this.environment.lookedUp = HPlayer.fromApi(HANS, "Hans", statsFromBordic());
+        assertTrue(this.world.isOutdated(live));
+        assertFalse(this.world.isOutdated(this.environment.lookedUp));
+        answer(StatWorldLoadTest::statsFromBordic);
+        answer(StatWorldLoadTest::stats);
+
+        ensureHans();
+        this.environment.runNext();
+        assertSame(live, this.world.getPlayerByUUID(HANS));
+
+        this.environment.runAll();
+        assertEquals(2, this.environment.asked.size(), "Hypixel is tried again");
+        assertNotSame(live, this.world.getPlayerByUUID(HANS));
+        assertFalse(this.world.getPlayerByUUID(HANS).isFromCache());
+    }
+
+    @Test
     void withBordicChosenNewerLiveStatsStayForThisWorld() {
         HPlayer live = outdatedHans();
         answer(StatWorldLoadTest::statsFromBordic);

@@ -285,7 +285,7 @@ public class StatWorld {
 
         /* Just fetched for a chat command - Hypixel would refuse to hand the same player out again this soon. */
         HPlayer lookedUp = this.environment.recentlyLookedUp(uuid);
-        if (lookedUp != null) {
+        if (lookedUp != null && !isOlderThanShown(lookedUp)) {
             if (!isOutdated(lookedUp)) {
                 cachePlayer(load, lookedUp, playerName, displayComponent);
                 return;
