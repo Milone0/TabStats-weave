@@ -188,7 +188,7 @@ final class DeliveryRun {
 
     private void followMenu(DeliveryMenu menu, long now) {
         boolean deliveryLeft = menu.delivery(Collections.emptySet(), this.rank) >= 0;
-        if (deliveryLeft || menu.cards() >= 0 || !menu.isDailyClaimed()) {
+        if (deliveryLeft || menu.cards() >= 0 || menu.isLoading() || !menu.isDailyClaimed()) {
             this.claimedSince = -1L;
         } else {
             if (this.claimedSince < 0L) {
@@ -229,6 +229,9 @@ final class DeliveryRun {
             return;
         }
 
+        if (menu.isLoading() && now - this.nextClick <= ANSWER_MS) {
+            return;
+        }
         if (deliveryLeft && !this.clickedAgain) {
             // The click was lost
             this.clickedAgain = true;

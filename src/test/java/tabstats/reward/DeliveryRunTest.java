@@ -423,6 +423,30 @@ class DeliveryRunTest {
         assertTrue(this.run.wasAllClaimed());
     }
 
+    /** As on 2027-01-01, but slower. */
+    @Test
+    void theCardsAreWaitedForWhileTheyLoad() {
+        List<String> cards = this.game.items.get(CARDS);
+        claimAll();
+        this.game.items.put(CARDS, Collections.singletonList("Loading..."));
+        pass(5_000L);
+        assertTrue(this.game.open);
+        assertEquals(DeliveryRun.State.MENU, this.run.getState());
+        this.game.items.put(CARDS, cards);
+        untilCards();
+        assertEquals(Collections.singletonList(CARDS), this.game.clicks);
+    }
+
+    @Test
+    void cardsThatNeverLoadAreNotCalledClaimed() {
+        claimAll();
+        this.game.items.put(CARDS, Collections.singletonList("Loading..."));
+        pass(20_000L);
+        assertEquals(DeliveryRun.State.DONE, this.run.getState());
+        assertTrue(this.game.open);
+        assertFalse(this.run.wasAllClaimed());
+    }
+
     @Test
     void aMenuThatSaysSoLateIsStillClosed() {
         claimAll();

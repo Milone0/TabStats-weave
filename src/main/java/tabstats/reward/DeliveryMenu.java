@@ -105,6 +105,11 @@ final class DeliveryMenu {
         return -1;
     }
 
+    /** Whether an item is still to come: the one for the cards says so at first, without its name. */
+    boolean isLoading() {
+        return this.items.stream().anyMatch(item -> item.text.startsWith("loading"));
+    }
+
     /** Whether the menu says itself that every daily reward was claimed, and there is no token for more. */
     boolean isDailyClaimed() {
         return this.items.stream().anyMatch(Item::isDaily)

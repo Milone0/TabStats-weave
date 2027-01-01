@@ -753,8 +753,8 @@ The lookup starts a moment after the message, as the listener runs before the li
   carry the headers of a browser (Firefox) instead of the mod's name. Unless the page says `skippable` (a rank), the
   mod waits for as long as the video runs. `RewardRanking` decides, then the rarity, then the amount.
 
-The wording of the menu and the chat lines is from game logs of 2026-12-30 and 2026-12-31. That `/delivery`
-opens the menu is from a test in a game's lobby on 2026-12-30.
+The wording of the menu and the chat lines is from game logs of 2026-12-30 and 2026-12-31. A whole run was last
+seen on 2027-01-01. The item for the cards says `Loading...` for up to a second after the menu opened, which is waited for.
 
 ### Quality of Life: name completion
 
