@@ -803,6 +803,9 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
   after joining Hypixel also when name completion is off.
   Their tags are read from `BlacklistTags` directly: the stats bring them along in Bed Wars only. Quit lines carry made-up names,
   so somebody who left still counts until the lobby is left.
+- **Party**: Hypixel lets only the leader queue, so nothing is sent while somebody else leads (`KnownNames.isLedByOther`). Who leads is
+  told by `/party list`, the lines on joining, warps and changes of leaders, and by `Only the party leader can warp you into a game!`,
+  should a command have been sent all the same.
 - **Maps**: name and mode come from `/locraw`, about 1 s after joining. `RequeueSettings.mapReason` compares the name without case,
   spaces and signs (`GameMaps.key`). Each gamemode has a blacklist of its own, as some names are in both. A map is checked before the players.
 - **Map lists**: `BedwarsMaps` and `SkywarsMaps`, each a `GameMaps` with the maps by the modes they are for. The modes only narrow the list

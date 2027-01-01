@@ -44,12 +44,21 @@ public final class KnownNames {
     /** After {@code /party kickoffline}. */
     private static final Pattern KICKED_OFFLINE = Pattern.compile("^Kicked (.+) because they were offline\\.$");
     private static final Pattern LEADER_LEFT = Pattern.compile("^The party was transferred to (\\w+) because (\\w+) left$");
+    /** Who leads the party, from the list, a warp, or a change of leaders. */
+    private static final Pattern LEADER = Pattern.compile("^(?:(?:Party Leader[:,]|The party was transferred to) (\\w+)\\b.*"
+            + "|\\w+ has promoted (\\w+) to Party Leader.*)$");
+    /** The answer to a command that only the leader may use, like {@code /requeue}. */
+    private static final String LEADER_ONLY = "Only the party leader can warp you into a game!";
+    /** A leader whose name is not known. */
+    private static final String SOMEBODY = "";
     private static final Pattern PARTY_OVER = Pattern.compile("^(?:You left the party\\.|The party was disbanded.*|\\w+ has disbanded the party!"
             + "|You have been kicked from the party by .*|You are not (?:currently )?in a party.*)$");
 
     /** When each last wrote or invited; the latest is at the end. */
     private final Map<String, Long> contacts = new LinkedHashMap<>();
     private final Set<String> party = new LinkedHashSet<>();
+    /** Null without a party, or while nothing told who it is. */
+    private String leader;
     private Set<String> round = new LinkedHashSet<>();
     private Set<String> lastRound = new LinkedHashSet<>();
     private long roundStartedAt;
@@ -72,6 +81,7 @@ public final class KnownNames {
     }
 
     private void offerLine(String line, long now) {
+        followLeader(line);
         Matcher matcher = WROTE.matcher(line);
         if (matcher.matches()) {
             contact(matcher.group(1), now);
@@ -132,6 +142,22 @@ public final class KnownNames {
         }
     }
 
+    private void followLeader(String line) {
+        Matcher matcher = LEADER.matcher(line);
+        if (matcher.matches()) {
+            this.leader = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+            return;
+        }
+        matcher = JOINED_OTHERS.matcher(line);
+        if (matcher.matches()) {
+            this.leader = matcher.group(1);
+        } else if (line.startsWith(LEADER_ONLY)) {
+            this.leader = SOMEBODY;
+        } else if (PARTY_OVER.matcher(line).matches()) {
+            this.leader = null;
+        }
+    }
+
     private void contact(String name, long now) {
         if (name != null) {
             // Taken out first, or it would keep its place
@@ -145,10 +171,16 @@ public final class KnownNames {
         return this.party.stream().anyMatch(name::equalsIgnoreCase);
     }
 
-    /** Takes over the party as the server listed it; empty when there is none. */
+    /** Whether the player is in a party that somebody else leads, as far as it is known. */
+    public boolean isLedByOther(Predicate<String> isSelf) {
+        return this.leader != null && !isSelf.test(this.leader);
+    }
+
+    /** Takes over the party as the server listed it, its leader first; empty when there is none. */
     public void setParty(Collection<String> members) {
         this.party.clear();
         this.party.addAll(members);
+        this.leader = members.isEmpty() ? null : members.iterator().next();
     }
 
     /**

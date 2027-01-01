@@ -158,6 +158,55 @@ class KnownNamesTest {
         assertTrue(names.isInParty("Klaus"));
     }
 
+    private boolean isLedByOther() {
+        return this.names.isLedByOther("Me"::equals);
+    }
+
+    @Test
+    void whoLeadsThePartyIsFollowed() {
+        assertFalse(isLedByOther(), "no party");
+        this.names.offer("You have joined [MVP+] Hans's party!", 0L);
+        assertTrue(isLedByOther());
+        this.names.offer("The party was transferred to [VIP+] Me because [MVP+] Hans left", 0L);
+        assertFalse(isLedByOther());
+        this.names.offer("[VIP+] Me has promoted [MVP+] Peter to Party Moderator", 0L);
+        assertFalse(isLedByOther());
+        this.names.offer("[VIP+] Me has promoted [MVP+] Peter to Party Leader", 0L);
+        assertTrue(isLedByOther());
+        this.names.offer("The party was transferred to [VIP+] Me by [MVP+] Peter", 0L);
+        assertFalse(isLedByOther());
+        this.names.offer("Party Leader, [MVP++] Klaus, summoned you to their server.", 0L);
+        assertTrue(isLedByOther());
+        this.names.offer("You left the party.", 0L);
+        assertFalse(isLedByOther());
+    }
+
+    @Test
+    void theListTellsWhoLeads() {
+        this.names.offer("Party Members (2)\nParty Leader: [MVP++] Hans \u25CF\nParty Members: [VIP+] Me \u25CF", 0L);
+        assertTrue(isLedByOther());
+        this.names.offer("Party Members (2)\nParty Leader: [VIP+] Me \u25CF\nParty Members: [MVP++] Hans \u25CF", 0L);
+        assertFalse(isLedByOther());
+
+        this.names.setParty(Arrays.asList("Hans", "Me"));
+        assertTrue(isLedByOther());
+        this.names.setParty(Arrays.asList("Me", "Hans"));
+        assertFalse(isLedByOther());
+        this.names.setParty(Arrays.asList("Hans", "Me"));
+        this.names.setParty(NONE);
+        assertFalse(isLedByOther());
+    }
+
+    @Test
+    void aRefusedCommandTellsThatSomebodyElseLeads() {
+        this.names.offer("Party > [VIP] Hans: Only the party leader can warp you into a game!", 0L);
+        assertFalse(isLedByOther());
+        this.names.offer("Only the party leader can warp you into a game! Have them click an NPC or /party leave", 0L);
+        assertTrue(isLedByOther());
+        this.names.offer("The party was disbanded because all invites expired and the party was empty.", 0L);
+        assertFalse(isLedByOther());
+    }
+
     @Test
     void thePartyIsKnownInAnyCase() {
         KnownNames names = new KnownNames();

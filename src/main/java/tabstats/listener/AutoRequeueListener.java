@@ -16,6 +16,7 @@ import tabstats.util.KnownNames;
 import tabstats.util.LobbyParties;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
+import tabstats.util.SessionStats;
 
 import java.util.List;
 import java.util.function.Predicate;
@@ -30,7 +31,7 @@ public class AutoRequeueListener {
     private static final int CHECK_EVERY_TICKS = 10;
     /** Between two commands, whatever the lobbies: Hypixel turns down those that come too fast. */
     private static final long MIN_GAP_MS = 4_000L;
-    /** Still in the same lobby this long after the command, it did not work, as for a party member who is not its leader. */
+    /** Still in the same lobby this long after the command, it did not work. */
     private static final long FAILED_AFTER_MS = 4_000L;
 
     /** A change of worlds this soon after the command was its doing. */
@@ -96,7 +97,9 @@ public class AutoRequeueListener {
         RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
         // An open screen holds it back, or it would take away what is being typed
         if (!settings.isEnabled() || !TabStats.isActive() || mc.thePlayer == null || mc.currentScreen != null
-                || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)) {
+                || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)
+                // Hypixel lets only the leader of a party queue
+                || KnownNames.get().isLedByOther(SessionStats::isSelf)) {
             return;
         }
 
