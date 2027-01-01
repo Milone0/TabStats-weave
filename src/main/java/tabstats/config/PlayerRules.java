@@ -6,6 +6,8 @@ import com.google.gson.JsonObject;
 import tabstats.util.Gamemodes;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -118,23 +120,20 @@ public abstract class PlayerRules {
             return true;
         }
 
-        Map<String, Double> rules = this.minimums.get(gamemode);
-        if (rules.isEmpty()) {
-            return true;
-        }
+        return !hasMinimums(gamemode) || !goodStats(gamemode, values).isEmpty();
+    }
 
+    /** The stats that make a player good: those that reach their minimum, or none where every rule has to be met and one is not. */
+    public synchronized Set<String> goodStats(String gamemode, Map<String, Double> values) {
+        Map<String, Double> rules = this.minimums.get(gamemode);
+        Set<String> reached = new HashSet<>();
         for (Map.Entry<String, Double> rule : rules.entrySet()) {
             Double value = values == null ? null : values.get(rule.getKey());
-            boolean reached = value != null && value >= rule.getValue();
-            if (reached && !this.matchAll) {
-                return true;
-            }
-            if (!reached && this.matchAll) {
-                return false;
+            if (value != null && value >= rule.getValue()) {
+                reached.add(rule.getKey());
             }
         }
-
-        return this.matchAll;
+        return this.matchAll && reached.size() < rules.size() ? Collections.emptySet() : reached;
     }
 
     /** Whether there is any rule for a gamemode. Without one, everybody is good. */

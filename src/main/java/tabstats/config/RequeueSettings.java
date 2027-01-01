@@ -7,6 +7,7 @@ import tabstats.util.GameMaps;
 import tabstats.util.Gamemodes;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -157,6 +158,16 @@ public final class RequeueSettings extends PlayerRules {
         }
         // With no rule at all everybody would be good, and no lobby would do
         return hasMinimums(gamemode) ? isGood(gamemode, values, flagged) : flagged && isAlwaysShowFlagged();
+    }
+
+    /** The stats that make a player one to get away from; empty when it is for a tag or nick alone. */
+    public synchronized Set<String> dodgedStats(String gamemode, Map<String, Double> values) {
+        return this.taggedOnly ? Collections.emptySet() : goodStats(gamemode, values);
+    }
+
+    /** Whether a tag can be what makes a player one to get away from. */
+    public synchronized boolean isFlagCounting() {
+        return this.taggedOnly || isAlwaysShowFlagged();
     }
 
     /** Shape written to config.json. */

@@ -222,7 +222,8 @@ Every row does the same thing, each command for its own gamemode.
   [list kept by players](https://jaayminecraft.github.io/bedwars/). The SkyWars maps are fixed.
   After 10 lobbies left in a row it rests for a minute.
   The mod cannot tell a private game, or a map you picked yourself, from any other: switch **Maps** off for those.
-  In the new lobby your chat says why, only for you: `RQ because of Hans: STAR:512 FKDR:12.3 | Sniper (Urchin: ...)`.
+  In the new lobby your chat says why, only for you: `RQ because of Hans: FKDR:12.3 | Sniper (Urchin: ...)`.
+  It names only the stats that reached your minimum, and a tag or nick only if those count.
   Hypixel hides who is in the lobby, so **only players who write in its chat are recognised**. Your party never
   counts; in a party, only its leader can queue. An open chat or menu holds it back.
   For this the mod sends the hidden `/party list` too, even with Name Completion off. The mod

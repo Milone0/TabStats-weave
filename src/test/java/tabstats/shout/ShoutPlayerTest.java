@@ -81,9 +81,8 @@ class ShoutPlayerTest {
                 + "{\"final_kills_bedwars\":25,\"final_deaths_bedwars\":2}}}}").getAsJsonObject();
         ShoutPlayer tagged = player("Hans", HPlayer.fromApi(UUID.randomUUID(), "Hans", answer))
                 .withTags(EnumSet.of(TagKind.SNIPER), "Sniper (Urchin: queues after me)");
-        assertTrue(tagged.describeStats("FKDR").contains("FKDR:12.5"), tagged.describeStats("FKDR"));
-        assertFalse(tagged.describeStats("FKDR").contains("TAG"), tagged.describeStats("FKDR"));
-        assertEquals(1, tagged.describeStats("FKDR", "FKDR").split("FKDR:", -1).length - 1);
+        assertEquals("FKDR:12.5", tagged.describeStats(Collections.singleton("FKDR")));
+        assertEquals("", tagged.describeStats(Collections.<String>emptySet()));
         assertEquals("Sniper (Urchin: queues after me)", tagged.describeFlag());
     }
 }

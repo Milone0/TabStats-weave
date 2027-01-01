@@ -5,7 +5,6 @@ import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
-import tabstats.config.PlayerRules;
 import tabstats.config.RequeueSettings;
 import tabstats.shout.ShoutPlayer;
 import tabstats.shout.TabSnapshot;
@@ -126,7 +125,7 @@ public class AutoRequeueListener {
 
         ShoutPlayer dodged = findDodged(TabSnapshot.revealed(gamemode), gamemode, settings,
                 name -> KnownNames.get().isInParty(name) || LobbyParties.get().isOwnParty(name));
-        return dodged == null ? null : reasonFor(dodged, gamemode);
+        return dodged == null ? null : reasonFor(dodged, gamemode, settings);
     }
 
     private boolean isResting(long now) {
@@ -144,10 +143,10 @@ public class AutoRequeueListener {
         return true;
     }
 
-    /** {@code RQ because of Hans: STAR:512 FKDR:12.3 | Sniper (Urchin: queues after me)}, with the stats a rule can be about. */
-    static String reasonFor(ShoutPlayer player, String gamemode) {
-        String stats = player.describeStats(PlayerRules.ruleStats(gamemode));
-        String flag = player.describeFlag();
+    /** {@code RQ because of Hans: FKDR:12.3 | Sniper (Urchin: queues after me)}, with only what the rules were met by. */
+    static String reasonFor(ShoutPlayer player, String gamemode, RequeueSettings settings) {
+        String stats = player.describeStats(settings.dodgedStats(gamemode, player.getNumbers()));
+        String flag = settings.isFlagCounting() ? player.describeFlag() : "";
         return ChatColor.YELLOW + "RQ because of " + ChatColor.WHITE + player.getName() + ChatColor.GRAY + ": "
                 + ChatColor.AQUA + stats
                 + (stats.isEmpty() || flag.isEmpty() ? "" : ChatColor.GRAY + " | ")

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -199,5 +200,26 @@ class RequeueSettingsTest {
         assertEquals(Collections.singletonList("Railwork"), loaded.getMapBlacklist(Gamemodes.SKYWARS));
         assertTrue(again.getShoutSettings().isAutoTag(TagKind.SNIPER));
         assertEquals(3.0, again.getShoutSettings().getMinimum(Gamemodes.BEDWARS, "FKDR"));
+    }
+
+    @Test
+    void theStatsThatMetTheRulesAreNamed() {
+        RequeueSettings settings = new RequeueSettings();
+        settings.setMinimum(Gamemodes.BEDWARS, "STAR", 500.0);
+        Map<String, Double> values = new HashMap<>();
+        values.put("FKDR", 12.0);
+        values.put("STAR", 100.0);
+        assertEquals(Collections.singleton("FKDR"), settings.dodgedStats(Gamemodes.BEDWARS, values));
+
+        settings.setMatchAll(true);
+        assertTrue(settings.dodgedStats(Gamemodes.BEDWARS, values).isEmpty(), "then it was for a tag or nick");
+        settings.setMatchAll(false);
+        settings.setTaggedOnly(true);
+        assertTrue(settings.dodgedStats(Gamemodes.BEDWARS, values).isEmpty());
+
+        settings.setAlwaysShowFlagged(false);
+        assertTrue(settings.isFlagCounting());
+        settings.setTaggedOnly(false);
+        assertFalse(settings.isFlagCounting());
     }
 }

@@ -168,18 +168,18 @@ public final class ShoutPlayer {
         return this.tagName == null ? describe() : this.name + " " + ShoutText.plain(this.tagName);
     }
 
-    /** The stats the tab shows, without the tag, and those of {@code more} it does not; empty without any. */
-    public String describeStats(String... more) {
+    /** The stats of {@code wanted}, those the tab shows first and in its order; empty without any. */
+    public String describeStats(Set<String> wanted) {
         List<String> stats = new ArrayList<>();
         Set<String> keys = new HashSet<>();
         for (String stat : this.shown) {
             String key = stat.substring(0, stat.indexOf(':'));
-            if (!"TAG".equals(key)) {
+            if (wanted.contains(key)) {
                 stats.add(stat);
                 keys.add(key);
             }
         }
-        for (String key : more) {
+        for (String key : wanted) {
             Double number = this.numbers.get(key);
             if (number != null && keys.add(key)) {
                 stats.add(key + ":" + (number == Math.rint(number) ? Long.toString(number.longValue()) : number.toString()));

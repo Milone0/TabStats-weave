@@ -814,13 +814,13 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
 - **How**: `/requeue`, a command of Hypixel itself (no official page names it, but forum posts of 2025 and 2026 do, and other
   overlays send it from pre-game lobbies; `/rq` is only an alias of some mods). If the player is still there 4 s later,
   `/play <mode>` with the mode from `/locraw`, such as `bedwars_eight_two`. Then it gives up on that lobby.
-- **Reason**: written into the player's own chat 1 s after the new lobby is reached: name, stats (those shown in the tab, and those a rule
-  can be about), then every tag with its source and reason.
+- **Reason**: written into the player's own chat 1 s after the new lobby is reached: name, the stats that met the rules
+  (`RequeueSettings.dodgedStats`; with match all, all of them), then every tag with its source and reason, or the nick, if those count.
 
 `Players` and `Maps` are only what comes back when `Enabled` is set, so one of them is always true, even while all of it is off.
 Stored under `AutoRequeue`: `Enabled`, `Players`, `Maps`, `SlowGenerators`, `MapBlacklist` (names, Bed Wars), `MapBlacklistSkyWars`, `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
 
-Not tried in a game yet.
+Requeuing because of a player was tried in a game on 2027-01-01, because of a map not yet.
 
 ### Chat lines of the mod
 
