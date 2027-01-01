@@ -19,9 +19,8 @@ import java.util.List;
 
 /**
  * The maps auto requeue leaves a pre-game lobby for: those with slow generators, all at once, and any picked from
- * the list. The field searches it, and
- * buttons pick the gamemode and narrow it to the maps of one mode. A name that is not on it, as of a new map, is
- * offered to be added.
+ * the list. The field searches it, and buttons pick the gamemode and narrow it to the maps of one mode. A name that
+ * is not on it, as of a new map, is offered to be added.
  */
 public class RequeueMapsGui extends GuiScreen {
     private static final int ID_DONE = 0;
@@ -105,9 +104,10 @@ public class RequeueMapsGui extends GuiScreen {
         slow.enabled = bedwars;
         this.buttonList.add(slow);
         String map = currentMap();
+        boolean currentSlow = BedwarsMaps.isSlow(map, HypixelLocation.getMode());
         GuiButton current = new GuiButton(ID_CURRENT, this.left + half + GAP, this.top + 36, half, ROW_HEIGHT,
-                map == null ? "This map: none" : "This map: " + colour(Gamemodes.resolveCurrent(), map, BedwarsMaps.isSlow(map, HypixelLocation.getMode())) + map);
-        current.enabled = map != null;
+                map == null ? "This map: none" : "This map: " + coloured(Gamemodes.resolveCurrent(), map, map, currentSlow));
+        current.enabled = map != null && !isLocked(currentSlow);
         this.buttonList.add(current);
 
         int pages = pages();
@@ -115,8 +115,11 @@ public class RequeueMapsGui extends GuiScreen {
         int listTop = this.top + HEAD_HEIGHT;
         int first = this.page * perPage();
         for (int i = 0; i < perPage() && first + i < this.found.size(); i++) {
-            this.buttonList.add(new GuiButton(MAP_ID_BASE + i, this.left + i % COLUMNS * (COLUMN_WIDTH + GAP),
-                    listTop + i / COLUMNS * ROW_STRIDE, COLUMN_WIDTH, ROW_HEIGHT, label(this.found.get(first + i))));
+            String name = this.found.get(first + i);
+            GuiButton button = new GuiButton(MAP_ID_BASE + i, this.left + i % COLUMNS * (COLUMN_WIDTH + GAP),
+                    listTop + i / COLUMNS * ROW_STRIDE, COLUMN_WIDTH, ROW_HEIGHT, label(name));
+            button.enabled = !isLocked(isSlow(name));
+            this.buttonList.add(button);
         }
 
         int footY = listTop + this.rows * ROW_STRIDE + 4;
@@ -176,19 +179,26 @@ public class RequeueMapsGui extends GuiScreen {
         return next < modes.size() ? modes.get(next) : null;
     }
 
-    private static String colour(String game, String map, boolean slow) {
-        if (settings().isMapBlacklisted(game, map)) {
-            return ChatColor.RED.toString();
-        }
-        return slow ? ChatColor.GOLD.toString() : "";
+    /** A map with slow generators keeps its golden star when it is blacklisted, be it by itself or with all of them. */
+    private static String coloured(String game, String map, String name, boolean slow) {
+        boolean blacklisted = settings().isMapBlacklisted(game, map) || isLocked(slow);
+        return (slow ? ChatColor.GOLD + "* " + ChatColor.RESET : "") + (blacklisted ? ChatColor.RED.toString() : "") + name;
+    }
+
+    /** Whether a map is blacklisted with all slow ones: switching it by itself would change nothing. */
+    private static boolean isLocked(boolean slow) {
+        return slow && settings().isSlowGenerators();
+    }
+
+    private boolean isSlow(String map) {
+        return Gamemodes.BEDWARS.equals(this.game) && (BedwarsMaps.isSlow(map) || BedwarsMaps.isSlowInSoloOnly(map));
     }
 
     private String label(String map) {
         boolean unknown = !settings().isMapBlacklisted(this.game, map) && !GameMaps.of(this.game).isKnown(map);
-        boolean slow = Gamemodes.BEDWARS.equals(this.game) && (BedwarsMaps.isSlow(map) || BedwarsMaps.isSlowInSoloOnly(map));
         // Only a name typed in can be too long for the button
         String name = map.length() > MAX_NAME ? map.substring(0, MAX_NAME - 3) + "..." : map;
-        return unknown ? ChatColor.GREEN + "+ " + name : colour(this.game, map, slow) + name;
+        return unknown ? ChatColor.GREEN + "+ " + name : coloured(this.game, map, name, isSlow(map));
     }
 
     @Override
@@ -297,7 +307,7 @@ public class RequeueMapsGui extends GuiScreen {
         drawString(this.fontRendererObj, "Search", this.left, this.top + 66, 0xAAAAAA);
         this.search.drawTextBox();
         drawCenteredString(this.fontRendererObj, ChatColor.RED + "Red" + ChatColor.GRAY + " is blacklisted"
-                + (Gamemodes.BEDWARS.equals(this.game) ? ", " + ChatColor.GOLD + "gold" + ChatColor.GRAY + " has slow generators" : "")
+                + (Gamemodes.BEDWARS.equals(this.game) ? ", " + ChatColor.GOLD + "*" + ChatColor.GRAY + " has slow generators" : "")
                 + " (" + (this.page + 1) + "/" + pages() + ")",
                 centerX, this.top + 84, 0xFFFFFF);
         super.drawScreen(mouseX, mouseY, partialTicks);

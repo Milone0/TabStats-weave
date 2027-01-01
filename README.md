@@ -216,7 +216,8 @@ Every row does the same thing, each command for its own gamemode.
   **Game** switches between the maps of Bed Wars and SkyWars, each with a blacklist of its own. **Mode** lists only the maps of one mode:
   Solo & Doubles or 3s & 4s, in SkyWars Solo & Doubles, Mini or Mega. Maps you typed in are listed under **All**. **This map** puts
   the map you are on right now on the blacklist, or takes it off again.
-  **Slow gen** blacklists all Bed Wars maps with slow generators at once. Hypixel does not tell which those are, so
+  **Slow gen** blacklists all Bed Wars maps with slow generators at once. In the list those have a golden star, and blacklisted maps are red.
+  Hypixel does not tell which maps are slow, so
   the mod has a fixed list (as of December 2026), which may be out of date.
   After 10 lobbies left in a row it rests for a minute.
   The mod cannot tell a private game, or a map you picked yourself, from any other: switch **Maps** off for those.

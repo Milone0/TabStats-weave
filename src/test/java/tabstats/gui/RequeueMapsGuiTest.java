@@ -119,12 +119,20 @@ class RequeueMapsGuiTest {
     }
 
     @Test
-    void slowMapsAreGoldEvenWhileAllowed() throws ReflectiveOperationException {
+    void slowMapsKeepTheirGoldenStarWhenBlacklisted() throws ReflectiveOperationException {
         RequeueMapsGui screen = Screens.open(new RequeueMapsGui(null), 480, 270);
         screen.search("airshow");
-        assertEquals(ChatColor.GOLD + "Airshow", button(screen, "Airshow").displayString);
-        press(screen, "Airshow");
-        assertEquals(ChatColor.RED + "Airshow", button(screen, "Airshow").displayString);
+        assertEquals(ChatColor.GOLD + "* " + ChatColor.RESET + "Airshow", button(screen, "* Airshow").displayString);
+        press(screen, "* Airshow");
+        assertEquals(ChatColor.GOLD + "* " + ChatColor.RESET + ChatColor.RED + "Airshow", button(screen, "* Airshow").displayString);
+        press(screen, "* Airshow");
+
+        press(screen, "Slow gen: Allowed");
+        assertEquals(ChatColor.GOLD + "* " + ChatColor.RESET + ChatColor.RED + "Airshow", button(screen, "* Airshow").displayString);
+        assertFalse(button(screen, "* Airshow").enabled, "blacklisted with all slow ones");
+        screen.search("sky rise");
+        assertEquals("Sky Rise", button(screen, "Sky Rise").displayString);
+        assertTrue(button(screen, "Sky Rise").enabled);
     }
 
     @Test
