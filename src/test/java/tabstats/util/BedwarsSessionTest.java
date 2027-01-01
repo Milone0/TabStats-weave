@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static tabstats.util.SessionLines.BAR;
 
 class BedwarsSessionTest {
@@ -258,6 +259,70 @@ class BedwarsSessionTest {
         SessionLines.enterWorld(this.stats, this.game, 2 * LATER);
         feed("To leave Bed Wars, type /lobby", "Your bed was destroyed so you are a spectator!");
         SessionLines.enterWorld(this.stats, this.game, 3 * LATER);
+        assertGames(0, 1);
+    }
+
+    @Test
+    void whatIsCreditedAfterTheTeamIsOutBringsNoSecondLoss() {
+        start();
+        this.game.started(0L);
+        this.game.teams(true, "Yellow", 0L);
+        this.stats.follow(this.game, 0L);
+        feed("Me was killed by Klaus. FINAL KILL!", "TEAM ELIMINATED > Yellow Team has been eliminated!");
+        assertGames(0, 1);
+
+        feed("Hans was knocked into the void by Me.", "Peter was killed by Me. FINAL KILL!",
+                "BED DESTRUCTION > Red Bed was broken by Me!");
+        assertEquals(1, this.stats.getCounts().get(GameResult.KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.FINAL_KILL));
+        assertEquals(1, this.stats.getCounts().get(GameResult.BED_BROKEN));
+        end("          Red - Klaus");
+        assertGames(0, 1);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 1);
+
+        start();
+        end("          Pink - Me, Hans");
+        assertGames(1, 1);
+    }
+
+    @Test
+    void theOwnFinalDeathAfterTheTeamIsOutBringsNoSecondLoss() {
+        start();
+        this.game.teams(true, "Yellow", 0L);
+        this.stats.follow(this.game, 0L);
+        feed("TEAM ELIMINATED > Yellow Team has been eliminated!", "Me was killed by Klaus. FINAL KILL!");
+        assertTrue(this.stats.isOut());
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 1);
+        assertEquals(1, this.stats.getCounts().get(GameResult.FINAL_DEATH));
+    }
+
+    @Test
+    void aLateKillInAnUnratedGameDoesNotCount() {
+        start();
+        this.game.teams(true, "Yellow", 0L);
+        this.stats.follow(this.game, 0L);
+        feed("No stats will be affected in this round!", "Hans was killed by Me.");
+        feed("TEAM ELIMINATED > Yellow Team has been eliminated!", "Hans was knocked into the void by Me.");
+        end("          Red - Klaus");
+        assertEquals(0, this.stats.getCounts().get(GameResult.KILL));
+        assertGames(0, 0);
+    }
+
+    @Test
+    void theLossIsStillTakenBackAfterALateKill() {
+        start();
+        this.game.started(0L);
+        this.game.teams(true, "Yellow", 0L);
+        this.stats.follow(this.game, 0L);
+        feed("TEAM ELIMINATED > Yellow Team has been eliminated!", "Hans was knocked into the void by Me.");
+        assertGames(0, 1);
+
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        feed("To leave Bed Wars, type /lobby");
+        assertGames(0, 0);
+        end("          Red - Klaus");
         assertGames(0, 1);
     }
 

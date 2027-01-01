@@ -143,9 +143,7 @@ final class BedwarsSession extends SessionStats {
     /** Nobody is left to win for the player, so there is no need to wait for the end. */
     private void offerElimination(String text, long now) {
         if (isPlaying() && getTeam() != null && text.startsWith(getTeam() + " Team ")) {
-            setOut();
-            // As if left, since the player can come back to watch, and the loss would count again
-            leave(now);
+            lose(now);
         }
     }
 

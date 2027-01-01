@@ -84,6 +84,9 @@ public abstract class SessionStats {
     /** Whether the game is known to go on, so that leaving now is a loss as well. */
     private boolean running;
 
+    /** Whether the loss is counted although the game goes on, so that what it still brings opens no other one. */
+    private boolean lost;
+
     /** The loss counted for leaving, until the next game starts. */
     private Counted leftLoss;
     /** Whether no game was played yet, so that the last one left was in an earlier run of Minecraft. */
@@ -185,6 +188,7 @@ public abstract class SessionStats {
         }
         if (state.getWorldId() != this.worldId) {
             this.worldId = state.getWorldId();
+            this.lost = false;
             if (!this.running) {
                 // Otherwise this may be the move into the game itself, or it is only known later that it was left
                 this.unrated = false;
@@ -220,7 +224,10 @@ public abstract class SessionStats {
 
     /** The game is given up. Before its end that is a loss, until the player comes back. */
     public void leave(long now) {
-        if (this.running || this.out) {
+        if (this.lost) {
+            // Counted already
+            this.out = false;
+        } else if (this.running || this.out) {
             finish(false, now);
             // Nothing in there if the game does not count
             if (!this.game.isEmpty()) {
@@ -234,8 +241,19 @@ public abstract class SessionStats {
         this.game.clear();
     }
 
+    /** Nobody is left to win for the player. Counts as if left, since they can come back to watch, and the loss would count again. */
+    void lose(long now) {
+        boolean unrated = this.unrated;
+        this.out = true;
+        leave(now);
+        this.lost = true;
+        // The game goes on, and what it still brings does not count either
+        this.unrated = unrated;
+    }
+
     /** The player came back into the game they had left, so its result is open again. */
     void comeBack() {
+        this.lost = false;
         if (!this.playing) {
             settleLeft(true);
             play();
@@ -292,12 +310,14 @@ public abstract class SessionStats {
         }
     }
 
-    /** Counts one result, which also shows that a game is being played. */
+    /** Counts one result, which also shows that a game is being played, unless it is lost already. */
     void count(GameResult result, long now) {
         if (this.unrated) {
             return;
         }
-        play();
+        if (!this.lost) {
+            play();
+        }
         this.counts.add(result, 1);
         this.game.add(new Counted(result, now));
         this.history.add(result, 1, now);
@@ -305,6 +325,7 @@ public abstract class SessionStats {
 
     /** A new game has begun, whatever became of the last one. */
     void startGame() {
+        this.lost = false;
         this.out = false;
         this.playing = false;
         this.leftUnrated = false;
