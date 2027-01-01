@@ -218,7 +218,8 @@ Every row does the same thing, each command for its own gamemode.
   the map you are on right now on the blacklist, or takes it off again.
   **Slow gen** blacklists all Bed Wars maps with slow generators at once. In the list those have a golden star, and blacklisted maps are red.
   Hypixel does not tell which maps are slow, so
-  the mod has a fixed list (as of December 2026), which may be out of date.
+  the mod has a list of its own (as of December 2026). With every start it adds new Bed Wars maps and their speed from a
+  [list kept by players](https://jaayminecraft.github.io/bedwars/). The SkyWars maps are fixed.
   After 10 lobbies left in a row it rests for a minute.
   The mod cannot tell a private game, or a map you picked yourself, from any other: switch **Maps** off for those.
   In the new lobby your chat says why, only for you: `RQ because of Hans: STAR:512 FKDR:12.3 | Sniper (Urchin: ...)`.
@@ -265,6 +266,8 @@ button beside it turns it on or off, and whatever is on is written green.
 - Names the tab does not list - typed into a command, or read in the chat of a game or its lobby, or of someone
   who writes your name in a main lobby - are sent to
   Mojang to find the player, and to [playerdb.co](https://playerdb.co) if Mojang does not answer.
+- At every start the mod loads the Bed Wars maps from [jaayminecraft.github.io](https://jaayminecraft.github.io/bedwars/). Nothing
+  about you or other players is sent along.
 - Settings and keys are stored in `tabstats/config.json` in the game folder (`%APPDATA%\.minecraft` on Windows,
   `~/Library/Application Support/minecraft` on macOS), in plain text.
 

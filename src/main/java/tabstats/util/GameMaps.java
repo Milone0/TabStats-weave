@@ -23,16 +23,24 @@ public final class GameMaps {
     /** The maps of a gamemode, or null when none are known. */
     public static GameMaps of(String gamemode) {
         if (Gamemodes.BEDWARS.equals(gamemode)) {
-            return BedwarsMaps.LIST;
+            return BedwarsMaps.list();
         }
         return Gamemodes.SKYWARS.equals(gamemode) ? SkywarsMaps.LIST : null;
     }
 
+    GameMaps copy() {
+        GameMaps copy = new GameMaps();
+        copy.names.putAll(this.names);
+        this.modes.forEach((mode, keys) -> copy.modes.put(mode, new HashSet<>(keys)));
+        return copy;
+    }
+
+    /** A map that is there already keeps its spelling. */
     GameMaps add(String mode, String... maps) {
         Set<String> keys = this.modes.computeIfAbsent(mode, name -> new HashSet<>());
         for (String map : maps) {
             keys.add(key(map));
-            this.names.put(key(map), map);
+            this.names.putIfAbsent(key(map), map);
         }
         return this;
     }

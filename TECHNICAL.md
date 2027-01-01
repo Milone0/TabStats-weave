@@ -801,11 +801,14 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
 - **Map lists**: `BedwarsMaps` and `SkywarsMaps`, each a `GameMaps` with the maps by the modes they are for. The modes only narrow the list
   on the screen. Castle and 4v4 are left out. Bed Wars is from the source named below, SkyWars from https://hypixel.net/threads/1823467/ (as of
   2026-12-07, without retired maps) with spellings checked against the rotation log, https://hypixel.net/threads/4441814/. Chateau is for
-  two modes. Duels has no list, and no blacklist.
+  two modes, and so is Sandwars, which the wiki has in Mini and the thread does not. Duels has no list, and no blacklist.
 - **Slow generators**: neither `/locraw` nor the scoreboard tells the speed, so `BedwarsMaps` has a fixed list, from
   https://jaayminecraft.github.io/bedwars/ (`data/maps.json` and `data/seasonal_maps.json`, as of 2026-12-03). Only 8-team maps are
   slow; Lotus, Lotice and Rooftop only in Solo, being medium in Doubles. Medium does not count as slow. The source names no speed for
   Atlas Prime, Echo Ruins, Pantheon, Station, Beldam, Dinner Time and Tidings, so they do not count either.
+- **Loaded maps**: `BedwarsMapPage` reads those two files again at every start, and `BedwarsMaps.update` adds their maps to the built-in
+  list. A speed they name replaces the built-in one; an empty one or `None` does not. No map is ever taken away. If the page cannot
+  be reached, the built-in list stays, until the next start. The result is only in memory. There is no such file for SkyWars.
 - **Rest**: after 10 lobbies left with neither a game nor a minute without leaving one in between, it pauses for a minute and says so, or a long blacklist would have
   it send commands without end.
 - **How**: `/requeue`, a command of Hypixel itself (no official page names it, but forum posts of 2025 and 2026 do, and other

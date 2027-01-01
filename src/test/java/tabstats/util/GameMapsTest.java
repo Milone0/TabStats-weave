@@ -27,6 +27,8 @@ class GameMapsTest {
         assertTrue(maps.isFor("Chateau", "Solo & Doubles"));
         assertTrue(maps.isFor("Chateau", "Mini"));
         assertEquals(1, maps.names().stream().filter("Chateau"::equals).count());
+        assertTrue(maps.isFor("Sandwars", "Solo & Doubles"));
+        assertTrue(maps.isFor("Sandwars", "Mini"));
         assertTrue(maps.isFor("Northern", "Mega"));
     }
 

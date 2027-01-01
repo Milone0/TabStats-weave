@@ -15,6 +15,7 @@ import tabstats.listener.GuiOpenListener;
 import tabstats.listener.InputListener;
 import tabstats.listener.NameCompletionListener;
 import tabstats.playerapi.WorldLoader;
+import tabstats.playerapi.api.BedwarsMapPage;
 import tabstats.util.HypixelServer;
 import net.weavemc.api.ModInitializer;
 import net.weavemc.api.command.CommandBus;
@@ -44,6 +45,7 @@ public class TabStats implements ModInitializer {
     @SubscribeEvent
     public void onStartGame(StartGameEvent.Post event) {
         ModConfig.getInstance().init();
+        BedwarsMapPage.load();
 
         this.statWorld = new WorldLoader();
         this.gameOverlayListener = new GameOverlayListener();
