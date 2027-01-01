@@ -474,7 +474,8 @@ nobody. Party, guild and private messages are rejected as well, since their send
 be in this lobby; so are the player's own messages and anyone the server already lists in the
 tab list, there being nothing left to uncover there. A reveal then only happens while the
 scoreboard sidebar names a supported game, the same condition under which stat columns appear
-at all.
+at all. Whoever writes before `/locraw` is answered, over a second after joining, is kept in `HeldNames`
+until it is, and dropped if this turns out to be no game.
 
 What a player line is cannot be read off the colours. Hypixel writes a rankless player as
 `§7Name§7: message` and a server label as `§eStore: §b…` — the colon is coloured in both, and

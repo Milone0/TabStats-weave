@@ -23,6 +23,7 @@ import tabstats.util.GameState;
 import tabstats.util.GameTeams;
 import tabstats.util.Gamemodes;
 import tabstats.util.HeldLines;
+import tabstats.util.HeldNames;
 import tabstats.util.HypixelLocation;
 import tabstats.util.HypixelServer;
 import tabstats.util.KnownNames;
@@ -51,6 +52,7 @@ public class ChatListener {
     private final List<SessionStats> sessions = SessionStats.all();
     private final ChatArrivals arrivals = new ChatArrivals();
     private final HeldLines held = new HeldLines();
+    private final HeldNames heldNames = new HeldNames();
     private final MentionStats mentions = new MentionStats();
     private int ticks;
 
@@ -118,6 +120,7 @@ public class ChatListener {
         if (TabStats.isActive()) {
             try {
                 readHeld();
+                revealHeld();
             } catch (RuntimeException ex) {
                 Log.warn("Could not read a chat line", ex);
             }
@@ -221,6 +224,7 @@ public class ChatListener {
         /* Dropping names is never gated - the lobby they belong to is gone either way. */
         if (this.banner.offer(message.getFormattedText())) {
             statWorld.clearChatRevealed();
+            this.heldNames.clear();
             LobbyParties.get().reset();
             followBanner();
             return;
@@ -238,6 +242,7 @@ public class ChatListener {
 
         if (reveal.getKind() == ChatNameParser.Kind.HIDE) {
             statWorld.hideFromChat(name);
+            this.heldNames.drop(name);
             return;
         }
 
@@ -254,10 +259,34 @@ public class ChatListener {
 
         /* A lobby chats far more than a game does, and none of it is worth an API call. */
         if (!Gamemodes.inSupportedGame()) {
+            if (!HypixelLocation.inLobby()) {
+                // Just joined, and not known yet: it may be the pre-game lobby of one
+                this.heldNames.hold(name, GameState.get().getWorldId());
+            }
             return;
         }
 
         statWorld.revealFromChat(name);
+    }
+
+    /** Reveals who wrote before this was known to be a game, or forgets them when it is none. */
+    private void revealHeld() {
+        if (HypixelLocation.inLobby()) {
+            this.heldNames.clear();
+            return;
+        }
+
+        TabStats tabStats = TabStats.getTabStats();
+        WorldLoader statWorld = tabStats == null ? null : tabStats.getStatWorld();
+        if (statWorld == null || !Gamemodes.inSupportedGame()) {
+            return;
+        }
+        for (String name : this.heldNames.take(GameState.get().getWorldId())) {
+            // By now the server may list them, or the nick is known to be the player's own
+            if (!TabList.lists(name) && !SessionStats.isSelf(name)) {
+                statWorld.revealFromChat(name);
+            }
+        }
     }
 
     /** The banner that ends a game is one too. */
