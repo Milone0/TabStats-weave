@@ -103,24 +103,23 @@ class ModJarsTest {
     }
 
     @Test
-    void anOldJarThatCannotBeTouchedLeavesEverythingAsItWas() throws IOException {
+    void anOldJarThatCannotBeRenamedLeavesEverythingAsItWas() throws IOException {
         File folder = versionFolder();
         File first = write(folder, "TabStats-1.3.0-weave.7.jar", "old");
         File stuck = write(this.mods.toFile(), "TabStats-1.2.0.jar", "older");
         File download = write(folder, "TabStats-weave-1.7.0.jar.download", "new");
 
-        assertTrue(this.mods.toFile().setWritable(false));
-        try {
-            // Windows, and root, write into the folder all the same
-            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(this.mods));
-            assertThrows(IOException.class,
-                    () -> ModJars.replace(download, folder, "TabStats-weave-1.7.0.jar", folders()));
-        } finally {
-            assertTrue(this.mods.toFile().setWritable(true));
-        }
+        // What lies in the way of its other name cannot be replaced, on any system, as it is a folder with something in it
+        File inTheWay = new File(this.mods.toFile(), stuck.getName() + ".old");
+        assertTrue(inTheWay.mkdir());
+        write(inTheWay, "file", "x");
+
+        assertThrows(IOException.class,
+                () -> ModJars.replace(download, folder, "TabStats-weave-1.7.0.jar", folders()));
 
         assertEquals(Arrays.asList(first, stuck), ModJars.find(folders()));
         assertEquals("old", read(first));
+        assertEquals("older", read(stuck));
     }
 
     @Test
