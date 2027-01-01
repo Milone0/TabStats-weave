@@ -43,6 +43,20 @@ class NameMentionTest {
     }
 
     @Test
+    void ordinaryWordsAreNoShortName() {
+        for (String message : new String[]{"i might go", "right", "a fight", "no light"}) {
+            assertNotNamed("Night", message);
+        }
+        assertNotNamed("House", "mouse");
+        assertNotNamed("Hunter", "punter");
+        // A letter missing, too many or swapped is a typo all the same
+        assertNamed("Night", "hi nigt");
+        assertNamed("Night", "hi nightt");
+        assertNamed("Hunter", "hi huntre");
+        assertNamed("Hunters", "hi huntars");
+    }
+
+    @Test
     void aNameMayBeWrittenInSeveralWords() {
         assertNamed("Dark_Slayer", "dark slayer party?");
         assertNamed("Dark_Slayer", "hey darkslayer");

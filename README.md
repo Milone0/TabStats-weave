@@ -190,7 +190,8 @@ Every row does the same thing, each command for its own gamemode.
   **Name Mention** (on by default) writes the stats of whoever writes your name in the chat of a main lobby,
   at most once a minute per player: like `/bw` in a Bed Wars lobby, `/sw` in a Skywars and `/duels` in a Duels one. Not in
   the lobby where you wait for a game. Case does not matter, and about 80% of the name has to be right:
-  one mistake per 5 letters, such as a missing one. While you are nicked, both your real name and your nick count.
+  one mistake per 5 letters, such as a missing one. In a name of 5 or 6 letters a wrong letter does not count as one:
+  `might` is not `Night`. While you are nicked, both your real name and your nick count.
   **Auto Claim Reward** (off by default) picks up everything the Delivery Man has once you click him: it clicks the
   monthly and daily rewards, then picks one of the three cards of the website's daily reward for you. Its name opens
   the settings: choose your rank there first, or it cannot be switched on (`No Rank` is a choice too). The rank

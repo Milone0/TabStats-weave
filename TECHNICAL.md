@@ -725,7 +725,7 @@ under `Nicks` in `config.json`, as Hypixel keeps it over a restart too.
 
 `NameMention` compares each word with the name, ignoring case and underscores. It counts letters added,
 removed, replaced or swapped, and allows one per 5 characters of the name; names of up to 4 have to be
-exact. Neighbouring words are tried together as well (`dark slayer` for `Dark_Slayer`): for names from
+exact, and in names of up to 6 no letter may be replaced, or `might` would be Night. Neighbouring words are tried together as well (`dark slayer` for `Dark_Slayer`): for names from
 6 characters on, and with mistakes only from 8 on, since ordinary sentences would match otherwise.
 
 The lookup starts a moment after the message, as the listener runs before the line is in the chat.
