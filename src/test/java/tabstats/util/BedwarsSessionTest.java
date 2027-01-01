@@ -287,6 +287,17 @@ class BedwarsSessionTest {
     }
 
     @Test
+    void anEndNobodyHadAKillInIsNoNewGameAfterTheTeamIsOut() {
+        start();
+        this.game.teams(true, "Yellow", 0L);
+        this.stats.follow(this.game, 0L);
+        feed("TEAM ELIMINATED > Yellow Team has been eliminated!");
+        feed(BAR, "§f§l              Bed Wars", "", "          Red - Klaus", "", BAR);
+        SessionLines.enterWorld(this.stats, this.game, LATER);
+        assertGames(0, 1);
+    }
+
+    @Test
     void theOwnFinalDeathAfterTheTeamIsOutBringsNoSecondLoss() {
         start();
         this.game.teams(true, "Yellow", 0L);

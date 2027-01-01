@@ -251,6 +251,11 @@ public abstract class SessionStats {
         this.unrated = unrated;
     }
 
+    /** Whether the loss is counted, but the player is still in the game. */
+    boolean isLost() {
+        return this.lost;
+    }
+
     /** The player came back into the game they had left, so its result is open again. */
     void comeBack() {
         this.lost = false;

@@ -52,7 +52,7 @@ final class BedwarsSession extends SessionStats {
              * start, whose text is another one in Lucky Blocks, Ultimate, Rush and One Block.
              */
             if (inBedWarsBanner(now)) {
-                if (isRunning()) {
+                if (isRunning() || isLost()) {
                     // No game starts twice, so this was an end nobody had a kill in
                     mayBeOver();
                 } else {
