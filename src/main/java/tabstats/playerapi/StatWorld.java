@@ -2,7 +2,6 @@ package tabstats.playerapi;
 
 import tabstats.playerapi.PlayerLoads.Load;
 import tabstats.playerapi.api.HypixelAPI;
-import tabstats.playerapi.api.TagCell;
 import tabstats.playerapi.api.MojangAPI;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.ApiThrottleException;
@@ -325,18 +324,15 @@ public class StatWorld {
             }
             cachePlayer(load, hPlayer, playerName, displayComponent);
         } catch (ApiThrottleException ex) {
-            // Requests are paused for everyone; come back once the pause is over. That can take
-            // minutes, which a warning about a tagged player must not wait for
-            if (!load.tagAsked) {
-                load.tagAsked = true;
-                TagCell.lookUp(uuid, playerName);
-            }
+            // Requests are paused for everyone; come back once the pause is over
+            askForTag(load);
             long jitter = ThreadLocalRandom.current().nextLong(THROTTLE_JITTER_MS);
             waitOut(load, ex.getRetryAfterMs() + jitter);
         } catch (PlayerCooldownException ex) {
             // Only this player has to wait; everyone else is still asked for right away
             Log.info(playerName + " was asked for too recently for Hypixel - retrying in "
                     + (ex.getRetryAfterMs() / 1000L) + "s");
+            askForTag(load);
             waitOut(load, ex.getRetryAfterMs());
         } catch (NotCachedException ex) {
             if (load.isInterrupted()) {
@@ -366,6 +362,14 @@ public class StatWorld {
             // A player object shaped differently than expected - treat it like a failed call
             Log.warn("Unexpected API answer for " + playerName, ex);
             retryLater(load, backoff(load.attempt));
+        }
+    }
+
+    /** Asks ahead of the stats: those can take minutes, which a warning about a tagged player must not wait for. */
+    private void askForTag(Load load) {
+        if (!load.tagAsked) {
+            load.tagAsked = true;
+            this.environment.lookUpTag(load.uuid, load.playerName);
         }
     }
 

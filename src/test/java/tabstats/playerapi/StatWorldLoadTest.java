@@ -44,6 +44,7 @@ class StatWorldLoadTest {
         private final Deque<Runnable> tasks = new ArrayDeque<>();
         private final List<Long> delays = new ArrayList<>();
         private final List<String> namesAsked = new ArrayList<>();
+        private final List<String> tagsAsked = new ArrayList<>();
         private final Deque<MojangAPI.Profile> profiles = new ArrayDeque<>();
         private boolean active = true;
         private boolean hypixelChosen;
@@ -70,6 +71,11 @@ class StatWorldLoadTest {
         public JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
             this.asked.add(uuid);
             return this.answers.remove().give();
+        }
+
+        @Override
+        public void lookUpTag(UUID uuid, String playerName) {
+            this.tagsAsked.add(playerName);
         }
 
         @Override
@@ -292,6 +298,27 @@ class StatWorldLoadTest {
         this.environment.runNext();
 
         assertEquals(Arrays.asList(0L, 42_000L), this.environment.delays);
+    }
+
+    @Test
+    void theTagIsAskedForOnceWhileTheStatsHaveToWait() {
+        answer(() -> {
+            throw new PlayerCooldownException(42_000L);
+        });
+        answer(() -> {
+            throw new ApiThrottleException(false, 20_000L);
+        });
+        answer(() -> {
+            throw new PlayerCooldownException(1_000L);
+        });
+        answer(StatWorldLoadTest::stats);
+        ensureHans();
+        this.environment.runNext();
+        assertEquals(Arrays.asList("Hans"), this.environment.tagsAsked);
+
+        this.environment.runAll();
+        assertEquals(Arrays.asList("Hans"), this.environment.tagsAsked);
+        assertTrue(this.world.getPlayerByUUID(HANS).hasGameData());
     }
 
     @Test

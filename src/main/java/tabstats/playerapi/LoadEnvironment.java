@@ -6,6 +6,7 @@ import tabstats.config.ModConfig;
 import tabstats.config.StatsSource;
 import tabstats.playerapi.api.HypixelAPI;
 import tabstats.playerapi.api.MojangAPI;
+import tabstats.playerapi.api.TagCell;
 import tabstats.playerapi.exception.ApiRequestException;
 import tabstats.playerapi.exception.BadJsonException;
 import tabstats.playerapi.exception.PlayerNullException;
@@ -26,6 +27,9 @@ interface LoadEnvironment {
 
     /** Asks the stats source about a player. Blocks. */
     JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException;
+
+    /** Asks the blacklists that are on about a player, for the warning in the chat. Does not wait for them. */
+    void lookUpTag(UUID uuid, String playerName);
 
     /** Asks for the account behind a name. Blocks. */
     MojangAPI.Profile lookUpName(String name);
@@ -60,6 +64,11 @@ interface LoadEnvironment {
         @Override
         public JsonObject fetch(UUID uuid) throws PlayerNullException, ApiRequestException, BadJsonException {
             return new HypixelAPI().getWholeObject(uuid);
+        }
+
+        @Override
+        public void lookUpTag(UUID uuid, String playerName) {
+            TagCell.lookUp(uuid, playerName);
         }
 
         @Override

@@ -397,7 +397,7 @@ for the session, by compact UUID, as its most serious tag or none. A tag is *pen
 active source answered and *complete* once all did; `TagCell` shows what is there and asks again
 (three times, 15 s apart and growing) for the sources still missing. It needs only the UUID, so players
 without stats get their tag too, beside the `?` of a failed lookup, and while the stats source is
-paused the chat already names whoever is tagged. All tags sit on one scale,
+paused, or Hypixel has a player on cooldown, the chat already names whoever is tagged. All tags sit on one scale,
 the order of `TagKind`
 (confirmed > blatant/hacker > closet/risky > sniper > possible > legit sniper > caution/replays
 needed > account/alt > anything else; Urchin's short forms as on urchin.gg: S, BC,
