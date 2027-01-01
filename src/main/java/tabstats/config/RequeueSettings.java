@@ -7,6 +7,7 @@ import tabstats.util.GameMaps;
 import tabstats.util.Gamemodes;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +23,8 @@ public final class RequeueSettings extends PlayerRules {
     private static final String ENABLED = "Enabled";
     private static final String PLAYERS = "Players";
     private static final String MAPS = "Maps";
+    /** What {@link #loadFrom} may put right, all at once. */
+    static final List<String> SWITCHES = Collections.unmodifiableList(Arrays.asList(ENABLED, PLAYERS, MAPS));
     private static final String SLOW_GENERATORS = "SlowGenerators";
     /** Bed Wars' maps, and the start of the name for those of SkyWars. */
     private static final String MAP_BLACKLIST = "MapBlacklist";

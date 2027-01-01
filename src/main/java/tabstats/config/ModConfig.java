@@ -585,6 +585,13 @@ public class ModConfig {
         lastInUse = inUse();
         // On in the file but off in use for want of a rank: the next save has to write that, or it is on once there is one
         lastInUse.addProperty(AUTO_CLAIM.toString(), getBoolean(config, AUTO_CLAIM, false));
+        // The same for the switches of auto requeue: both off in the file is not how they are in use
+        JsonObject storedRequeue = getJsonObject(config, AUTO_REQUEUE);
+        for (String name : RequeueSettings.SWITCHES) {
+            if (storedRequeue != null && storedRequeue.has(name)) {
+                lastInUse.getAsJsonObject(AUTO_REQUEUE.toString()).add(name, storedRequeue.get(name));
+            }
+        }
         // A nick taken before this read is a change that is still to be saved
         JsonObject storedNicks = getJsonObject(config, NICKS);
         lastInUse.add(NICKS.toString(), storedNicks == null ? new JsonObject() : storedNicks);

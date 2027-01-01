@@ -310,6 +310,36 @@ class ModConfigTest {
         assertEquals(0, again.getRewardRanking().placeOf(RewardKind.SOULS));
     }
 
+    @Test
+    void autoRequeueStaysAsItWasLeftWhenTheFileHadPlayersAndMapsOff() throws IOException {
+        for (boolean enabled : new boolean[]{false, true}) {
+            write(configFile(), "{ \"AutoRequeue\": { \"Enabled\": " + enabled + ", \"Players\": false, \"Maps\": false } }");
+            RequeueSettings settings = loaded().getRequeueSettings();
+            assertFalse(settings.isEnabled(), "nothing counted, so it was off");
+
+            ModConfig config = loaded();
+            config.getRequeueSettings().setEnabled(true);
+            config.save();
+            settings = loaded().getRequeueSettings();
+            assertTrue(settings.isEnabled());
+            assertTrue(settings.isPlayers());
+            assertTrue(settings.isMaps());
+
+            config = loaded();
+            config.getRequeueSettings().setMaps(false);
+            config.save();
+            settings = loaded().getRequeueSettings();
+            assertTrue(settings.isEnabled());
+            assertTrue(settings.isPlayers());
+            assertFalse(settings.isMaps());
+
+            config = loaded();
+            config.getRequeueSettings().setEnabled(false);
+            config.save();
+            assertFalse(loaded().getRequeueSettings().isEnabled());
+        }
+    }
+
     /** As it was left by the version before there was a rank to choose. */
     @Test
     void autoClaimThatWasOnWithoutARankIsOff() throws IOException {
