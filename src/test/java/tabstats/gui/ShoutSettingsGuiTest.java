@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
+import tabstats.config.StatsSource;
 import tabstats.config.TestConfig;
 import tabstats.util.Gamemodes;
 
@@ -98,6 +99,22 @@ class ShoutSettingsGuiTest {
         ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), 960, 540);
         assertEquals("0.0005", fields(screen).get(0).getText());
         assertEquals("2.5", fields(screen).get(1).getText());
+    }
+
+    @Test
+    void onlyWhatBordicLacksIsExplained() throws ReflectiveOperationException {
+        String[] stats = ShoutSettings.ruleStats(Gamemodes.BEDWARS);
+        ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), 960, 540);
+        for (StatsSource source : StatsSource.values()) {
+            settings().setLacking(source::lacks);
+            for (int i = 0; i < stats.length; i++) {
+                GuiTextField field = fields(screen).get(i);
+                String expected = source.lacks(stats[i]) ? stats[i] : null;
+                assertEquals(expected, screen.lackingAt(field.xPosition + 5, field.yPosition + 5), stats[i]);
+                assertEquals(expected, screen.lackingAt(field.xPosition - 40, field.yPosition + 5), "the name beside it");
+                assertNull(screen.lackingAt(field.xPosition + 5, field.yPosition - 2));
+            }
+        }
     }
 
     @Test

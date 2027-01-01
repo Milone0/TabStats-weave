@@ -69,7 +69,7 @@ public class ModConfig {
     /** Retries in a row that fail before the player is told: a short lock is made up for unnoticed. */
     static final int FAILED_RETRIES_BEFORE_TELLING = 3;
 
-    private String apiKey;
+    private volatile String apiKey;
     private String urchinApiKey;
     private String xadiaApiKey;
     /** Turned on in the Blacklists screen; a source counts only while its key is set as well. */
@@ -110,6 +110,11 @@ public class ModConfig {
     private boolean writeFailureLogged;
     /** Keys set in the menu and not saved yet: what config.json says about them is out of date. */
     private final Set<ModConfigNames> unsavedKeys = EnumSet.noneOf(ModConfigNames.class);
+
+    {
+        this.shoutSettings.setLacking(this::isLacking);
+        this.requeueSettings.setLacking(this::isLacking);
+    }
 
     private ModConfig() {
     }
@@ -333,6 +338,13 @@ public class ModConfig {
             return StatsSource.BORDIC;
         }
         return source;
+    }
+
+    /** As {@link #getStatsSource} has it, but without a lock: the rules ask this under theirs, which a save takes the other way round. */
+    private boolean isLacking(String stat) {
+        String key = this.apiKey;
+        StatsSource source = key == null || key.trim().isEmpty() ? StatsSource.BORDIC : this.statsSource;
+        return source.lacks(stat);
     }
 
     public void setStatsSource(StatsSource source) {

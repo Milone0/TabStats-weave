@@ -45,6 +45,10 @@ abstract class RulesGui extends GuiScreen {
     private static final int MIN_TOP = 30;
     private static final int TIGHT_MIN_TOP = 24;
 
+    /** Minecraft's own for a text field. */
+    private static final int TEXT_COLOR = 0xE0E0E0;
+    private static final int LACKING_COLOR = 0x555555;
+
     private final GuiScreen parent;
     private final String title;
     /** How many rows of buttons there are. The last one is about the rules alone. */
@@ -279,6 +283,27 @@ abstract class RulesGui extends GuiScreen {
         }
 
         super.drawScreen(mouseX, mouseY, partialTicks);
+        String lacking = lackingAt(mouseX, mouseY);
+        if (lacking != null) {
+            drawHoveringText(Arrays.asList(lacking + " does not work with Bordic",
+                    ChatColor.GRAY + "Needs the Hypixel API as stats source"), mouseX, mouseY);
+        }
+    }
+
+    /** The stat under the mouse if the source in use has nothing for it, or null. */
+    final String lackingAt(int mouseX, int mouseY) {
+        if (rulesHidden()) {
+            return null;
+        }
+        String[] stats = PlayerRules.ruleStats(this.gamemode);
+        for (int i = 0; i < this.fields.size(); i++) {
+            GuiTextField field = this.fields.get(i);
+            if (mouseX >= this.labelPositions.get(i)[0] && mouseX < field.xPosition + field.getWidth()
+                    && mouseY >= field.yPosition && mouseY < field.yPosition + ROW_HEIGHT - 2) {
+                return rules().isLacking(stats[i]) ? stats[i] : null;
+            }
+        }
+        return null;
     }
 
     private void drawRules() {
@@ -287,7 +312,10 @@ abstract class RulesGui extends GuiScreen {
         String[] stats = PlayerRules.ruleStats(this.gamemode);
         for (int i = 0; i < this.fields.size(); i++) {
             int[] position = this.labelPositions.get(i);
-            drawString(this.fontRendererObj, stats[i], position[0], position[1], 0xAAAAAA);
+            boolean lacking = rules().isLacking(stats[i]);
+            drawString(this.fontRendererObj, stats[i], position[0], position[1], lacking ? LACKING_COLOR : 0xAAAAAA);
+            // Still to be typed in, for when Hypixel is the source
+            this.fields.get(i).setTextColor(lacking ? LACKING_COLOR : TEXT_COLOR);
             this.fields.get(i).drawTextBox();
         }
     }

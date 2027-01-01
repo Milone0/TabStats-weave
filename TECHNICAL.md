@@ -578,6 +578,10 @@ call good. `TabSnapshot` is the tab list at that moment, `ShoutText` builds the 
 puts it together. A player whose lookup failed is left out unless a blacklist has a tag on them, named or not, and only the player is told -
 also when just the good ones are asked for, as nobody can say whether they are.
 
+A minimum for a stat the chosen source lacks (`StatsSource.lacks`: `WS` and `BWS` on Bordic) is skipped, here and in
+auto requeue, and grayed out in `RulesGui`. It stays a rule: if there is no other, nobody is good by stats, whereas
+without any rule everybody is.
+
 `/sw shout` and `/duels shout` do the same with minimums of their own. They read teams off the tab
 prefixes like Bed Wars. Whether team SkyWars and Duels have such prefixes has not been checked; without
 them players are listed without a team, teammates included.

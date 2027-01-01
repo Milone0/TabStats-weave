@@ -65,6 +65,42 @@ class ShoutSettingsTest {
         assertTrue(settings.isGood(Gamemodes.BEDWARS, stats(), false));
     }
 
+    private static ShoutSettings onBordic() {
+        ShoutSettings settings = new ShoutSettings();
+        for (String stat : ShoutSettings.ruleStats(Gamemodes.BEDWARS)) {
+            settings.setMinimum(Gamemodes.BEDWARS, stat, null);
+        }
+        settings.setMinimum(Gamemodes.BEDWARS, "WS", 5.0);
+        settings.setLacking(StatsSource.BORDIC::lacks);
+        return settings;
+    }
+
+    @Test
+    void aRuleTheSourceHasNothingForIsSkipped() {
+        ShoutSettings settings = onBordic();
+        settings.setMinimum(Gamemodes.BEDWARS, "FKDR", 3.0);
+        settings.setMatchAll(true);
+        assertTrue(settings.isGood(Gamemodes.BEDWARS, stats("FKDR", 4), false));
+        assertFalse(settings.isGood(Gamemodes.BEDWARS, stats("FKDR", 2), false));
+        // Asked from Hypixel while Bordic is down, which would otherwise make the same player good or not by chance
+        settings.setMatchAll(false);
+        assertFalse(settings.isGood(Gamemodes.BEDWARS, stats("FKDR", 2, "WS", 9), false));
+        assertEquals(5.0, settings.getMinimum(Gamemodes.BEDWARS, "WS"), "kept for when Hypixel is the source");
+
+        settings.setLacking(StatsSource.HYPIXEL::lacks);
+        assertTrue(settings.isGood(Gamemodes.BEDWARS, stats("FKDR", 2, "WS", 9), false));
+    }
+
+    @Test
+    void withOnlySkippedRulesNobodyIsGood() {
+        ShoutSettings settings = onBordic();
+        for (boolean matchAll : new boolean[]{false, true}) {
+            settings.setMatchAll(matchAll);
+            assertFalse(settings.isGood(Gamemodes.BEDWARS, stats("FKDR", 50, "WS", 9), false));
+            assertTrue(settings.isGood(Gamemodes.BEDWARS, stats(), true), "a nick or tag");
+        }
+    }
+
     @Test
     void roundTripsThroughJson() {
         ShoutSettings original = new ShoutSettings();

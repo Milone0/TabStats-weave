@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Tells which players are worth acting on: by a minimum per stat, each gamemode having its own, or by
@@ -41,6 +42,9 @@ public abstract class PlayerRules {
     /** Gamemode to stat key to minimum. A stat that is missing here is not a rule. */
     private final Map<String, Map<String, Double>> minimums = new LinkedHashMap<>();
 
+    /** Which stats the source in use has nothing for. */
+    private volatile Predicate<String> lacking = stat -> false;
+
     /** @param tagsName what the tags are called in config.json */
     PlayerRules(String tagsName) {
         this.tagsName = tagsName;
@@ -51,6 +55,16 @@ public abstract class PlayerRules {
 
     public static String[] ruleStats(String gamemode) {
         return RULE_STATS.get(gamemode).clone();
+    }
+
+    /** @param lacking is asked while the rules are locked, so it must not wait for another lock */
+    public final void setLacking(Predicate<String> lacking) {
+        this.lacking = lacking;
+    }
+
+    /** Whether the source in use never has anything for a stat, so that its minimum is skipped. */
+    public final boolean isLacking(String stat) {
+        return this.lacking.test(key(stat));
     }
 
     private static String minimumsName(String gamemode) {
@@ -127,16 +141,24 @@ public abstract class PlayerRules {
     public synchronized Set<String> goodStats(String gamemode, Map<String, Double> values) {
         Map<String, Double> rules = this.minimums.get(gamemode);
         Set<String> reached = new HashSet<>();
+        int counting = 0;
         for (Map.Entry<String, Double> rule : rules.entrySet()) {
+            if (isLacking(rule.getKey())) {
+                continue;
+            }
+            counting++;
             Double value = values == null ? null : values.get(rule.getKey());
             if (value != null && value >= rule.getValue()) {
                 reached.add(rule.getKey());
             }
         }
-        return this.matchAll && reached.size() < rules.size() ? Collections.emptySet() : reached;
+        return this.matchAll && reached.size() < counting ? Collections.emptySet() : reached;
     }
 
-    /** Whether there is any rule for a gamemode. Without one, everybody is good. */
+    /**
+     * Whether there is any rule for a gamemode. Without one, everybody is good. One that is skipped is a rule all
+     * the same: with no other, nobody is good, rather than everybody.
+     */
     public synchronized boolean hasMinimums(String gamemode) {
         return !this.minimums.get(gamemode).isEmpty();
     }

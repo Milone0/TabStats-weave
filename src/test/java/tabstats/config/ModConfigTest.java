@@ -311,6 +311,23 @@ class ModConfigTest {
     }
 
     @Test
+    void theRulesSkipWhatTheSourceInUseLacks() throws IOException {
+        write(configFile(), "{ \"StatsSource\": \"hypixel\", \"ApiKey\": \"key\" }");
+        ModConfig config = loaded();
+        for (PlayerRules rules : new PlayerRules[]{config.getShoutSettings(), config.getRequeueSettings()}) {
+            config.setStatsSource(StatsSource.HYPIXEL);
+            assertFalse(rules.isLacking("WS"));
+            config.setStatsSource(StatsSource.BORDIC);
+            assertTrue(rules.isLacking("WS"));
+            assertTrue(rules.isLacking("BWS"));
+            assertFalse(rules.isLacking("FKDR"));
+        }
+
+        write(configFile(), "{ \"StatsSource\": \"hypixel\", \"ApiKey\": \"\" }");
+        assertTrue(loaded().getShoutSettings().isLacking("WS"), "without a key it is Bordic");
+    }
+
+    @Test
     void autoRequeueStaysAsItWasLeftWhenTheFileHadPlayersAndMapsOff() throws IOException {
         for (boolean enabled : new boolean[]{false, true}) {
             write(configFile(), "{ \"AutoRequeue\": { \"Enabled\": " + enabled + ", \"Players\": false, \"Maps\": false } }");

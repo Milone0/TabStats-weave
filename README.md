@@ -176,7 +176,8 @@ Every row does the same thing, each command for its own gamemode.
   games you shared with a player since you started Minecraft, off by default). **Sort teams**
   sorts each team by one of the columns, highest first, instead of by name.
 - **Shout Settings...**: what counts as a good player for `/bw shout`, `/sw shout` and
-  `/duels shout`; **For: ...** switches between their rules. It can also shout at the start of
+  `/duels shout`; **For: ...** switches between their rules. With Bordic as the source, rules for `WS` and `BWS` are
+  grayed out and skipped; if there is no other rule, nobody counts as good by stats. It can also shout at the start of
   every Bedwars game by itself, 4 players at most. In Solo it only does so with
   **In Solo** switched on (off by default), since everyone in the game would read it.
   **Auto: Tagged only** makes it report players with a blacklist tag instead of good ones, by team,
