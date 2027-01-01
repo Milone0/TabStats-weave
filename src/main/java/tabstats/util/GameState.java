@@ -54,6 +54,8 @@ public final class GameState {
     /** Whether the world changed right after the start, and it is not known yet if that was the game's own. */
     private boolean moved;
     private String team;
+    /** The same, but kept once the player is out. */
+    private String ownTeam;
     /** Whether the player was seen in a team in this game. */
     private boolean hadTeam;
     /** When this world first showed teams, or 0. */
@@ -145,6 +147,7 @@ public final class GameState {
     public void teams(boolean teamsShown, String team, long now) {
         if (team != null) {
             this.team = team;
+            this.ownTeam = team;
             this.hadTeam = true;
             this.respawning = false;
         } else if (this.team != null) {
@@ -218,6 +221,7 @@ public final class GameState {
         this.sawStart = false;
         this.moved = false;
         this.team = null;
+        this.ownTeam = null;
         this.hadTeam = false;
         this.teamsSince = 0L;
         this.respawning = false;
@@ -249,6 +253,11 @@ public final class GameState {
     /** The player's team, also while they respawn. Null without one, as in a mode that lists none or once they are out. */
     public String getTeam() {
         return this.team;
+    }
+
+    /** The team the player is or was in, also once they are out: those left of it are still no opponents. Null if never known. */
+    public String getOwnTeam() {
+        return this.ownTeam;
     }
 
     /** When the running game started, or was found running. Another one for every game. */

@@ -224,6 +224,19 @@ class GameStateTest {
     }
 
     @Test
+    void theOwnTeamIsKnownAfterTheFinalDeathUntilTheGameIsLeft() {
+        team("Red", 2_000L);
+        this.game.died();
+        this.game.teams(true, null, 2_100L);
+        assertNull(this.game.getTeam());
+        assertEquals("Red", this.game.getOwnTeam());
+        this.game.over();
+        assertEquals("Red", this.game.getOwnTeam());
+        this.game.enterWorld(this.second, 3_000L);
+        assertNull(this.game.getOwnTeam());
+    }
+
+    @Test
     void aGameWithoutTeamsRunsFromItsStartLine() {
         waiting(true, 1_100L);
         this.game.offer(Gamemodes.SKYWARS, "§eCages opened! §cFIGHT!", 5_000L);

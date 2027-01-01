@@ -50,8 +50,8 @@ public final class TabSnapshot {
             return new TabSnapshot(Collections.<ShoutPlayer>emptyList(), null);
         }
 
-        // Known also while the player waits to respawn, when the tab has no team for them or does not list them
-        String ownTeam = GameState.get().getTeam();
+        // Known also while the player waits to respawn or is out, when the tab has no team for them or does not list them
+        String ownTeam = GameState.get().getOwnTeam();
         List<ShoutPlayer> players = new ArrayList<>();
         Set<UUID> listedIds = new HashSet<>();
         Set<String> listedNames = new HashSet<>();
@@ -65,7 +65,8 @@ public final class TabSnapshot {
             boolean self = SessionStats.isSelf(profile);
             if (self) {
                 ownTeam = team != null ? team : ownTeam;
-                team = ownTeam;
+                // Without one once they are out, as anybody else who only watches
+                team = team != null ? team : GameState.get().getTeam();
             }
 
             if (info.getGameType() == WorldSettings.GameType.SPECTATOR && team == null) {
