@@ -21,7 +21,7 @@ itself was changed, write the patch anew: git add -N src, then git diff -- src R
 this text.
 
 diff --git a/README.md b/README.md
-index 255acf6..0bb1caa 100644
+index a69f680..0f26ae5 100644
 --- a/README.md
 +++ b/README.md
 @@ -127,6 +127,8 @@ wheel while Tab is held.
@@ -34,10 +34,10 @@ index 255acf6..0bb1caa 100644
  **Stats per gamemode**
  
 diff --git a/TECHNICAL.md b/TECHNICAL.md
-index 6ca5384..9a0191d 100644
+index 118605c..9ef1c6e 100644
 --- a/TECHNICAL.md
 +++ b/TECHNICAL.md
-@@ -1044,6 +1044,26 @@ themselves that in the game:
+@@ -1051,6 +1051,26 @@ themselves that in the game:
  **Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
  what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
  
@@ -55,7 +55,7 @@ index 6ca5384..9a0191d 100644
 +- names: `reveal` for players known from the chat, `hidden` for an answer kept out of the chat (right after its `chat` line),
 +  `partyAsk`/`partyAnswer`, `friends` per page, `mention`, `complete` for every Tab with what was typed
 +- auto requeue: `map` and `dodge` with the verdict on the map and on each player, `requeueHeld` with what holds it back, `requeue`
-+  when it acts, rests or fails
++  when it acts, rests, fails or is refused
 +- auto claim: `deliveryMenu` with all items, `deliveryState`, `delivery` for what it does there, `claim` for link, cards and pick
 +- what the player sent (`sent`) and their remarks (`note`)
 +
@@ -236,18 +236,18 @@ index 4c2d95b..930502b 100644
              this.shown = (this.shown + 1) % this.found.size();
              super.setText(this.before + this.found.get(this.shown));
 diff --git a/src/main/java/tabstats/listener/AutoRequeueListener.java b/src/main/java/tabstats/listener/AutoRequeueListener.java
-index bd3c035..658b4eb 100644
+index 8364674..b24b2d9 100644
 --- a/src/main/java/tabstats/listener/AutoRequeueListener.java
 +++ b/src/main/java/tabstats/listener/AutoRequeueListener.java
-@@ -16,6 +16,7 @@ import tabstats.util.KnownNames;
+@@ -17,6 +17,7 @@ import tabstats.util.KnownNames;
  import tabstats.util.LobbyParties;
  import tabstats.util.Log;
  import tabstats.util.OwnChat;
 +import tabstats.util.Recorder;
+ import tabstats.util.SessionStats;
  
  import java.util.List;
- import java.util.function.Predicate;
-@@ -70,6 +71,9 @@ public class AutoRequeueListener {
+@@ -72,6 +73,9 @@ public class AutoRequeueListener {
              }
          }
          // Sent from this world: the lobby is still the one the reason was found in
@@ -257,26 +257,34 @@ index bd3c035..658b4eb 100644
          if (this.reason != null && (this.sent
                  ? now - this.sentAt >= FAILED_AFTER_MS && OwnChat.tell(ChatColor.RED + "Auto requeue failed: /requeue did not work.")
                  : now - this.enteredAt >= TELL_AFTER_MS && OwnChat.tell(this.reason))) {
-@@ -94,6 +98,10 @@ public class AutoRequeueListener {
+@@ -108,6 +112,7 @@ public class AutoRequeueListener {
+         if (!this.sent || this.reason == null || !KnownNames.isLeaderOnly(line)) {
+             return false;
+         }
++        Recorder.write("requeue", "refused", true);
+         this.reason = null;
+         return true;
+     }
+@@ -127,6 +132,11 @@ public class AutoRequeueListener {
      private void check(long now) {
          Minecraft mc = Minecraft.getMinecraft();
          RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
 +        if (Recorder.isOn()) {
 +            Recorder.changed("requeueHeld", "", !settings.isEnabled() ? "off" : mc.currentScreen != null ? "screen"
-+                    : this.sent ? "sent" : now - this.sentAt < MIN_GAP_MS ? "gap" : LobbyParties.get().isStarting(now) ? "starting" : null);
++                    : this.sent ? "sent" : now - this.sentAt < MIN_GAP_MS ? "gap" : LobbyParties.get().isStarting(now) ? "starting"
++                    : KnownNames.get().isLedByOther(SessionStats::isSelf) ? "not leader" : null);
 +        }
          // An open screen holds it back, or it would take away what is being typed
          if (!settings.isEnabled() || !TabStats.isActive() || mc.thePlayer == null || mc.currentScreen != null
-                 || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)) {
-@@ -110,6 +118,7 @@ public class AutoRequeueListener {
-             return;
+                 || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)
+@@ -146,12 +156,14 @@ public class AutoRequeueListener {
          }
  
-+        Recorder.write("requeue", "reason", found, "inARow", this.inARow + 1);
-         this.sent = true;
-         this.inARow++;
-         this.sentAt = now;
-@@ -120,6 +129,7 @@ public class AutoRequeueListener {
+         sending(found, now);
++        Recorder.write("requeue", "reason", found, "inARow", this.inARow);
+         mc.thePlayer.sendChatMessage("/requeue");
+     }
+ 
      private static String findReason(RequeueSettings settings, String gamemode) {
          String map = HypixelLocation.getMap();
          String why = settings.mapReason(gamemode, map, HypixelLocation.getMode());
@@ -284,7 +292,7 @@ index bd3c035..658b4eb 100644
          if (why != null) {
              return ChatColor.YELLOW + "RQ because of the map " + ChatColor.WHITE + map + ChatColor.GRAY + ": " + ChatColor.RED + why;
          }
-@@ -139,6 +149,7 @@ public class AutoRequeueListener {
+@@ -171,6 +183,7 @@ public class AutoRequeueListener {
          }
          if (!this.restTold) {
              this.restTold = true;
@@ -292,7 +300,7 @@ index bd3c035..658b4eb 100644
              OwnChat.tell(ChatColor.YELLOW + "Auto requeue left " + MAX_IN_A_ROW + " lobbies in a row and rests for a minute.");
          }
          return true;
-@@ -157,6 +168,13 @@ public class AutoRequeueListener {
+@@ -189,6 +202,13 @@ public class AutoRequeueListener {
      /** The first player to get away from, or null. Whoever is still loading is looked at again later. */
      static ShoutPlayer findDodged(List<ShoutPlayer> players, String gamemode, RequeueSettings settings, Predicate<String> inParty) {
          for (ShoutPlayer player : players) {
@@ -1092,19 +1100,19 @@ index 14d0d0c..928c405 100644
 +    }
  }
 diff --git a/src/main/java/tabstats/util/KnownNames.java b/src/main/java/tabstats/util/KnownNames.java
-index 3a24c8e..0b34e20 100644
+index 5302893..3495ada 100644
 --- a/src/main/java/tabstats/util/KnownNames.java
 +++ b/src/main/java/tabstats/util/KnownNames.java
-@@ -145,6 +145,11 @@ public final class KnownNames {
-         return this.party.stream().anyMatch(name::equalsIgnoreCase);
+@@ -181,6 +181,11 @@ public final class KnownNames {
+         return this.leader != null && !isSelf.test(this.leader);
      }
  
 +    /** For the recording. */
 +    public String describe() {
-+        return "party " + this.party + ", contacts " + this.contacts.keySet() + ", round " + this.round + ", last round " + this.lastRound;
++        return "party " + this.party + ", leader " + this.leader + ", contacts " + this.contacts.keySet() + ", round " + this.round + ", last round " + this.lastRound;
 +    }
 +
-     /** Takes over the party as the server listed it; empty when there is none. */
+     /** Takes over the party as the server listed it, its leader first; empty when there is none. */
      public void setParty(Collection<String> members) {
          this.party.clear();
 diff --git a/src/main/java/tabstats/util/LobbyParties.java b/src/main/java/tabstats/util/LobbyParties.java
