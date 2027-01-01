@@ -2,8 +2,8 @@ package tabstats.listener;
 
 import tabstats.gui.TabStatsGui;
 import net.minecraft.client.Minecraft;
-import net.weavemc.api.event.SubscribeEvent;
-import net.weavemc.api.event.TickEvent;
+import tabstats.event.SubscribeEvent;
+import tabstats.event.TickEvent;
 
 public class GuiOpenListener {
     private static boolean shouldOpenGui = false;

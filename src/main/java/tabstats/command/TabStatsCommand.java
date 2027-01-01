@@ -15,7 +15,6 @@ import tabstats.util.OwnChat;
 import tabstats.util.PlayerNames;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
-import net.weavemc.api.command.Command;
 
 import java.util.Locale;
 import java.util.UUID;
@@ -29,7 +28,7 @@ public class TabStatsCommand extends Command {
     }
 
     /**
-     * Weave passes the command name itself as args[0], so a bare "/tabstats" is length 1.
+     * The command name itself is args[0], so a bare "/tabstats" is length 1.
      */
     @Override
     public void execute(String[] args) {

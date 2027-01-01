@@ -1,9 +1,9 @@
 package tabstats.listener;
 
 import net.minecraft.network.play.server.S2EPacketCloseWindow;
-import net.weavemc.api.event.PacketEvent;
-import net.weavemc.api.event.SubscribeEvent;
-import net.weavemc.api.event.TickEvent;
+import tabstats.event.PacketEvent;
+import tabstats.event.SubscribeEvent;
+import tabstats.event.TickEvent;
 import tabstats.reward.AutoClaim;
 import tabstats.util.Log;
 

@@ -1,6 +1,6 @@
 # TabStats on Lunar Client — technical notes
 
-Everything a maintainer needs: why the Forge build cannot work on Lunar, how Weave gets
+Everything a maintainer needs: why the Forge build cannot work on Lunar, how TabStats gets
 in, what the port changed and why, and how to debug it. Claims here were verified against
 the shipped bytecode and runtime logs on Lunar Client 1.8.9 (2026-09), not inferred from
 documentation.
@@ -66,62 +66,71 @@ and `TweakOrder: 0` as the cause).
 **Lunar's Forge 1.8.9 module exists to run Lunar's own Forge-based integrations, chiefly
 ReplayMod — not third-party mods.**
 
-Weave cannot fill that gap either. With the agent attached, the Forge module crashes at
-startup (exit code 1) with `IllegalStateException: Method 'handlePlayerListItem' not found`
-from Weave's `PlayerListEventHook` (2026-12). Weave's `MappingsHandler` picks the runtime
-namespace from the detected client: `LUNAR` means MCP names, `FORGE` means `mcp-srg`. Lunar's
-Forge module is detected as `LUNAR`, but runs on SRG names. The system property
-`-Dweave.namespace.environment.runtime=mcp-srg` overrides the choice. That is untested, and
-it would gain nothing: the module still loads no third-party Forge mods.
+The agent (§2) cannot fill that gap either. That module runs on SRG names (`func_71407_l`), so none of
+the hooks would fit. Weave crashes there for the same reason (2026-12).
 
-## 2. Why Weave works instead
+## 2. How TabStats gets into Lunar
 
-Weave is not a mod loader that Lunar has to cooperate with. It is a plain JVM agent, so
-the decision to load it is made outside Lunar's code and cannot be filtered by it.
+A Java agent is loaded by the JVM, before any code of Lunar runs and without Lunar having a say. TabStats is
+such an agent: the jar named in `-javaagent:` is all there is. Up to 1.7 it was a mod for
+[Weave Loader](https://github.com/Weave-MC/Weave-Loader), which does the same for any mod. Of Weave, TabStats
+used six small hooks, while its users had to get the loader and a vanilla jar for mappings that changed
+nothing (§3). The way in is modelled on what Weave does; no code was taken from it, as it is GPL.
 
-`Weave-Loader-Agent-1.4.0.jar` declares `Premain-Class:
-net.weavemc.loader.impl.bootstrap.AgentKt`. Boot sequence from a real run
-(`~/.weave/logs/latest.log`, game log starts at `18:00:15` — Weave was 22 s early):
+Three parts, in one jar:
 
-```
-[17:59:53] Attached Weave                                   <- premain, before Minecraft
-[17:59:53] Discovered 1 total mod files
-[17:59:53] Loading merged mappings for 1.8.9 (105ms)
-[17:59:53] Remapping JAR '1.8.9.jar' from namespace 'official'...
-[17:59:56] Remapping JAR 'TabStats-1.3.0.jar' from namespace 'mcp-named'...
-[17:59:56] Calling tweakers
-[18:00:08] Bootstrapping Weave Loader...
-[18:00:11] SpongePowered MIXIN … (within GenesisClassLoader(v1_8))
-[18:00:12] Successfully registered Minecraft API (net.weavemc.api:api-v1_8:1.4.0)
-[18:00:12] Weave initialized in 3258ms
-```
+| In the jar | Source | What | Loaded by |
+|---|---|---|---|
+| `tabstats/agent/Launcher.class` | `src/agent` | picks the newest version and unpacks it | the JVM, from the jar in the argument |
+| `inner/agent.jar` | `src/agent` | gets the mod into the game and sets the hooks; contains ASM | a loader of its own |
+| `inner/mod.jar` | `src/main` | the mod | Lunar's loader, together with Minecraft |
+
+**If a Lunar update breaks something, only `src/agent/java/tabstats/agent` has to change**, in one of two files:
+
+- `Lunar.java`: what Lunar itself does. The property that turns off its class cache, the class the game begins
+  with, and how the mod gets into its class loader.
+- `MinecraftHooks.java`: the table of the methods in Minecraft that are hooked.
+
+`src/main` only knows `tabstats.event`, and the two meet in `tabstats.event.GameHooks`, which the hooks call.
+Since they know each other by name only, `MinecraftHooksTest` checks that they fit. `~/.tabstats/agent.log` says how far
+it got, with one line per hook (§9).
 
 Step by step:
 
-1. **premain** runs before Minecraft's main class exists.
-2. Mods are collected from `~/.weave/mods` plus a version subfolder named after the
-   running version (`FileManager.walkMods`). Only `*.jar` directly inside those folders,
-   non-recursive.
-3. Mappings for 1.8.9 are built from Forge's MCP artifacts (`mcp-1.8.9-srg.zip` plus
-   `methods.csv`/`fields.csv`) merged with the vanilla jar for descriptor recovery, and
-   cached as Tiny v2 in `~/.weave/.cache/mappings`. **This is the only reason the vanilla
-   `1.8.9.jar` is required.**
-4. Each mod jar is remapped from its declared namespace to the runtime namespace, cached
-   in `~/.weave/.cache/jars/<namespace>_<version>/`.
-5. Lunar-specific: `Agent.kt` sets `ichor.prebakeClasses=false` for
-   `MinecraftClient.LUNAR`, because Ichor's prebaked classes would otherwise bypass
-   transformation.
-6. `Bootstrap` waits until `net/minecraft/client/main/Main` is loaded by Lunar's own
-   loader, injects Weave into `GenesisClassLoader(v1_8)`, and starts `WeaveLoader`.
-7. The event API matching the running version is resolved at runtime over Maven into
-   `~/.weave/.maven-repository` — it is not shaded into the mod.
-8. Each mod's `entryPoints` class is instantiated and `preInit(Instrumentation)` / `init()`
-   are called.
+1. **`Launcher.premain`** runs before Lunar. It sets `tabstats.jar`, looks for `<jar>.update` (§8, `/ts update`) and
+   unpacks `inner/*.jar` of the newer one to `~/.tabstats/cache`, under names made from their content. What
+   was not used for 7 days is deleted there.
+2. It loads `Agent` with a class loader that has the JDK as its parent and not the classpath, where Lunar has an ASM of its
+   own.
+3. `Lunar.prepare` sets `ichor.prebakeClasses=false`. Lunar would otherwise take changed classes out of a cache, past
+   the hooks. Weave does the same.
+4. When `net/minecraft/client/main/Main` is loaded, its loader is the one of the game: `GenesisClassLoader`, a
+   `URLClassLoader` with a public `addURL`. `Lunar.addToGame` adds `mod.jar` with it and looks up `GameHooks` once. If that
+   fails there are no hooks, so the game runs as if TabStats was not installed.
+5. `MinecraftHooks` adds its calls to each class as it is loaded, after Lunar's own changes. What is not found is
+   logged as `MISSING` and left out.
+6. At the end of `Minecraft.startGame()` the first hook starts the mod (§6).
 
-Also worth knowing, since it has security implications: `ArgumentSanitizer` retransforms
-`sun.management.RuntimeImpl` so that `getInputArguments()` filters out any argument
-containing `"javaagent"`. Weave deliberately hides itself from in-process argument
-inspection.
+| Hook | Place | Event |
+|---|---|---|
+| `gameStarted` | `Minecraft.startGame`, end | none, calls `TabStats.start` |
+| `tick` | `Minecraft.runTick`, end | `TickEvent.Post` |
+| `mouse` | `Minecraft.runTick`, start of `while (Mouse.next())` | `MouseEvent` |
+| `chatReceived` | `GuiNewChat.printChatMessageWithOptionalDeletion`, start | `ChatEvent.Received` |
+| `chatSent` | `EntityPlayerSP.sendChatMessage`, start | `ChatEvent.Sent` |
+| `packetSent` | `NetworkManager.sendPacket`, both, start | `PacketEvent.Send` |
+| `packetReceived` | `NetworkManager.channelRead0`, start | `PacketEvent.Receive` |
+
+`EventBus` catches what a listener throws and logs it once per listener method. In Weave it went on into Minecraft, where it
+ended the connection or the game.
+
+**Next to Weave**, for users with other mods: both agents change the same classes one after the other, and the hook behind
+`Mouse.next()` keeps that call and the jump after it together because Weave puts its code behind the two. Not tried in the game yet. If an old
+TabStats still lies in `~/.weave/mods` while Weave runs, the agent stays off and says so in its log, as two copies would
+get in each other's way.
+
+Unlike Weave, TabStats does not hide the `-javaagent` argument from `RuntimeMXBean.getInputArguments()`. Lunar read it in
+one place when this was written, a report about garbage collection (2027-01).
 
 ## 3. Mappings — the reason this port was cheap
 
@@ -132,10 +141,8 @@ The single most important fact:
 > `GuiPlayerTabOverlay.renderPlayerlist`. Only Lunar's *own* code
 > (`com.moonsworth.lunar.*`) is obfuscated.
 
-Confirmed three independent ways: Lunar's `.kin` tables map `net/minecraft/...` onto
-`net/minecraft/...`; `Mappings.kt:46` reads
-`MinecraftClient.LUNAR -> if (version < V1_16_5) MCP.named else MOJANG.named`; and Weave's
-bootstrap waits on the literal class name `net/minecraft/client/main/Main`.
+Confirmed by Lunar's `.kin` tables, which map `net/minecraft/...` onto `net/minecraft/...`, and by
+the mod itself, which was compiled against those names and runs.
 
 Namespaces involved:
 
@@ -147,18 +154,19 @@ Namespaces involved:
 
 The TabStats *source* is written in MCP-named (upstream builds with
 `de.oceanlabs.mcp:mcp_stable:22-1.8.9`; Essential Loom only reobfuscates to SRG at
-package time). Lunar's runtime is also MCP-named. So `mcpMappings()` in `build.gradle.kts`
-declares `namespace = "mcp-named"` and Weave's remap of our jar is effectively an identity
-pass — visible in the log as `from namespace 'mcp-named'`.
+package time). Lunar's runtime is also MCP-named, so nothing is remapped: the classes are
+compiled against a Minecraft jar with those names and run as they are.
 
 **Consequence: no SRG-to-named rewrite of the sources was needed.** That was expected to be
-the bulk of the work and it disappeared entirely. If you ever retarget this at plain Forge,
-set `namespace = "mcp-srg"` instead — supported by the plugin, but untested here.
+the bulk of the work and it disappeared entirely.
 
 Never mixin or reflect into `com.moonsworth.lunar.*`: its obfuscation is re-randomised on
 Lunar updates. Hooking only `net.minecraft.*` is what makes this port survive them.
 
 ## 4. What the port changed
+
+This is about the first port, which ran on Weave. Since the agent replaced it, `tabstats.event` and
+`tabstats.command.CommandBus` stand where the table says Weave; the names of the events stayed.
 
 Roughly 90% of the code — `playerapi/**`, most of `render/StatsTab`, `config/**`,
 `gui/**`, `util/**` — is untouched, because it only talks to `net.minecraft.*`, Gson,
@@ -184,16 +192,6 @@ build renamed the field, the name lookup would silently fail while the type look
 finds it. Names are tried MCP-first (`overlayPlayerList`), SRG second
 (`field_175196_v`), which is the order that matters on Lunar.
 
-Generated metadata, from `weave { configure { ... } }`:
-
-```json
-{ "name": "TabStats", "modId": "tabstats",
-  "entryPoints": ["tabstats.TabStats"], "namespace": "mcp-named" }
-```
-
-`compiledFor` is intentionally absent — `ConfigurationBuilder` in plugin 1.4.0 does not
-expose it, and Weave hard-fails a mod whose `compiledFor` mismatches the running version.
-
 ## 5. How the tab list is replaced
 
 The Forge build cancelled exactly one HUD element:
@@ -207,10 +205,8 @@ public void onOverlayRender(RenderGameOverlayEvent.Pre event) {
 }
 ```
 
-Weave's `RenderGameOverlayEvent` has **no** `ElementType` — it covers the whole overlay, so
-cancelling it would remove the entire HUD. The port therefore replaces the overlay
-*object* instead, which is also what Seraph (the other Weave stats mod for Lunar 1.8.9)
-does:
+There is no such event here, and Weave's covered the whole HUD. The port therefore replaces the
+overlay *object* instead, which is also what Seraph (a Weave stats mod for Lunar 1.8.9) does:
 
 1. A `TickEvent.Post` handler writes our `StatsTab` instance into
    `GuiIngame.overlayPlayerList` via reflection, keeping the original in
@@ -767,9 +763,9 @@ seen on 2027-01-01. The item for the cards says `Loading...` for up to a second 
 
 `NameCompletionListener` (`NameCompletion` in `config.json`, on by default):
 
-- **Drawing:** Weave has no event for drawing on top of a screen, so `NameCompletionField` takes the place of
+- **Drawing:** There is no event for drawing on top of a screen, so `NameCompletionField` takes the place of
   `GuiChat.inputField`, checked every tick. A field that is not exactly a `GuiTextField` belongs to another mod and stays.
-- **Tab:** Weave's `KeyboardEvent` does not come while a screen is open. But on Tab `GuiChat` asks its field for the cursor
+- **Tab:** There is no event for keys. But on Tab `GuiChat` asks its field for the cursor
   before anything else, so the name is filled in there, once per key event. Another Tab takes the next name for what was
   typed before the first. No other completion gets through: Lunar has one at the head of `sendAutocompleteRequest`, so the
   field takes no text while Tab is the key at hand, `GuiChat.foundPlayerNames` is a list that stays empty, or the names would
@@ -843,8 +839,8 @@ recognised by identity; hashing a chat component of 1.8.9 can throw.
 
 ## 6. Lifecycle: the one real trap
 
-Weave calls `ModInitializer.init()` from the **head of `Minecraft.main`**. At that moment
-`Minecraft.getMinecraft()` still returns `null` and `mc.ingameGUI` does not exist. This
+The agent is there before Minecraft is. Until `Minecraft.startGame()` has run,
+`Minecraft.getMinecraft()` returns `null` and `mc.ingameGUI` does not exist. This
 mod was full of code that assumed otherwise:
 
 - `GameOverlayListener`, `WorldLoader` and `InputListener` each had
@@ -853,20 +849,12 @@ mod was full of code that assumed otherwise:
 - `ModConfig.getFile()` reads `mc.mcDataDir`, and *caches* the result — called too early it
   would silently and permanently fall back to `~/.minecraft/tabstats`
 
-Constructing any of it from `init()` therefore NPEs, or worse, quietly writes the config to
-the wrong place. So `init()` only subscribes, and everything real happens on
-**`StartGameEvent.Post`**, which fires at the tail of `Minecraft.startGame()` and is the
-true equivalent of Forge's `FMLInitializationEvent`:
+Constructing any of it earlier therefore NPEs, or worse, quietly writes the config to
+the wrong place. So nothing of the mod runs before the hook at the end of `Minecraft.startGame()`, which is the
+equivalent of Forge's `FMLInitializationEvent`. It calls `TabStats.start()`:
 
 ```java
-@Override
-public void init() {
-    tabStats = this;
-    EventBus.subscribe(this);      // nothing game-related yet
-}
-
-@SubscribeEvent
-public void onStartGame(StartGameEvent.Post event) {
+private void load() {
     ModConfig.getInstance().init();
     BedwarsMapPage.load();
 
@@ -880,12 +868,15 @@ public void onStartGame(StartGameEvent.Post event) {
 
     this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 
-    CommandBus.register(new TabStatsCommand());
-    CommandBus.register(GameStatsCommand.all().toArray(new GameStatsCommand[0]));
+    // Behind the listeners: the ChatListener also reads the commands, and one of them keeps Tab from the server
+    CommandBus commands = new CommandBus();
+    commands.register(new TabStatsCommand());
+    commands.register(GameStatsCommand.all().toArray(new GameStatsCommand[0]));
+    EventBus.subscribe(commands);
 }
 ```
 
-**If you add a feature, put anything touching Minecraft behind this event, or later.**
+**If you add a feature, put anything touching Minecraft into this method, or later.**
 This is the most likely source of future NPEs in this codebase.
 
 ## 7. Build environment
@@ -915,7 +906,8 @@ runs only the tests. If `java` is not on your `PATH`, run
   `JvmVendorSpec.IBM_SEMERU`, which Gradle 9 removed, and fails with
   `NoSuchFieldError: IBM_SEMERU`. Either drop the toolchain (done here) or use a
   Gradle-9-compatible foojay release.
-- Weave artifacts come from `https://gitlab.com/api/v4/projects/80566527/packages/maven`,
+- The Weave **Gradle plugin** is still used, only to get Minecraft with MCP names onto the compile classpath.
+  Nothing of it is in the jar. Its artifacts come from `https://gitlab.com/api/v4/projects/80566527/packages/maven`,
   which must be listed in **both** `settings.gradle.kts` (`pluginManagement`) and
   `build.gradle.kts` (`repositories`).
 - `throws IOException`: in the mcp-named jar the plugin remaps for compilation,
@@ -927,29 +919,28 @@ runs only the tests. If `java` is not on your `PATH`, run
   Guava and LWJGL. All are vanilla 1.8.9 libraries and verified present on Lunar's runtime
   classpath — no `NoClassDefFoundError` appears in the game log. If a future Lunar build
   trims them, shade with relocation.
-- The Weave loader brings newer Gson and HttpClient versions onto the classpath. `build.gradle.kts`
+- Should a dependency bring newer Gson or HttpClient versions onto the classpath, `build.gradle.kts`
   forces the ones 1.8.9 ships (2.2.4, 4.3.3), as they differ: without `setDefaultSocketConfig` in
   `Http`, 4.3.3 waits for a TLS handshake without any limit, while 4.5 times out.
+- The `bundle` task builds the jar to install; `jar` and `agentJar` build the two inside it, in `build/inner`.
+- `AgentTest` starts the finished jar with `-javaagent` in a JVM of its own. `FakeLunar` stands in for Lunar there, but the
+  Minecraft classes are the real ones, so broken bytecode or a hook without a place fails the build. What it cannot
+  show is a change in Lunar.
 
 ## 8. Where things live
 
 | Path | What |
 |---|---|
-| `~/.weave/mods/1.8.9/*.jar` | installed mods, version-specific |
-| `~/.weave/mods/*.jar` | installed mods, **all** versions |
-| `~/.weave/logs/latest.log` | Weave's own log — first place to look |
-| `~/.weave/.cache/mappings/` | generated Tiny v2 mappings |
-| `~/.weave/.cache/jars/` | remapped mod and vanilla jars |
-| `~/.weave/.maven-repository/` | event API fetched at runtime |
+| `~/.tabstats/TabStats.jar` | the installed jar, named in the JVM argument |
+| `~/.tabstats/TabStats.jar.update` | the version `/ts update` installed, used when newer |
+| `~/.tabstats/agent.log` | how TabStats got into the game, from the last start — first place to look |
+| `~/.tabstats/cache/` | the unpacked inner jars |
 | `~/.lunarclient/logs/launcher/main.log` | launcher log, incl. `* Custom JVM Arguments:` |
 | `~/.lunarclient/profiles/1.8/logs/latest.log` | the game log |
 | `~/.lunarclient/profiles/1.8/logs/config.xml` | log4j config — **regenerated every launch** |
 | `~/.lunarclient/db/profiles.db` | SQLite; per-profile `jvm_arguments` column |
 | `~/.lunarclient/settings/launcher.json` | `settings.jvmArgs` (global), `settings.advancedMode` |
 | `%APPDATA%/.minecraft/tabstats/config.json` | mod settings and API keys, plaintext |
-| `%APPDATA%/.minecraft/versions/1.8.9/1.8.9.jar` | vanilla jar Weave needs for mappings |
-| `~/Library/Application Support/minecraft/versions/1.8.9/1.8.9.jar` | the same on macOS |
-| `~/.weave/loader/Weave-Loader-Agent-1.4.0.jar` | where both installers put the agent |
 
 **A locked `config.json`** (a virus scanner, a cloud sync) costs nothing. If it cannot be read at the
 start, even after a few tries, the mod runs on defaults, tries again every 5 s and writes nothing until
@@ -968,60 +959,67 @@ keeps whatever permissions it has.
 PowerShell script below its `#ps-start` line. It writes `profiles.jvm_arguments` through
 `winsqlite3.dll`, which ships with Windows 10 and 11, so it needs nothing installed. It
 changes only rows with `game_version = '1.8.9'`. In each row it drops every `-javaagent:`
-token naming a jar with "weave" in its name, then appends its own. A row whose
+token naming a jar with "tabstats" or "weave" in its name, then appends its own. Quotes are read the way the launcher
+reads them: around an argument, or behind `=` and `:`. Weave
+stays if its mods folder (or `1.8.9` in it) has a jar that is not TabStats; `-Dweave.mods.directory` is respected.
+A profile without arguments of its own (`NULL`) uses the global ones of `launcher.json`, `settings.jvmArgs`, until it gets
+some. So those are copied into it, or they would be lost. A row whose
 `lunar_module` is Forge is set back to `lunar`. Advanced Mode is left alone: the launcher
 passes `jvm_arguments` with it switched off too, and only hides the field (verified
 2026-12-20 from a clean state: no `~/.weave`, no argument, Advanced Mode off, then the
 installer and one launch). Lunar must be closed while it runs, so
 the launcher cannot write its own copy of the profiles over the change. The database
 is copied to `profiles.db.tabstats-<date>` before the change. The launcher splits the field
-on spaces, so a home folder with a space in it is written with its 8.3 short name; the jar
-keeps its long name, so a rerun still recognises the agent. Java reads the argument in the system's
+on spaces, so a home folder with a space in it is written with its 8.3 short name, in the argument only, as
+`Move-Item` fails on one. Java reads the argument in the system's
 code page and does not start when a letter is missing there (`Łukasz` on a western Windows), and turns
-a short name back into the long one. So with any letter outside ASCII in the path the agent is copied to
-`%ProgramData%\TabStats-Weave`. Weave is pinned to 1.4.0 and
-checked by SHA-256; the TabStats jar comes from the latest GitHub release, checked by the
+a short name back into the long one. So with any letter outside ASCII in the path the jar goes to
+`%ProgramData%\TabStats-<SID>`, which only this user can write to, as everybody may write to `%ProgramData%` and what
+lies in the folder is run. The TabStats jar comes from the latest GitHub release, checked by the
 `digest` the API reports. If a `TabStats-*.jar` lies next to the installer, it asks which of the
 two to install - Enter takes the release, so an old jar left in the downloads folder does not
 downgrade anyone by accident. Without such a jar, or with `TABSTATS_NO_PAUSE` set, it asks
-nothing; if GitHub cannot be reached it takes the local jar and says so. The chosen jar is copied
-first as `*.jar.new`, then every TabStats jar in `~/.weave/mods/1.8.9` and `~/.weave/mods` is renamed
-to `*.jar.old` and removed once the new one is in place, as Weave loads both folders. If an old jar
-cannot be renamed, everything is put back. Releases carry only the jar: the README links the installer
+nothing; if GitHub cannot be reached it takes the local jar and says so. A jar without the Launcher, so one
+up to 1.7, is turned down. **So the installers must not get to `main` before a release with the agent is out**, or nobody can install.
+The jar is copied as `TabStats.jar.new` first, and a waiting `.update` is deleted before it takes its name. The old
+TabStats jars of Weave go last, once the profiles are changed. Releases carry only the jar: the README links the installer
 straight from `main` (`raw/main/installer/Install-TabStats.bat`), so one link always serves
 the newest installer. `.gitattributes` keeps `*.bat` byte-for-byte (`-text`), so that download
 has the CRLF line endings it was tested with.
 
-**The macOS installer** (`installer/Install-TabStats.command`) does the same six steps in
+**The macOS installer** (`installer/Install-TabStats.command`) does the same four steps in
 bash 3.2 with only what macOS ships: `curl`, `shasum`, `sqlite3` for the profiles
-and `osascript -l JavaScript` to read the GitHub and Mojang JSON, as there is no `jq`. The
+and `osascript -l JavaScript` to read the GitHub JSON, as there is no `jq`. The
 whole profile update goes to one `sqlite3 -bail` run inside `BEGIN IMMEDIATE … COMMIT`, so an
 error leaves the database unchanged. Values are written as SQL literals with `'` doubled.
-Weave 1.4.0 looks for the vanilla jar in `~/Library/Application Support/minecraft/versions/1.8.9/`
-on macOS (`MappingsRetrievalKt`, matched on `os.name` containing `mac`), so that is where the
-installer puts it. A home folder with a space cannot be shortened as on Windows, so the
-agent is then copied to `/Users/Shared/TabStats-Weave/`. Lunar counts as running while a
+A home folder with a space cannot be shortened as on Windows, so the
+jar then goes to `/Users/Shared/TabStats-<uid>/`, for this user only. Lunar counts as running while a
 process matches `Lunar Client.app/Contents/MacOS/` (the launcher) or `/.lunarclient/jre/`
 (the game). `.gitattributes` forces LF on `*.command`, and git stores the file executable.
 A browser download loses that bit and adds quarantine, so the README has it started with
 `bash <file>`, which needs neither. Tested on Windows with stand-ins for `uname`, `pgrep`,
-`sqlite3` and `osascript` (2026-12-20). Not yet tested on a real Mac.
+`curl`, `sqlite3` and `osascript` (2027-01-01). Not yet tested on a real Mac.
 
-**`/ts update`** (`tabstats.update`) swaps the jar while the game runs. Weave remaps every
-mod jar into `~/.weave/.cache/jars/` and loads the copy, so the jar in the mods folder is not
-held open, not even on Windows (checked 2026-12-21 against a running game: the file opens
-with no sharing allowed). `Updater` asks `api.github.com/repos/Milone0/TabStats-weave/releases/latest`.
+**`/ts update`** (`tabstats.update`) installs a new version while the game runs. Windows keeps the jar of a running agent
+locked, so it is not replaced: the new one is put next to it as `<jar>.update`, and on the next start the `Launcher` uses
+whichever is newer, by the `Implementation-Version` in the manifest. It closes the jar before the game starts, so the update after
+that can replace it. If it cannot be started, the installed version is. The installer deletes it.
+
+That leaves one class an update cannot change: the `Launcher` always comes from the installed jar. What it relies on has to stay
+in all later versions: `inner/agent.jar`, `inner/mod.jar`, `Implementation-Version`, `Agent.start(Instrumentation, Path)` and the
+property `tabstats.jar`.
+
+`Updater` asks `api.github.com/repos/Milone0/TabStats-weave/releases/latest`.
 `Versions` compares only the numbers in the version, left to right, so `1.7.0` also beats the
-`1.3.0-weave.9` of the old numbering. The jar is downloaded as `<name>.jar.download`, which Weave
-skips because it only reads `*.jar`. Before anything is replaced it must match the asset's `size` and the
-`sha256` in its `digest`, and it must open as a zip with `weave.mod.json` and
-`tabstats/TabStats.class` in it. `ModJars.replace` then renames it to its `.jar` name in the
-folder the running version came from. Before that, every other `TabStats-*.jar` in `mods/1.8.9`
-and `mods` is renamed to `*.jar.old`, and deleted once the new one is in place. If one of them
-cannot be renamed, all get their names back, so Weave never finds two copies, or none. The new version loads on the next start. Nothing checks for
+`1.3.0-weave.9` of the old numbering. The jar is downloaded as `<jar>.download`. Before it gets its name it must match the
+asset's `size` and the `sha256` in its `digest`, hold the three parts and say the version of the release. Nothing checks for
 updates without a command.
 
-**Version numbers** are the port's own and say nothing about upstream's. A release with a new
+Up to 1.7 `/ts update` only takes jars for Weave. It turns down a release with the agent ("download is not a TabStats jar"),
+so those users have to run the installer once.
+
+**Version numbers** are the port's own and say nothing about upstream's. The first number goes up when users have to do
+something themselves, as with `2.0.0`, which needs the installer once. A release with a new
 feature raises the middle number (`1.7.2` -> `1.8.0`), one with only bug fixes the last (`1.7.0` ->
 `1.7.1`). Up to `1.6.0` the jars were built as `1.3.0-weave.1` to `1.3.0-weave.9`, and still call
 themselves that in the game:
@@ -1040,25 +1038,19 @@ themselves that in the game:
 
 | Symptom | Look at | Meaning |
 |---|---|---|
-| no `~/.weave/logs/latest.log` at all | `main.log` → `* Custom JVM Arguments:` shows `N/A` | the launcher never passed the agent |
-| `Attached Weave` but `Discovered 0 total mod files` | `~/.weave/mods/1.8.9/` | jar in the wrong folder, or not a `.jar` |
-| `Could not find vanilla jar for version 1.8.9` | `%APPDATA%/.minecraft/versions/1.8.9/` | missing vanilla jar; or set `-Dweave.vanilla.jar.path=` |
-| Weave initialises, `/tabstats` unknown | game log for a `tabstats` stacktrace | entrypoint threw; most likely a too-early Minecraft access (§6) |
+| no `~/.tabstats/agent.log`, or an old one | `main.log` → `* Custom JVM Arguments:` | the launcher never passed the agent, or the path is wrong |
+| it says `could not start` | the stack trace below it | the jar or `~/.tabstats` cannot be read or written |
+| it ends with `Waiting for the game` | `Lunar.FIRST_GAME_CLASS` | Lunar starts the game some other way |
+| `Could not deal with net/minecraft/client/main/Main` | `Lunar.addToGame` | the class loader has changed |
+| `MISSING` for a hook | `MinecraftHooks.ALL` | the method has changed; what it is for does not work, the rest does |
+| no line at all for a hook | `Lunar.prepare` | its class was not loaded yet, or comes from Lunar's cache, past the agent |
+| all hooked, `/tabstats` unknown | game log for `TabStats could not start` | the start of the mod threw |
 | `/tabstats` works, Tab unchanged | whether `ensureCustomOverlayInjected` succeeded | the overlay field was not found or not written — check `Reflect.field` names |
 | Tab renders, all stats empty | game log for `[TabStats]` lines (rejected key, throttling, give-ups); `api.hypixel.net` reachable | API layer, not the loader |
 | `NoClassDefFoundError: com/google/gson/...` | §7 | a runtime library vanished from Lunar's classpath |
 
 **Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
 what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
-
-**Useful system properties**, all settable in the same JVM Arguments field:
-
-```
--Dweave.mods.directory=<dir>          # override the mods folder
--Dweave.mods.override=<jar>[;<jar>]   # bypass discovery entirely
--Dweave.vanilla.jar.path=<jar>        # if the vanilla jar is elsewhere
--Dweave.dump.bytecode.directory=<dir> # dump transformed classes
-```
 
 **Getting FML/Lunar debug output** — relevant only if you go back to investigating the
 Forge path. Lunar passes `-Dlog4j.configurationFile=<profileLogs>/config.xml` and
@@ -1084,9 +1076,9 @@ before decompiling anything.
 
 ## 10. Known risks
 
-- **Lunar updates.** Low risk by construction: the port hooks only `net.minecraft.*`,
-  which Lunar keeps deobfuscated and stable. Real risk lies in Genesis/Ichor or
-  classloader changes, which would be Weave's problem to fix, not this mod's.
+- **Lunar updates.** The hooks are only in `net.minecraft.*`, which Lunar keeps deobfuscated and stable. The real
+  risk is a change to Genesis/Ichor or its class loader. Weave used to take care of that; now it is fixed in
+  `tabstats.agent.Lunar` (§2).
 - **Hypixel API auth.** `HypixelAPI` sends the key as an `API-Key` header, the documented
   way; the deprecated `?key=` query parameter is no longer used.
 - **Two kinds of HTTP 429.** Hypixel throttles when the key's five-minute window is used up,
@@ -1105,13 +1097,11 @@ before decompiling anything.
   schema change that renames the table or a column breaks the installer. It then stops
   with the SQLite error already in step 1, before it changes anything. The update itself
   runs in one transaction.
-- **Global vs per-profile JVM args.** Set globally, Weave attaches to *every* Lunar
-  version, including modern ones where it will look for mappings it does not need. Use the
-  profile field.
+- **Global vs per-profile JVM args.** Set globally, the agent is started with *every* Lunar
+  version, and stays off when `--version` is not 1.8. Use the profile field.
 - **Terms of Service.** Injecting into Lunar Client conflicts with Lunar's ToS; Solar
   Tweaks was shut down in 2023 after a cease-and-desist from Moonsworth. Hypixel permits
-  API-based stat mods. Weave additionally hides `-javaagent` from
-  `RuntimeMXBean.getInputArguments()` (§2) — know that before you rely on this setup.
+  API-based stat mods.
 - **API keys are stored in plaintext** in `config.json`, as upstream does.
 
 ## 11. Versions this was verified against
@@ -1120,8 +1110,8 @@ before decompiling anything.
 |---|---|
 | Lunar Client | 1.8.9, module `lunar`, launcher 3.7.17-ow, Ichor/Genesis, OptiFine 1.8.9 HD U M6_pre2 |
 | Lunar's JRE | Zulu 17.0.18 |
-| Weave Loader | 1.4.0 (agent), `net.weavemc.api:api-v1_8:1.4.0` |
-| Weave Gradle plugin | 1.4.0 |
+| ASM | 9.9.1 |
+| Weave Gradle plugin (build only) | 1.4.0 |
 | TabStats upstream | 1.3.0 (`451c5b6`) |
 | Build JDK / Gradle | Temurin 17.0.20.1 / Gradle 9.4.0 |
 | Decompiler used | CFR 0.152 |

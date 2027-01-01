@@ -12,11 +12,12 @@ val mcVersion = property("minecraft.version")?.toString()
 group = projectGroup
 version = projectVersion
 
+// Only used to build: it puts Minecraft with readable names on the compile classpath. Nothing of Weave is in
+// the jar or needed to run it.
 weave {
     configure {
         name = projectName
         modId = projectId
-        entryPoints = listOf("tabstats.TabStats")
         // Lunar Client runs Minecraft under MCP *named* mappings below 1.16.5, which is also
         // the namespace this source tree is written in, so no remapping of our own code.
         mcpMappings()
@@ -29,12 +30,15 @@ repositories {
     maven("https://gitlab.com/api/v4/projects/80566527/packages/maven")
 }
 
-dependencies {
-    implementation("net.weavemc:loader:1.4.0")
-    implementation("net.weavemc:internals:1.4.0")
-    implementation("net.weavemc.api:api:1.4.0")
-    implementation("net.weavemc.api:api-v1_8:1.4.0")
+// What gets the mod into Lunar, apart from the mod: neither can see the classes of the other. See the
+// package-info of tabstats.agent.
+val agent: SourceSet by sourceSets.creating
 
+dependencies {
+    "agentImplementation"("org.ow2.asm:asm:9.9.1")
+
+    testImplementation(agent.output)
+    testImplementation("org.ow2.asm:asm:9.9.1")
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -44,8 +48,8 @@ dependencies {
 // Minecraft and its libraries, which the Weave plugin only puts on the compile classpath.
 configurations.testImplementation.get().extendsFrom(configurations.compileOnly.get())
 
-// The Weave loader pulls in newer versions of libraries the game brings along itself. Built and
-// tested against those of 1.8.9, so nothing slips in that is missing or different in the game.
+// Built and tested against the library versions of 1.8.9, so nothing slips in that is missing or
+// different in the game.
 listOf(configurations.compileClasspath, configurations.testCompileClasspath, configurations.testRuntimeClasspath).forEach {
     it.configure {
         resolutionStrategy.force(
@@ -90,7 +94,40 @@ sourceSets.main {
     java.srcDir(generateBuildInfo)
 }
 
+// The one jar there is to install: the Launcher, and the other two parts as jars inside it. They must not lie
+// open in it, as Lunar's own launcher has this jar on its classpath.
+val agentJar by tasks.registering(Jar::class) {
+    archiveFileName.set("agent.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("inner"))
+    from(agent.output) { exclude("tabstats/agent/Launcher*") }
+    from({ configurations[agent.runtimeClasspathConfigurationName].map { zipTree(it) } }) {
+        exclude("META-INF/**", "module-info.class")
+    }
+}
+
+val bundle by tasks.registering(Jar::class) {
+    description = "Builds the TabStats jar to install."
+    group = "build"
+    archiveFileName.set("TabStats-weave-$projectVersion.jar")
+    from(agent.output) { include("tabstats/agent/Launcher*") }
+    into("inner") { from(agentJar, tasks.jar) }
+    from("src/agent/THIRD-PARTY.txt")
+    manifest.attributes(
+        "Premain-Class" to "tabstats.agent.Launcher",
+        "Implementation-Title" to "TabStats",
+        "Implementation-Version" to projectVersion,
+    )
+}
+
 tasks {
+    jar {
+        archiveFileName.set("mod.jar")
+        destinationDirectory.set(layout.buildDirectory.dir("inner"))
+        exclude("weave.mod.json")
+    }
+
+    assemble { dependsOn(bundle) }
+
     // Built with the local JDK 17 but emitting Java 8 bytecode against the Java 8 API, so no
     // separate JDK 8 toolchain has to be provisioned. (Gradle 9 is incompatible with the
     // foojay resolver version that would do the provisioning.)
@@ -99,12 +136,20 @@ tasks {
         options.release.set(8)
     }
 
-    // TabStats-weave-<version>.jar, the name /ts update looks for. The sources jar is named alike.
-    withType<Jar>().configureEach {
+    named<Jar>("sourcesJar") {
         archiveBaseName.set("TabStats-weave")
+        from(agent.allSource)
     }
 
     test {
         useJUnitPlatform()
+        // AgentTest starts the finished jar
+        val jar = bundle.flatMap { it.archiveFile }
+        inputs.file(jar).withPropertyName("bundle")
+        doFirst {
+            systemProperty("tabstats.test.bundle", jar.get().asFile.path)
+            // Or the tests would write into the developer's own ~/.tabstats/agent.log
+            systemProperty("user.home", temporaryDir.path)
+        }
     }
 }

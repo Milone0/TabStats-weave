@@ -1,27 +1,20 @@
 #!/bin/bash
 # TabStats installer for Lunar Client 1.8.9 (macOS).
 # Run it in Terminal:  bash ~/Downloads/Install-TabStats.command
-# It sets up Weave Loader, TabStats and Lunar's JVM argument; run it again to update.
-# Written for the bash 3.2 and the tools macOS ships: curl, shasum, sqlite3, osascript.
+# It installs TabStats and sets Lunar's JVM argument; run it again to update.
+# Written for the bash 3.2 and the tools macOS ships: curl, shasum, sqlite3, osascript, unzip.
 
 set -u
 set -f            # no globbing when JVM arguments are split on spaces
 export LC_ALL=C
 
 McVersion='1.8.9'
-WeaveVersion='1.4.0'
-WeaveSha256='1c8ac25f1be054feb2f15ccfdd8af9a499896db200cf9643da0df3bc7efa0256'
-WeaveUrl="https://github.com/Weave-MC/Weave-Loader/releases/download/$WeaveVersion/Weave-Loader-Agent-$WeaveVersion.jar"
 ReleaseApi='https://api.github.com/repos/Milone0/TabStats-weave/releases/latest'
-MojangIndex='https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
 
-# Weave looks everything up under user.home; the vanilla jar where the Mojang launcher keeps it.
 UserHome="$HOME"
 LunarDb="$UserHome/.lunarclient/db/profiles.db"
-WeaveDir="$UserHome/.weave"
-ModsDir="$WeaveDir/mods/$McVersion"
-AgentDir="$WeaveDir/loader"
-VanillaDir="$UserHome/Library/Application Support/minecraft/versions/$McVersion"
+InstallDir="$UserHome/.tabstats"
+WeaveMods="$UserHome/.weave/mods"
 
 # The folder this file is in; empty when it is piped into bash.
 Here=''
@@ -88,6 +81,34 @@ db_query() { sqlite3 -bail -batch -noheader -separator "$Sep" -cmd '.timeout 500
 # Runs the SQL script on stdin.
 db_script() { sqlite3 -bail -batch -cmd '.timeout 5000' "$LunarDb"; }
 
+# Splits JVM arguments the way Lunar does: on whitespace, except in quotes around an argument or behind = and :
+# Puts them into argValues, without the quotes, and argRaws, as they were written.
+split_args() {
+    local text="$1" value='' raw='' quote='' closed=-2 i c rest open
+    argValues=(); argRaws=()
+    for ((i = 0; i <= ${#text}; i++)); do
+        c="${text:i:1}"
+        if [ -z "$c" ] || { [ -z "$quote" ] && [[ $c == [[:space:]] ]]; }; then
+            [ -z "$value" ] || { argValues+=("$value"); argRaws+=("$raw"); }
+            value=''; raw=''
+            continue
+        fi
+        raw="$raw$c"
+        if [ -n "$quote" ]; then
+            if [ "$c" = "$quote" ]; then quote=''; closed=$i; else value="$value$c"; fi
+            continue
+        fi
+        open=''
+        if [ "$c" = '"' ] || [ "$c" = "'" ]; then
+            rest="${text:i+1}"
+            case "$value" in ''|*=|*:) open=1 ;; esac
+            [ "$closed" -ne $((i - 1)) ] || open=1
+            case "$rest" in *"$c"*) ;; *) open='' ;; esac
+        fi
+        if [ -n "$open" ]; then quote="$c"; else value="$value$c"; fi
+    done
+}
+
 # The launcher app or the game, which runs on Lunar's own Java under ~/.lunarclient.
 lunar_running() {
     pgrep -f 'Lunar Client\.app/Contents/MacOS/' >/dev/null 2>&1 || pgrep -f '/\.lunarclient/jre/' >/dev/null 2>&1
@@ -95,12 +116,12 @@ lunar_running() {
 
 printf '%sTabStats installer for Lunar Client %s%s\n' "$Bold" "$McVersion" "$Off"
 [ "$(uname -s)" = 'Darwin' ] || fail 'This installer is for macOS. On Windows, use Install-TabStats.bat.'
-for tool in curl shasum sqlite3 osascript; do
+for tool in curl shasum sqlite3 osascript unzip; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing; it ships with macOS."
 done
 
 # 1. Lunar must be closed: it rewrites its profile database while it runs.
-step '[1/6] Checking Lunar Client'
+step '[1/4] Checking Lunar Client'
 [ -f "$LunarDb" ] || fail "Lunar Client was not found ($LunarDb). Install Lunar Client, launch $McVersion once, quit it and run this again."
 tries=0
 while lunar_running; do
@@ -110,13 +131,19 @@ while lunar_running; do
     read -r _ < /dev/tty
 done
 
-profiles="$(db_query "SELECT id, name, IFNULL(jvm_arguments, ''), IFNULL(lunar_module, '') FROM profiles WHERE game_version = $(sql_quote "$McVersion");" 2>&1)" \
+# Lunar uses its global arguments only for a profile without any, so they would be lost with the first one.
+globalJvm=''
+settings="$UserHome/.lunarclient/settings/launcher.json"
+if [ -f "$settings" ]; then
+    globalJvm="$(json "$settings" '((d.settings || {}).jvmArgs || "").replace(/\s+/g, " ")')" || fail "Cannot read Lunar's settings ($settings)."
+fi
+profiles="$(db_query "SELECT id, name, IFNULL(jvm_arguments, $(sql_quote "$globalJvm")), IFNULL(lunar_module, '') FROM profiles WHERE game_version = $(sql_quote "$McVersion");" 2>&1)" \
     || fail "Cannot read Lunar's profiles: $profiles"
 [ -n "$profiles" ] || fail "Lunar has no $McVersion profile yet. Launch $McVersion once in Lunar, quit it and run this again."
 done_ 'Lunar Client found and closed'
 
 # 2. TabStats: the latest release, or a jar next to this file if the user picks it.
-step '[2/6] Getting TabStats'
+step '[2/4] Getting TabStats'
 localJar=''
 if [ -n "$Here" ]; then
     localJar="$(set +f; ls -t "$Here"/TabStats-*.jar 2>/dev/null | grep -v -- '-sources' | head -n 1)"
@@ -159,75 +186,53 @@ else
     done_ "Downloaded $modName ($(json "$Tmp/release.json" 'd.tag_name'))"
 fi
 
-# 3. Weave Loader, pinned to a version TabStats is tested with.
-step "[3/6] Getting Weave Loader $WeaveVersion"
-agent="$AgentDir/Weave-Loader-Agent-$WeaveVersion.jar"
-if [ -f "$agent" ] && [ "$(file_hash 256 "$agent")" = "$WeaveSha256" ]; then
-    done_ 'Already there'
-else
-    mkdir -p "$AgentDir" || fail "Cannot create $AgentDir."
-    download "$WeaveUrl" "$agent" 256 "$WeaveSha256"
-    done_ "Saved to $agent"
-fi
-# Lunar splits the JVM arguments on spaces, so the agent's path must not contain one.
-agentPath="$agent"
-case "$agentPath" in
-    *[[:space:]]*)
-        spareDir='/Users/Shared/TabStats-Weave'
-        mkdir -p "$spareDir" && cp -f "$agent" "$spareDir/" || fail "Cannot copy Weave to $spareDir."
-        agentPath="$spareDir/$(basename "$agent")"
-        ;;
+# Up to 1.7 TabStats was a mod for Weave Loader, which Lunar cannot start by itself.
+unzip -l "$modJar" 'tabstats/agent/Launcher.class' >/dev/null 2>&1 \
+    || fail "$modName is an older TabStats that needs Weave Loader. This installer is for newer ones."
+
+# 3. One jar, always under the same name, as that is in Lunar's settings.
+step '[3/4] Installing TabStats'
+# Lunar splits the JVM arguments on spaces, so the jar's path must not contain one.
+case "$InstallDir" in
+    *[[:space:]]*) InstallDir="/Users/Shared/TabStats-$(id -u)" ;;
 esac
-agentArg="-javaagent:$agentPath"
+mkdir -p "$InstallDir" || fail "Cannot create $InstallDir."
+# What is in there is run, and everybody may write to /Users/Shared: so only for this user
+[ -O "$InstallDir" ] && [ ! -L "$InstallDir" ] || fail "$InstallDir belongs to somebody else. Delete it and run this again."
+chmod 700 "$InstallDir" || fail "Cannot protect $InstallDir from other users."
+target="$InstallDir/TabStats.jar"
+cp -f "$modJar" "$target.new" || fail "Cannot copy TabStats to $InstallDir."
+# What /ts update put there; it would be started instead when it is newer than a local file picked here.
+rm -f "$target.update" || fail "Cannot delete $target.update."
+mv -f "$target.new" "$target" || fail "Cannot copy TabStats to $target."
+agentArg="-javaagent:$target"
+done_ "Installed $modName to $target"
 
-# 4. Weave builds its name mappings from the vanilla jar.
-step "[4/6] Checking the vanilla Minecraft $McVersion jar"
-vanillaJar="$VanillaDir/$McVersion.jar"
-if [ -f "$vanillaJar" ]; then
-    done_ 'Already there'
-else
-    curl -fsSL --retry 2 -o "$Tmp/manifest.json" "$MojangIndex" || fail 'Cannot reach Mojang to download the vanilla jar. Check your internet connection and try again.'
-    entry="$(json "$Tmp/manifest.json" "(function (v) { return v ? v.url + '\t' + v.sha1 : ''; })(d.versions.filter(function (v) { return v.id === '$McVersion'; })[0])")"
-    [ -n "$entry" ] || fail "Mojang does not list $McVersion."
-    IFS=$'\t' read -r versionUrl versionSha1 <<< "$entry"
-    mkdir -p "$VanillaDir" || fail "Cannot create $VanillaDir."
-    versionJson="$VanillaDir/$McVersion.json"
-    download "$versionUrl" "$versionJson" 1 "$versionSha1"
-    client="$(json "$versionJson" "d.downloads.client.url + '\t' + d.downloads.client.sha1")"
-    IFS=$'\t' read -r clientUrl clientSha1 <<< "$client"
-    download "$clientUrl" "$vanillaJar" 1 "$clientSha1"
-    done_ "Downloaded from Mojang to $vanillaJar"
-fi
-
-# 5. The mod itself. Weave loads both mods folders, so any other TabStats jar would load twice.
-# Copied first: the chosen jar may itself lie in one of them. The old jars are renamed before the
-# new one gets its name, so when one of them cannot be, everything is left as it was.
-step '[5/6] Installing TabStats'
-mkdir -p "$ModsDir" || fail "Cannot create $ModsDir."
-target="$ModsDir/$modName"
-aside=()
-swap_failed() {
-    rm -f "$target.new"
-    for old in ${aside[@]+"${aside[@]}"}; do mv -f "$old.old" "$old"; done
-    fail "$1"
-}
-cp -f "$modJar" "$target.new" || swap_failed "Cannot copy TabStats to $ModsDir."
+# 4. The JVM argument, per 1.8.9 profile so other versions start without TabStats.
+step '[4/4] Adding TabStats to Lunar'
+# TabStats used to be a mod for Weave. Weave goes, unless the user has other mods for it.
+oldJars=()
+keepWeave=''
+modFolders="$WeaveMods"
+while IFS="$Sep" read -r id name jvm module; do
+    split_args "$jvm"
+    for token in ${argValues[@]+"${argValues[@]}"}; do
+        case "$token" in -Dweave.mods.directory=?*) modFolders="$modFolders
+${token#*=}" ;; esac
+    done
+done <<< "$profiles"
 set +f
-for old in "$ModsDir"/TabStats*.jar "$WeaveDir/mods"/TabStats*.jar; do
-    [ -f "$old" ] || continue
-    mv -f "$old" "$old.old" || swap_failed "Cannot replace the old $old. Delete it by hand and run this again."
-    aside+=("$old")
-done
+while IFS= read -r folder; do
+    [ -n "$folder" ] || continue
+    for jar in "$folder"/*.jar "$folder/$McVersion"/*.jar; do
+        [ -f "$jar" ] || continue
+        case "$(lower "$(basename "$jar")")" in
+            tabstats*) oldJars+=("$jar") ;;
+            *) keepWeave=1 ;;
+        esac
+    done
+done <<< "$modFolders"
 set -f
-mv -f "$target.new" "$target" || swap_failed "Cannot copy TabStats to $target."
-for old in ${aside[@]+"${aside[@]}"}; do
-    rm -f "$old.old" || note "Cannot delete $old.old. Weave does not load it, so it does no harm."
-    [ "$old" = "$target" ] || note "Removed the old $old"
-done
-done_ "Installed to $target"
-
-# 6. The JVM argument, per 1.8.9 profile so other versions start without Weave.
-step '[6/6] Adding Weave to Lunar'
 lunar_running && fail 'Lunar Client was started meanwhile. Quit it and run this again.'
 stamp="$(date +%Y%m%d-%H%M%S)"
 for suffix in '' '-wal' '-shm'; do
@@ -236,17 +241,20 @@ for suffix in '' '-wal' '-shm'; do
     fi
 done
 
-# Keep the user's own arguments; replace any Weave agent, whatever version or path.
-weaveRe='^-javaagent:(.*[/\\])?[^/\\]*weave[^/\\]*\.jar$'
+# Keep the user's own arguments; replace any TabStats or Weave agent, whatever version or path.
+replaced='tabstats|weave'
+[ -z "$keepWeave" ] || replaced='tabstats'
+agentRe='^-javaagent:(.*[/\\])?[^/\\]*('"$replaced"')[^/\\]*\.jar(=.*)?$'
 sql="BEGIN IMMEDIATE;"
 report=''
 while IFS="$Sep" read -r id name jvm module; do
     [ -n "$id" ] || continue
     newJvm=''
     shopt -s nocasematch
-    for token in $jvm; do
-        [[ $token =~ $weaveRe ]] && continue
-        newJvm="$newJvm$token "
+    split_args "$jvm"
+    for ((i = 0; i < ${#argValues[@]}; i++)); do
+        [[ ${argValues[i]} =~ $agentRe ]] && continue
+        newJvm="$newJvm${argRaws[i]} "
     done
     shopt -u nocasematch
     newJvm="$newJvm$agentArg"
@@ -254,12 +262,12 @@ while IFS="$Sep" read -r id name jvm module; do
 UPDATE profiles SET jvm_arguments = $(sql_quote "$newJvm") WHERE id = $(sql_quote "$id");"
     report="$report  ${Green}Profile '$name': $newJvm${Off}
 "
-    # Weave cannot run on Lunar's Forge module (it finds Forge's method names instead).
+    # TabStats cannot run on Lunar's Forge module (it finds Forge's method names instead).
     case "$(lower "$module")" in
         *forge*)
             sql="$sql
 UPDATE profiles SET lunar_module = 'lunar' WHERE id = $(sql_quote "$id");"
-            report="$report  ${Yellow}Profile '$name': switched the loader from Forge back to Lunar - Weave does not run on Forge${Off}
+            report="$report  ${Yellow}Profile '$name': switched the loader from Forge back to Lunar - TabStats does not run on Forge${Off}
 "
             ;;
     esac
@@ -270,10 +278,21 @@ COMMIT;"
 out="$(printf '%s\n' "$sql" | db_script 2>&1)" || fail "Cannot update Lunar's profiles, nothing was changed: $out"
 printf '%s' "$report"
 done_ "Backup of Lunar's profiles: $LunarDb.tabstats-$stamp"
+[ -z "$keepWeave" ] || note 'Kept Weave Loader, as you have other mods for it.'
+# Last, so that the old version still runs if anything before failed
+for jar in ${oldJars[@]+"${oldJars[@]}"}; do
+    if rm -f "$jar"; then
+        note "Removed the old $jar"
+    elif [ -n "$keepWeave" ]; then
+        fail "Cannot delete the old $jar. Delete it by hand, or the new TabStats stays off."
+    else
+        note "Cannot delete the old $jar. It is not used any more."
+    fi
+done
 
 printf '\n%sDone!%s\n' "$Green" "$Off"
 echo "Start Lunar Client and launch $McVersion with the normal Lunar loader (not Forge)."
 echo 'Hold Tab in a Bedwars, Duels or Skywars lobby; /ts opens the settings.'
-echo 'To update TabStats later, run this installer again.'
+echo 'To update TabStats later, type /ts update in game or run this installer again.'
 pause
 exit 0

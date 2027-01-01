@@ -17,24 +17,21 @@ import java.nio.file.Files;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.zip.ZipFile;
 
 /**
  * {@code /ts checkupdate} and {@code /ts update}: asks GitHub for the latest release and, when it is
- * newer, puts its jar into the mods folder in place of this one. The running game keeps the
- * version it started with; the new one loads on the next start (see {@link ModJars}).
+ * newer, puts its jar next to this one. The running game keeps the version it started with; the new
+ * one loads on the next start (see {@link InstalledJar}).
  */
 public final class Updater {
     private static final String LATEST_RELEASE = "https://api.github.com/repos/Milone0/TabStats-weave/releases/latest";
-    private static final String MINECRAFT_VERSION = "1.8.9";
     private static final String USER_AGENT = "TabStats/" + BuildInfo.VERSION;
     /** The jar is a few hundred KB; anything this big is not it. */
     private static final long MAX_JAR_BYTES = 16L * 1024L * 1024L;
 
     private static final AtomicBoolean BUSY = new AtomicBoolean();
-    /** The version {@code /ts update} put into the mods folder, which loads on the next start. */
+    /** The version {@code /ts update} installed, which loads on the next start. */
     private static volatile String installedVersion;
 
     private Updater() {
@@ -85,18 +82,17 @@ public final class Updater {
                 return;
             }
 
-            List<File> folders = ModJars.weaveModFolders(MINECRAFT_VERSION);
-            File folder = ModJars.installFolder(ModJars.find(folders), currentVersion());
-            if (folder == null) {
-                throw new UpdateFailed("TabStats is not in " + folders.get(0)
-                        + ". Download it from " + latest.pageUrl + " instead.");
+            File installed = InstalledJar.get();
+            if (installed == null) {
+                throw new UpdateFailed("Cannot tell where TabStats is installed. Download it from "
+                        + latest.pageUrl + " instead.");
             }
 
             say(ChatColor.GRAY + "Downloading TabStats " + latest.version + "...");
-            File download = new File(folder, latest.jarName + ".download");
+            File download = InstalledJar.downloadFor(installed);
             try {
                 download(latest, download);
-                ModJars.replace(download, folder, latest.jarName, folders);
+                InstalledJar.putUpdate(download, latest.version, installed);
             } catch (IOException ex) {
                 Log.error("Update to " + latest.version + " failed", ex);
                 throw new UpdateFailed("Could not install it: " + ex.getMessage());
@@ -165,9 +161,8 @@ public final class Updater {
     }
 
     /**
-     * Downloads the release's jar to {@code target} and checks it: the size and SHA-256 GitHub
-     * gives for it, and that it is a zip holding a Weave mod with TabStats in it. A broken or
-     * truncated jar must never take the place of a working one.
+     * Downloads the release's jar to {@code target} and checks its size and SHA-256 against what GitHub
+     * gives for it. A broken or truncated jar must never take the place of a working one.
      */
     private static void download(Release release, File target) throws IOException {
         HttpGet request = new HttpGet(release.jarUrl);
@@ -194,12 +189,6 @@ public final class Updater {
             Log.warn("GitHub gave no SHA-256 for " + release.jarName + " - installing it without that check");
         } else if (!release.jarSha256.equals(hex(sha256.digest()))) {
             throw new IOException("download does not match the checksum on GitHub");
-        }
-
-        try (ZipFile zip = new ZipFile(target)) {
-            if (zip.getEntry("weave.mod.json") == null || zip.getEntry("tabstats/TabStats.class") == null) {
-                throw new IOException("download is not a TabStats jar");
-            }
         }
     }
 

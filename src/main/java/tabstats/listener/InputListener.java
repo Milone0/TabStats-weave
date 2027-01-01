@@ -3,8 +3,8 @@ package tabstats.listener;
 import tabstats.TabStats;
 import tabstats.render.StatsTab;
 import net.minecraft.client.Minecraft;
-import net.weavemc.api.event.MouseEvent;
-import net.weavemc.api.event.SubscribeEvent;
+import tabstats.event.MouseEvent;
+import tabstats.event.SubscribeEvent;
 
 public class InputListener {
 

@@ -31,7 +31,7 @@ public final class Release {
 
     /**
      * @return the release, or null when the answer has no tag or no mod jar attached. A sources
-     *         jar does not count: Weave would load it as a mod without classes.
+     *         jar does not count, as there is nothing in it to run.
      */
     public static Release parse(JsonObject release) {
         String tag = string(release, "tag_name");
@@ -80,10 +80,7 @@ public final class Release {
         return "TabStats-weave-" + version + ".jar";
     }
 
-    /**
-     * {@code TabStats-<anything>.jar}, but not a sources or javadoc jar. That takes in the jars
-     * from before 1.7.0, named like {@code TabStats-1.3.0-weave.9.jar}, so an update removes them.
-     */
+    /** {@code TabStats-<anything>.jar}, but not a sources or javadoc jar. */
     static boolean isModJar(String name) {
         if (name == null || name.contains("/") || name.contains("\\")) {
             return false;

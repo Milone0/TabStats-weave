@@ -1,8 +1,8 @@
 package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
-import net.weavemc.api.event.SubscribeEvent;
-import net.weavemc.api.event.TickEvent;
+import tabstats.event.SubscribeEvent;
+import tabstats.event.TickEvent;
 import tabstats.config.ModConfig;
 import tabstats.config.ShoutSettings;
 import tabstats.shout.ShoutPlayer;

@@ -3,9 +3,8 @@
 Hypixel stats directly in your 1.8.9 tablist: Bedwars, Duels and Skywars.
 
 This is a port of [DirectivesMods/TabStats](https://github.com/DirectivesMods/TabStats) 1.3.0
-from Forge to [Weave Loader](https://github.com/Weave-MC/Weave-Loader), so that it runs on
-**Lunar Client 1.8.9**. Upstream closes its README with *"This does not work on Lunar - if
-someone wants to port it to Weave you may."* - this is that port.
+from Forge to **Lunar Client 1.8.9**. Upstream closes its README with *"This does not work on
+Lunar"*. Here it does, and without a mod loader: TabStats is one jar that starts together with the game.
 
 Curious *why* Lunar cannot load the Forge build, or need to fix a bug?
 See [TECHNICAL.md](TECHNICAL.md).
@@ -44,13 +43,12 @@ To update TabStats later, type `/ts update` in game, or run the installer again.
 - downloads TabStats from the [latest release](https://github.com/Milone0/TabStats-weave/releases/latest).
   If a `TabStats-*.jar` lies next to the installer, it asks which of the two to use; without
   internet it takes that one
-- downloads Weave Loader 1.4.0 into `~/.weave/loader`, checked against its SHA-256
-- downloads the vanilla 1.8.9 jar from Mojang, which Weave needs, but only if it is missing
-- puts TabStats into `~/.weave/mods/1.8.9` and removes other TabStats jars there and in
-  `~/.weave/mods`, since Weave loads both folders
-- adds Weave to every Lunar 1.8.9 profile (the `-javaagent` JVM argument). It keeps your other
-  arguments and replaces an older Weave entry. If a profile is set to Forge, it switches it
-  back to the Lunar loader, because Weave does not run on Forge
+- puts it into `~/.tabstats/TabStats.jar`
+- adds it to every Lunar 1.8.9 profile (the `-javaagent` JVM argument) and keeps your other
+  arguments. If a profile is set to Forge, it switches it back to the Lunar loader, because
+  TabStats does not run on Forge
+- cleans up after TabStats 1.7 and older, which needed Weave Loader: it deletes the old jars from
+  `~/.weave/mods` and takes Weave out of the JVM arguments. If you have other mods for Weave, Weave stays
 - backs up Lunar's profile list first, as `~/.lunarclient/db/profiles.db.tabstats-<date>`
 
 It needs nothing installed besides Lunar: it uses only what Windows or macOS ship with.
@@ -66,46 +64,28 @@ It needs nothing installed besides Lunar: it uses only what Windows or macOS shi
 **You need:**
 
 - Lunar Client with Minecraft **1.8.9**
-- The vanilla `1.8.9.jar`, at
-  `%APPDATA%\.minecraft\versions\1.8.9\1.8.9.jar` on Windows and
-  `~/Library/Application Support/minecraft/versions/1.8.9/1.8.9.jar` on macOS. Weave reads it to build its
-  mappings. If it is missing, launch 1.8.9 once in the official Minecraft launcher, or point
-  Weave elsewhere with `-Dweave.vanilla.jar.path=...`
 
-**1. Get Weave Loader.** Download `Weave-Loader-Agent-1.4.0.jar` from the
-[Weave releases](https://github.com/Weave-MC/Weave-Loader/releases) and put it somewhere
-permanent. Lunar uses this exact path on every launch.
+**1. Get the jar.** Download the `TabStats-weave-*.jar` from the
+[latest release](https://github.com/Milone0/TabStats-weave/releases/latest) and put it somewhere
+permanent, for example as `.tabstats/TabStats.jar` in your user folder. Lunar uses this exact path on
+every launch. If you had TabStats 1.7 or older, delete its jar from `.weave/mods/1.8.9`.
 
-**2. Install the mod.** Download the `TabStats-weave-*.jar` from the
-[latest release](https://github.com/Milone0/TabStats-weave/releases/latest). Copy it into
-Weave's mods folder for 1.8.9 (create the folder if needed), and delete any older TabStats
-jar there:
-
-| OS | Path |
-|---|---|
-| Windows | `%USERPROFILE%\.weave\mods\1.8.9\` |
-| macOS / Linux | `~/.weave/mods/1.8.9/` |
-
-The `1.8.9` subfolder matters: jars placed directly in `mods/` load on *every* Minecraft
-version.
-
-**3. Add Weave to Lunar.** In the Lunar launcher:
+**2. Add it to Lunar.** In the Lunar launcher:
 
 - open **Settings**, and turn on **Advanced Mode** in the left sidebar. The JVM field is
   hidden without it. Once the argument is saved, you can turn Advanced Mode off again
-- open your **1.8.9 profile's** settings and find **JVM Arguments**. The profile's field
-  is better than the global one under *Settings → Game*, because then Weave attaches only
-  to 1.8.9
+- open your **1.8.9 profile's** settings and find **JVM Arguments**. Use the profile's field and not
+  the global one under *Settings → Game*, because TabStats is only for 1.8.9
 - set it to, with your own path:
 
 ```
--javaagent:C:/path/to/Weave-Loader-Agent-1.4.0.jar
+-javaagent:C:/path/to/TabStats.jar
 ```
 
 Use forward slashes. The path must not contain spaces, because the launcher splits the
-field on spaces.
+field on spaces. If Weave Loader stands there only because of TabStats, remove it.
 
-**4. Launch** version 1.8.9 with the module set to **Lunar**, not Forge.
+**3. Launch** version 1.8.9 with the module set to **Lunar**, not Forge.
 
 </details>
 
@@ -283,15 +263,17 @@ button beside it turns it on or off, and whatever is on is written green.
 <details>
 <summary>Show how to check that TabStats loaded</summary>
 
-`~/.weave/logs/latest.log` should open with:
+`~/.tabstats/agent.log` should look like this, with your own version and path:
 
 ```
-[..] Attached Weave
-[..] Discovered 1 total mod files
-[..] Weave initialized in ....ms
+[TabStats] Launcher starts TabStats 2.0.0 from C:\Users\you\.tabstats\TabStats.jar
+[TabStats] Waiting for the game
+[TabStats] TabStats is in the game (...)
+[TabStats] Hooked tick: net/minecraft/client/Minecraft.runTick()V
+...
 ```
 
-If `Attached Weave` is missing, the JVM argument never reached the game. Check
+If the file is missing or old, the JVM argument never reached the game. Check
 `* Custom JVM Arguments:` in `~/.lunarclient/logs/launcher/main.log`. More troubleshooting
 is in [TECHNICAL.md](TECHNICAL.md#9-debugging).
 
@@ -303,4 +285,5 @@ is in [TECHNICAL.md](TECHNICAL.md#9-debugging).
 - Injecting into Lunar Client conflicts with Lunar Client's Terms of Service. Moonsworth
   can break or act against this at any time. Your call.
 - License: WTFPL, inherited from upstream. Credits to @exejar, @yabqy and @DirectivesMods
-  for TabStats, and to the Weave-MC team for the loader.
+  for TabStats, and to the Weave-MC team, whose loader carried it up to 1.7
+  and showed the way into Lunar.

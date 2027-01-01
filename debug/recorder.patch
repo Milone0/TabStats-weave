@@ -21,10 +21,10 @@ itself was changed, write the patch anew: git add -N src, then git diff -- src R
 this text.
 
 diff --git a/README.md b/README.md
-index a69f680..0f26ae5 100644
+index be49f9f..0057ed0 100644
 --- a/README.md
 +++ b/README.md
-@@ -127,6 +127,8 @@ wheel while Tab is held.
+@@ -107,6 +107,8 @@ wheel while Tab is held.
  | `/ts version` or `/ts v` | shows which version of TabStats you have |
  | `/ts checkupdate` | says whether a newer version is out |
  | `/ts update` | installs the newest version. It loads the next time you start Minecraft |
@@ -34,10 +34,10 @@ index a69f680..0f26ae5 100644
  **Stats per gamemode**
  
 diff --git a/TECHNICAL.md b/TECHNICAL.md
-index 118605c..9ef1c6e 100644
+index d1675e7..1260765 100644
 --- a/TECHNICAL.md
 +++ b/TECHNICAL.md
-@@ -1051,6 +1051,26 @@ themselves that in the game:
+@@ -1047,6 +1047,26 @@ themselves that in the game:
  **Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
  what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
  
@@ -61,14 +61,14 @@ index 118605c..9ef1c6e 100644
 +
 +The files hold private messages and are never sent anywhere.
 +
- **Useful system properties**, all settable in the same JVM Arguments field:
- 
- ```
+ **Getting FML/Lunar debug output** — relevant only if you go back to investigating the
+ Forge path. Lunar passes `-Dlog4j.configurationFile=<profileLogs>/config.xml` and
+ **rewrites that file on every launch**, so editing it in place is useless. Write your own
 diff --git a/src/main/java/tabstats/TabStats.java b/src/main/java/tabstats/TabStats.java
-index 9513c8d..a281552 100644
+index 292379e..3f67104 100644
 --- a/src/main/java/tabstats/TabStats.java
 +++ b/src/main/java/tabstats/TabStats.java
-@@ -14,6 +14,7 @@ import tabstats.listener.GameOverlayListener;
+@@ -16,6 +16,7 @@ import tabstats.listener.GameOverlayListener;
  import tabstats.listener.GuiOpenListener;
  import tabstats.listener.InputListener;
  import tabstats.listener.NameCompletionListener;
@@ -76,7 +76,7 @@ index 9513c8d..a281552 100644
  import tabstats.playerapi.WorldLoader;
  import tabstats.playerapi.api.BedwarsMapPage;
  import tabstats.util.HypixelServer;
-@@ -50,7 +51,7 @@ public class TabStats implements ModInitializer {
+@@ -43,7 +44,7 @@ public class TabStats {
          this.statWorld = new WorldLoader();
          this.gameOverlayListener = new GameOverlayListener();
          // They are called in this order, and the ChatListener keeps the GameState that the others read
@@ -86,7 +86,7 @@ index 9513c8d..a281552 100644
                  new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener(),
                  new NameCompletionListener(), new AutoRequeueListener());
 diff --git a/src/main/java/tabstats/command/TabStatsCommand.java b/src/main/java/tabstats/command/TabStatsCommand.java
-index 7b6202b..71a7aea 100644
+index e369b6d..5881ea8 100644
 --- a/src/main/java/tabstats/command/TabStatsCommand.java
 +++ b/src/main/java/tabstats/command/TabStatsCommand.java
 @@ -2,6 +2,7 @@ package tabstats.command;
@@ -97,20 +97,19 @@ index 7b6202b..71a7aea 100644
  import tabstats.listener.GuiOpenListener;
  import tabstats.playerapi.HPlayer;
  import tabstats.playerapi.StatWorld;
-@@ -13,10 +14,12 @@ import tabstats.util.HypixelLocation;
+@@ -13,9 +14,11 @@ import tabstats.util.HypixelLocation;
  import tabstats.util.HypixelServer;
  import tabstats.util.OwnChat;
  import tabstats.util.PlayerNames;
 +import tabstats.util.Recorder;
  import net.minecraft.client.Minecraft;
  import net.minecraft.client.network.NetworkPlayerInfo;
- import net.weavemc.api.command.Command;
  
 +import java.util.Arrays;
  import java.util.Locale;
  import java.util.UUID;
  
-@@ -48,11 +51,38 @@ public class TabStatsCommand extends Command {
+@@ -47,11 +50,38 @@ public class TabStatsCommand extends Command {
              case "update":
                  Updater.update();
                  return;
@@ -236,7 +235,7 @@ index 4c2d95b..930502b 100644
              this.shown = (this.shown + 1) % this.found.size();
              super.setText(this.before + this.found.get(this.shown));
 diff --git a/src/main/java/tabstats/listener/AutoRequeueListener.java b/src/main/java/tabstats/listener/AutoRequeueListener.java
-index 8364674..b24b2d9 100644
+index 455c4f0..e040edb 100644
 --- a/src/main/java/tabstats/listener/AutoRequeueListener.java
 +++ b/src/main/java/tabstats/listener/AutoRequeueListener.java
 @@ -17,6 +17,7 @@ import tabstats.util.KnownNames;
@@ -315,7 +314,7 @@ index 8364674..b24b2d9 100644
                      && settings.isDodged(gamemode, player.getNumbers(), player.isFlagged(), player.getTagKinds())) {
                  return player;
 diff --git a/src/main/java/tabstats/listener/BedAlertListener.java b/src/main/java/tabstats/listener/BedAlertListener.java
-index a55552f..79dd100 100644
+index b2feae6..4f6320f 100644
 --- a/src/main/java/tabstats/listener/BedAlertListener.java
 +++ b/src/main/java/tabstats/listener/BedAlertListener.java
 @@ -19,6 +19,7 @@ import tabstats.util.GameState;
@@ -337,7 +336,7 @@ index a55552f..79dd100 100644
              this.tracker.reset();
              return;
 diff --git a/src/main/java/tabstats/listener/ChatListener.java b/src/main/java/tabstats/listener/ChatListener.java
-index de7ef5b..4eeab15 100644
+index 749c612..398be39 100644
 --- a/src/main/java/tabstats/listener/ChatListener.java
 +++ b/src/main/java/tabstats/listener/ChatListener.java
 @@ -32,6 +32,7 @@ import tabstats.util.Log;
@@ -406,7 +405,7 @@ index 6662b21..7a30588 100644
          }
  
 diff --git a/src/main/java/tabstats/listener/ObsidianAlertListener.java b/src/main/java/tabstats/listener/ObsidianAlertListener.java
-index f478ab2..2f943ad 100644
+index d5e9a43..af2d1d7 100644
 --- a/src/main/java/tabstats/listener/ObsidianAlertListener.java
 +++ b/src/main/java/tabstats/listener/ObsidianAlertListener.java
 @@ -22,6 +22,7 @@ import tabstats.util.GameTeams;
@@ -435,10 +434,10 @@ index f478ab2..2f943ad 100644
                  continue;
 diff --git a/src/main/java/tabstats/listener/RecorderListener.java b/src/main/java/tabstats/listener/RecorderListener.java
 new file mode 100644
-index 0000000..a8f1f18
+index 0000000..f8601b2
 --- /dev/null
 +++ b/src/main/java/tabstats/listener/RecorderListener.java
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,324 @@
 +package tabstats.listener;
 +
 +import com.google.gson.JsonObject;
@@ -457,11 +456,10 @@ index 0000000..a8f1f18
 +import net.minecraft.scoreboard.ScoreObjective;
 +import net.minecraft.scoreboard.ScorePlayerTeam;
 +import net.minecraft.util.BlockPos;
-+import net.weavemc.api.event.ChatEvent;
-+import net.weavemc.api.event.PacketEvent;
-+import net.weavemc.api.event.ShutdownEvent;
-+import net.weavemc.api.event.SubscribeEvent;
-+import net.weavemc.api.event.TickEvent;
++import tabstats.event.ChatEvent;
++import tabstats.event.PacketEvent;
++import tabstats.event.SubscribeEvent;
++import tabstats.event.TickEvent;
 +import tabstats.TabStats;
 +import tabstats.config.ModConfig;
 +import tabstats.config.PlayerRules;
@@ -511,6 +509,10 @@ index 0000000..a8f1f18
 +    private boolean failed;
 +    /** Whether a recording was begun that the player has not ended. */
 +    private boolean begun;
++
++    public RecorderListener() {
++        Runtime.getRuntime().addShutdownHook(new Thread(Recorder::stop, "TabStats recorder end"));
++    }
 +
 +    @SubscribeEvent
 +    public void onClientTick(TickEvent.Post event) {
@@ -746,11 +748,6 @@ index 0000000..a8f1f18
 +            players.addProperty(player.getName(), String.format(Locale.ROOT, "%.1f,%.1f,%.1f", player.posX, player.posY, player.posZ));
 +        }
 +        Recorder.write("positions", "hp", mc.thePlayer.getHealth(), "players", players);
-+    }
-+
-+    @SubscribeEvent
-+    public void onShutdown(ShutdownEvent event) {
-+        Recorder.stop();
 +    }
 +
 +    private void guarded(Runnable work) {

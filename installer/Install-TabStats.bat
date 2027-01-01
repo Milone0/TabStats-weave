@@ -1,6 +1,6 @@
 @echo off
 rem TabStats installer for Lunar Client 1.8.9 (Windows).
-rem Double-click it. It sets up Weave Loader, TabStats and Lunar's JVM argument.
+rem Double-click it. It installs TabStats and sets Lunar's JVM argument.
 rem The PowerShell part below the "#ps-start" line does the work; run it again to update.
 setlocal
 set "TABSTATS_INSTALLER=%~f0"
@@ -14,21 +14,15 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-$McVersion    = '1.8.9'
-$WeaveVersion = '1.4.0'
-$WeaveSha256  = '1c8ac25f1be054feb2f15ccfdd8af9a499896db200cf9643da0df3bc7efa0256'
-$WeaveUrl     = "https://github.com/Weave-MC/Weave-Loader/releases/download/$WeaveVersion/Weave-Loader-Agent-$WeaveVersion.jar"
-$ReleaseApi   = 'https://api.github.com/repos/Milone0/TabStats-weave/releases/latest'
-$MojangIndex  = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
+$McVersion  = '1.8.9'
+$ReleaseApi = 'https://api.github.com/repos/Milone0/TabStats-weave/releases/latest'
 
-# Weave looks everything up under user.home, which is %USERPROFILE% on Windows.
+# Java calls %USERPROFILE% user.home.
 $UserHome   = $env:USERPROFILE
 $Here       = Split-Path -Parent $env:TABSTATS_INSTALLER
 $LunarDb    = Join-Path $UserHome '.lunarclient\db\profiles.db'
-$WeaveDir   = Join-Path $UserHome '.weave'
-$ModsDir    = Join-Path $WeaveDir "mods\$McVersion"
-$AgentDir   = Join-Path $WeaveDir 'loader'
-$VanillaDir = Join-Path $UserHome "AppData\Roaming\.minecraft\versions\$McVersion"
+$InstallDir = Join-Path $UserHome '.tabstats'
+$WeaveMods  = Join-Path $UserHome '.weave\mods'
 
 # Lunar keeps its profiles, JVM arguments included, in SQLite. Windows ships winsqlite3.dll.
 Add-Type -TypeDefinition @'
@@ -125,6 +119,27 @@ function Save-Download($url, $dest, $algorithm, $hash) {
     Move-Item -Force -LiteralPath $part -Destination $dest
 }
 
+# Splits JVM arguments the way Lunar does: on whitespace, except in quotes around an argument or behind = and :
+function Split-Arguments([string]$text) {
+    $value = ''; $start = -1; $quote = ''; $closed = -2
+    for ($i = 0; $i -le $text.Length; $i++) {
+        $c = if ($i -lt $text.Length) { [string]$text[$i] } else { '' }
+        if ($c -eq '' -or (-not $quote -and $c -match '[ \t\r\n]')) {
+            if ($value) { [pscustomobject]@{ Value = $value; Raw = $text.Substring($start, $i - $start) } }
+            $value = ''; $start = -1
+            continue
+        }
+        if ($start -lt 0) { $start = $i }
+        if ($quote) {
+            if ($c -eq $quote) { $quote = ''; $closed = $i } else { $value += $c }
+        } elseif ($c -match '["'']' -and ($value -match '(^|[=:])$' -or $closed -eq $i - 1) -and $text.IndexOf($c, $i + 1) -ge 0) {
+            $quote = $c
+        } else {
+            $value += $c
+        }
+    }
+}
+
 function Test-LunarRunning {
     [bool](Get-Process -ErrorAction SilentlyContinue | Where-Object {
         $_.ProcessName -eq 'Lunar Client' -or ($_.ProcessName -match '^javaw?$' -and "$($_.Path)" -like '*\.lunarclient\*')
@@ -135,7 +150,7 @@ try {
     Write-Host 'TabStats installer for Lunar Client 1.8.9' -ForegroundColor White
 
     # 1. Lunar must be closed: it rewrites its profile database while it runs.
-    Write-Step '[1/6] Checking Lunar Client'
+    Write-Step '[1/4] Checking Lunar Client'
     if (-not (Test-Path -LiteralPath $LunarDb)) {
         throw "Lunar Client was not found ($LunarDb). Install Lunar Client, launch 1.8.9 once, close it and run this again."
     }
@@ -145,9 +160,16 @@ try {
         Write-Note 'Lunar Client is running. Close it completely (game and launcher, also the tray icon), then press Enter.'
         [void](Read-Host)
     }
+    # Lunar uses its global arguments only for a profile without any, so they would be lost with the first one.
+    $globalJvm = ''
+    $settings = Join-Path $UserHome '.lunarclient\settings\launcher.json'
+    if (Test-Path -LiteralPath $settings) {
+        try { $globalJvm = "$((Get-Content -Raw -Encoding UTF8 -LiteralPath $settings | ConvertFrom-Json).settings.jvmArgs)" }
+        catch { throw "Cannot read Lunar's settings ($settings): $($_.Exception.Message)" }
+    }
     $db = New-Object TabStatsDb $LunarDb
     try {
-        $profiles = $db.Run("SELECT id, name, IFNULL(jvm_arguments, ''), IFNULL(lunar_module, '') FROM profiles WHERE game_version = ?", $McVersion)
+        $profiles = $db.Run("SELECT id, name, IFNULL(jvm_arguments, ?), IFNULL(lunar_module, '') FROM profiles WHERE game_version = ?", $globalJvm, $McVersion)
     } finally { $db.Dispose() }
     if ($profiles.Count -eq 0) {
         throw "Lunar has no $McVersion profile yet. Launch $McVersion once in Lunar, close it and run this again."
@@ -155,7 +177,7 @@ try {
     Write-Done 'Lunar Client found and closed'
 
     # 2. TabStats: the latest release, or a jar next to this file if the user picks it.
-    Write-Step '[2/6] Getting TabStats'
+    Write-Step '[2/4] Getting TabStats'
     $local = Get-ChildItem -LiteralPath $Here -Filter 'TabStats-*.jar' -File |
         Where-Object { $_.Name -notlike '*-sources*' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     $useLocal = $false
@@ -192,94 +214,60 @@ try {
         Write-Done "Downloaded $modName ($($release.tag_name))"
     }
 
-    # 3. Weave Loader, pinned to a version TabStats is tested with.
-    Write-Step "[3/6] Getting Weave Loader $WeaveVersion"
-    $agent = Join-Path $AgentDir "Weave-Loader-Agent-$WeaveVersion.jar"
-    if ((Test-Path -LiteralPath $agent) -and (Get-Hash 'SHA256' $agent) -eq $WeaveSha256) {
-        Write-Done 'Already there'
-    } else {
-        New-Item -ItemType Directory -Force -Path $AgentDir | Out-Null
-        Save-Download $WeaveUrl $agent 'SHA256' $WeaveSha256
-        Write-Done "Saved to $agent"
-    }
-    # Lunar splits the JVM arguments on spaces, so the agent's path must not contain one. Java reads the
+    # Up to 1.7 TabStats was a mod for Weave Loader, which Lunar cannot start by itself.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($modJar)
+    try { $startable = [bool]$zip.GetEntry('tabstats/agent/Launcher.class') } finally { $zip.Dispose() }
+    if (-not $startable) { throw "$modName is an older TabStats that needs Weave Loader. This installer is for newer ones." }
+
+    # 3. One jar, always under the same name, as that is in Lunar's settings.
+    Write-Step '[3/4] Installing TabStats'
+    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+    # Lunar splits the JVM arguments on spaces, so the jar's path must not contain one. Java reads the
     # argument in the system's code page, where a letter from another one is lost, and then does not start:
     # so nothing but plain ASCII.
-    # Against spaces the folder gets its short 8.3 name; the file keeps its own, so a rerun still knows it.
-    # That does not help against letters, as Java turns it back into the long name.
-    $agentPath = $agent
-    if ($agentPath -match '\s' -and $agentPath -notmatch '[^\x20-\x7E]') {
-        $shortDir = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($AgentDir).ShortPath
-        $agentPath = Join-Path $shortDir (Split-Path -Leaf $agent)
+    # Against spaces the folder gets its short 8.3 name, in the argument only, as Move-Item cannot deal with
+    # one. That does not help against letters, as Java turns it back into the long name.
+    $argDir = $InstallDir
+    if ($argDir -match '\s' -and $argDir -notmatch '[^\x20-\x7E]') {
+        $argDir = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($InstallDir).ShortPath
     }
-    if ($agentPath -match '[^\x21-\x7E]') {
-        $spareDir = Join-Path $env:ProgramData 'TabStats-Weave'
-        New-Item -ItemType Directory -Force -Path $spareDir | Out-Null
-        $agentPath = Join-Path $spareDir (Split-Path -Leaf $agent)
-        Copy-Item -Force -LiteralPath $agent -Destination $agentPath
-    }
-    if ($agentPath -match '[^\x21-\x7E]') { throw "Found no path without spaces or special letters for Weave ($agentPath)." }
-    $agentArg = '-javaagent:' + ($agentPath -replace '\\', '/')
-
-    # 4. Weave builds its name mappings from the vanilla jar.
-    Write-Step "[4/6] Checking the vanilla Minecraft $McVersion jar"
-    $vanillaJar = Join-Path $VanillaDir "$McVersion.jar"
-    if (Test-Path -LiteralPath $vanillaJar) {
-        Write-Done 'Already there'
-    } else {
-        try {
-            $index = Invoke-RestMethod -UseBasicParsing -Uri $MojangIndex
-        } catch {
-            throw "Cannot reach Mojang to download the vanilla jar. Check your internet connection and try again. ($($_.Exception.Message))"
+    if ($argDir -match '[^\x21-\x7E]') {
+        # Everybody may write to ProgramData, and what is in this folder is run: so only for this user
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $InstallDir = $argDir = Join-Path $env:ProgramData "TabStats-$sid"
+        $folder = New-Item -ItemType Directory -Force -Path $InstallDir
+        $owner = $folder.GetAccessControl().GetOwner([Security.Principal.SecurityIdentifier]).Value
+        # A folder made as administrator belongs to the group of them
+        if (($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($sid, 'S-1-5-32-544') -notcontains $owner) {
+            throw "$InstallDir belongs to somebody else. Delete it and run this again."
         }
-        $entry = $index.versions | Where-Object { $_.id -eq $McVersion } | Select-Object -First 1
-        if (-not $entry) { throw "Mojang does not list $McVersion." }
-        New-Item -ItemType Directory -Force -Path $VanillaDir | Out-Null
-        $versionJson = Join-Path $VanillaDir "$McVersion.json"
-        Save-Download $entry.url $versionJson 'SHA1' $entry.sha1
-        $client = (Get-Content -Raw -LiteralPath $versionJson | ConvertFrom-Json).downloads.client
-        Save-Download $client.url $vanillaJar 'SHA1' $client.sha1
-        Write-Done "Downloaded from Mojang to $vanillaJar"
+        & icacls.exe $InstallDir /inheritance:r /grant:r "*${sid}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Cannot protect $InstallDir from other users." }
     }
+    if ($argDir -match '[^\x21-\x7E]') { throw "Found no path without spaces or special letters for TabStats ($argDir)." }
+    $target = Join-Path $InstallDir 'TabStats.jar'
+    Copy-Item -Force -LiteralPath $modJar -Destination "$target.new"
+    # What /ts update put there; it would be started instead when it is newer than a local file picked here.
+    if (Test-Path -LiteralPath "$target.update") { Remove-Item -Force -LiteralPath "$target.update" }
+    Move-Item -Force -LiteralPath "$target.new" -Destination $target
+    $agentArg = '-javaagent:' + ("$argDir\TabStats.jar" -replace '\\', '/')
+    Write-Done "Installed $modName to $target"
 
-    # 5. The mod itself. Weave loads both mods folders, so any other TabStats jar would load twice.
-    # Copied first: the chosen jar may itself lie in one of them. The old jars are renamed before the
-    # new one gets its name, so when one of them cannot be, everything is left as it was.
-    Write-Step '[5/6] Installing TabStats'
-    New-Item -ItemType Directory -Force -Path $ModsDir | Out-Null
-    $target = Join-Path $ModsDir $modName
-    $aside = @()
-    try {
-        Copy-Item -Force -LiteralPath $modJar -Destination "$target.new"
-        $old = @(Get-ChildItem -LiteralPath $ModsDir -Filter 'TabStats*.jar' -File)
-        $old += @(Get-ChildItem -LiteralPath (Split-Path -Parent $ModsDir) -Filter 'TabStats*.jar' -File)
-        foreach ($jar in $old) {
-            try {
-                Move-Item -Force -LiteralPath $jar.FullName -Destination "$($jar.FullName).old"
-            } catch {
-                throw "Cannot replace the old $($jar.FullName). Delete it by hand and run this again. ($($_.Exception.Message))"
-            }
-            $aside += $jar.FullName
-        }
-        Move-Item -Force -LiteralPath "$target.new" -Destination $target
-    } catch {
-        foreach ($path in $aside) { Move-Item -Force -LiteralPath "$path.old" -Destination $path -ErrorAction SilentlyContinue }
-        Remove-Item -Force -LiteralPath "$target.new" -ErrorAction SilentlyContinue
-        throw
-    }
-    foreach ($path in $aside) {
-        try {
-            Remove-Item -Force -LiteralPath "$path.old"
-        } catch {
-            Write-Note "Cannot delete $path.old. Weave does not load it, so it does no harm."
-        }
-        # Told apart by name, not by path: Windows may spell the same folder in its short 8.3 form.
-        if ((Split-Path -Leaf $path) -ne $modName) { Write-Note "Removed the old $path" }
-    }
-    Write-Done "Installed to $target"
-
-    # 6. The JVM argument, per 1.8.9 profile so other versions start without Weave.
-    Write-Step '[6/6] Adding Weave to Lunar'
+    # 4. The JVM argument, per 1.8.9 profile so other versions start without TabStats.
+    Write-Step '[4/4] Adding TabStats to Lunar'
+    # TabStats used to be a mod for Weave. Weave goes, unless the user has other mods for it.
+    $modFolders = @($WeaveMods) + @($profiles | ForEach-Object {
+        Split-Arguments $_[2] | ForEach-Object { if ($_.Value -match '^-Dweave\.mods\.directory=(.+)$') { $Matches[1] } }
+    })
+    $weaveJars = @(foreach ($dir in $modFolders | ForEach-Object { $_; "$_\$McVersion" }) {
+        if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Filter '*.jar' -File }
+    })
+    # The same folder may be in there twice, written in another way
+    $weaveJars = @($weaveJars | Sort-Object -Property FullName -Unique)
+    $oldJars = @($weaveJars | Where-Object { $_.Name -like 'TabStats*' })
+    $keepWeave = $weaveJars.Count -gt $oldJars.Count
+    $replaced = if ($keepWeave) { 'tabstats' } else { 'tabstats|weave' }
     if (Test-LunarRunning) { throw 'Lunar Client was started meanwhile. Close it and run this again.' }
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     foreach ($suffix in '', '-wal', '-shm') {
@@ -292,15 +280,16 @@ try {
         [void]$db.Run('BEGIN IMMEDIATE')
         foreach ($p in $profiles) {
             $id, $name, $jvm, $module = $p
-            # Keep the user's own arguments; replace any Weave agent, whatever version or path.
-            $kept = @($jvm -split '\s+' | Where-Object { $_ -and $_ -notmatch '^-javaagent:(.*[/\\])?[^/\\]*weave[^/\\]*\.jar$' })
+            # Keep the user's own arguments; replace any TabStats or Weave agent, whatever version or path.
+            $kept = @(Split-Arguments $jvm | Where-Object { $_.Value -notmatch "^-javaagent:(.*[/\\])?[^/\\]*($replaced)[^/\\]*\.jar(=.*)?`$" } |
+                ForEach-Object { $_.Raw })
             $newJvm = (@($kept) + $agentArg) -join ' '
             [void]$db.Run('UPDATE profiles SET jvm_arguments = ? WHERE id = ?', $newJvm, $id)
             Write-Done "Profile '$name': $newJvm"
-            # Weave cannot run on Lunar's Forge module (it finds Forge's method names instead).
+            # TabStats cannot run on Lunar's Forge module (it finds Forge's method names instead).
             if ($module -like '*forge*') {
                 [void]$db.Run("UPDATE profiles SET lunar_module = 'lunar' WHERE id = ?", $id)
-                Write-Note "Profile '$name': switched the loader from Forge back to Lunar - Weave does not run on Forge"
+                Write-Note "Profile '$name': switched the loader from Forge back to Lunar - TabStats does not run on Forge"
             }
         }
         [void]$db.Run('COMMIT')
@@ -309,12 +298,24 @@ try {
         throw
     } finally { $db.Dispose() }
     Write-Done "Backup of Lunar's profiles: $LunarDb.tabstats-$stamp"
+    if ($keepWeave) { Write-Note 'Kept Weave Loader, as you have other mods for it.' }
+    # Last, so that the old version still runs if anything before failed
+    foreach ($jar in $oldJars) {
+        if (-not (Test-Path -LiteralPath $jar.FullName)) { continue }
+        try {
+            Remove-Item -Force -LiteralPath $jar.FullName
+            Write-Note "Removed the old $($jar.FullName)"
+        } catch {
+            if ($keepWeave) { throw "Cannot delete the old $($jar.FullName). Delete it by hand, or the new TabStats stays off. ($($_.Exception.Message))" }
+            Write-Note "Cannot delete the old $($jar.FullName). It is not used any more."
+        }
+    }
 
     Write-Host ''
     Write-Host 'Done!' -ForegroundColor Green
     Write-Host "Start Lunar Client and launch $McVersion with the normal Lunar loader (not Forge)."
     Write-Host 'Hold Tab in a Bedwars, Duels or Skywars lobby; /ts opens the settings.'
-    Write-Host 'To update TabStats later, run this installer again.'
+    Write-Host 'To update TabStats later, type /ts update in game or run this installer again.'
     exit 0
 } catch {
     Write-Host ''

@@ -1,9 +1,9 @@
 package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
-import net.weavemc.api.event.ChatEvent;
-import net.weavemc.api.event.SubscribeEvent;
-import net.weavemc.api.event.TickEvent;
+import tabstats.event.ChatEvent;
+import tabstats.event.SubscribeEvent;
+import tabstats.event.TickEvent;
 import tabstats.TabStats;
 import tabstats.config.ModConfig;
 import tabstats.config.RequeueSettings;

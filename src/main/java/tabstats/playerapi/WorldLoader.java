@@ -15,8 +15,8 @@ import tabstats.util.PartyTracker;
 import tabstats.util.PlayerNames;
 import tabstats.util.SessionStats;
 import tabstats.util.TabList;
-import net.weavemc.api.event.SubscribeEvent;
-import net.weavemc.api.event.TickEvent;
+import tabstats.event.SubscribeEvent;
+import tabstats.event.TickEvent;
 
 import java.util.HashSet;
 import java.util.List;

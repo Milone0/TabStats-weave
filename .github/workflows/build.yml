@@ -40,7 +40,7 @@ jobs:
       # Compiles, runs the unit tests and builds the jar
       - run: ./gradlew build --console=plain
 
-      # Without the sources jar: Weave would load it as a mod without classes
+      # Without the sources jar, which has nothing in it to run
       - uses: actions/upload-artifact@v7
         with:
           name: TabStats
@@ -79,7 +79,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           jar="dist/TabStats-weave-$version.jar"
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$jar"
+            gh release upload "$GITHUB_REF_NAME" "$jar" --clobber
           else
             gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --draft --title "TabStats-weave $version"
           fi

@@ -1,8 +1,10 @@
 package tabstats;
 
+import tabstats.command.CommandBus;
 import tabstats.command.GameStatsCommand;
 import tabstats.command.TabStatsCommand;
 import tabstats.config.ModConfig;
+import tabstats.event.EventBus;
 import tabstats.listener.AutoClaimListener;
 import tabstats.listener.AutoRequeueListener;
 import tabstats.listener.AutoShoutListener;
@@ -17,33 +19,24 @@ import tabstats.listener.NameCompletionListener;
 import tabstats.playerapi.WorldLoader;
 import tabstats.playerapi.api.BedwarsMapPage;
 import tabstats.util.HypixelServer;
-import net.weavemc.api.ModInitializer;
-import net.weavemc.api.command.CommandBus;
-import net.weavemc.api.event.EventBus;
-import net.weavemc.api.event.StartGameEvent;
-import net.weavemc.api.event.SubscribeEvent;
 
 import java.util.Arrays;
 
-public class TabStats implements ModInitializer {
+public class TabStats {
     private static TabStats tabStats;
     private WorldLoader statWorld;
     private GameOverlayListener gameOverlayListener;
 
     /**
-     * Weave calls this from the head of {@code Minecraft.main}, so no Minecraft state exists
-     * yet -- {@code Minecraft.getMinecraft()} still returns null. Everything that touches the
-     * game is therefore deferred to {@link StartGameEvent.Post}, which fires at the tail of
-     * {@code Minecraft.startGame()} and is the equivalent of Forge's FMLInitializationEvent.
+     * Called once by {@link tabstats.event.GameHooks}, at the end of {@code Minecraft.startGame()}: the game has
+     * its settings and its screen by then. Before that {@code Minecraft.getMinecraft()} is still null.
      */
-    @Override
-    public void init() {
-        tabStats = this;
-        EventBus.subscribe(this);
+    public static void start() {
+        tabStats = new TabStats();
+        tabStats.load();
     }
 
-    @SubscribeEvent
-    public void onStartGame(StartGameEvent.Post event) {
+    private void load() {
         ModConfig.getInstance().init();
         BedwarsMapPage.load();
 
@@ -57,8 +50,11 @@ public class TabStats implements ModInitializer {
 
         this.applyModEnabled(ModConfig.getInstance().isModEnabled());
 
-        CommandBus.register(new TabStatsCommand());
-        CommandBus.register(GameStatsCommand.all().toArray(new GameStatsCommand[0]));
+        // Behind the listeners: the ChatListener also reads the commands, and one of them keeps Tab from the server
+        CommandBus commands = new CommandBus();
+        commands.register(new TabStatsCommand());
+        commands.register(GameStatsCommand.all().toArray(new GameStatsCommand[0]));
+        EventBus.subscribe(commands);
     }
 
     private void registerListeners(Object... listeners) {

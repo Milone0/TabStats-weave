@@ -2,7 +2,6 @@ package tabstats.command;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.BlockPos;
-import net.weavemc.api.command.Command;
 import tabstats.config.ModConfig;
 import tabstats.config.StatColumnLayout;
 import tabstats.playerapi.HPlayer;
@@ -122,7 +121,7 @@ public class GameStatsCommand extends Command {
     }
 
     /**
-     * Weave passes the command name itself as args[0], so a bare "/bw" is length 1.
+     * The command name itself is args[0], so a bare "/bw" is length 1.
      */
     @Override
     public void execute(String[] args) {

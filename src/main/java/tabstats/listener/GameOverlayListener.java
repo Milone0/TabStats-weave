@@ -15,8 +15,8 @@ import net.minecraft.client.gui.GuiPlayerTabOverlay;
 import net.minecraft.scoreboard.ScoreObjective;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.IChatComponent;
-import net.weavemc.api.event.SubscribeEvent;
-import net.weavemc.api.event.TickEvent;
+import tabstats.event.SubscribeEvent;
+import tabstats.event.TickEvent;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -49,8 +49,8 @@ public class GameOverlayListener {
     }
 
     /*
-     * Forge let us cancel just the PLAYER_LIST element of the HUD. The Weave equivalent of
-     * RenderGameOverlayEvent covers the whole overlay, so instead the custom overlay object is
+     * Forge let us cancel just the PLAYER_LIST element of the HUD. There is no
+     * such event here, so instead the custom overlay object is
      * swapped into GuiIngame and drives rendering itself -- see StatsTab.renderPlayerlist.
      * Keeping the swap in a tick handler means it survives the mod being toggled at runtime.
      */
