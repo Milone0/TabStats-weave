@@ -11,6 +11,7 @@ import tabstats.config.StatColumnLayout;
 import tabstats.util.ChatColor;
 import tabstats.util.Gamemodes;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -49,6 +50,8 @@ abstract class RulesGui extends GuiScreen {
     /** How many rows of buttons there are. The last one is about the rules alone. */
     private final int rows;
     private final List<GuiTextField> fields = new ArrayList<>();
+    /** What each field said when it was filled or stored last: only one that says something else was typed in. */
+    private final List<String> stored = new ArrayList<>();
     private final List<int[]> labelPositions = new ArrayList<>();
     private GuiButton matchButton;
     private GuiButton flaggedButton;
@@ -97,6 +100,9 @@ abstract class RulesGui extends GuiScreen {
         List<GuiTextField> before = new ArrayList<>(this.fields);
         this.fields.clear();
         this.labelPositions.clear();
+        if (before.isEmpty()) {
+            this.stored.clear();
+        }
 
         boolean tight = MIN_TOP + blockHeight(ROW_STRIDE, RULE_STRIDE) > this.height;
         this.rowStride = tight ? TIGHT_STRIDE : ROW_STRIDE;
@@ -118,6 +124,7 @@ abstract class RulesGui extends GuiScreen {
             field.setMaxStringLength(8);
             if (before.isEmpty()) {
                 field.setText(format(rules().getMinimum(this.gamemode, stats[i])));
+                this.stored.add(field.getText());
             } else {
                 TextFields.carryOver(before.get(i), field);
             }
@@ -285,20 +292,22 @@ abstract class RulesGui extends GuiScreen {
         }
     }
 
-    /** Takes over the minimums typed in; a field that does not read as a number keeps the old rule. */
+    /**
+     * Takes over the minimums typed in; a field that does not read as a number keeps the old rule. So does one
+     * left alone: it may have been too short for the value, or the config was read only after it was filled.
+     */
     private void storeMinimums() {
         PlayerRules rules = rules();
         String[] stats = PlayerRules.ruleStats(this.gamemode);
         for (int i = 0; i < this.fields.size(); i++) {
-            String text = this.fields.get(i).getText().trim();
-            String stat = stats[i];
-            if (text.isEmpty()) {
-                rules.setMinimum(this.gamemode, stat, null);
+            String text = this.fields.get(i).getText();
+            if (text.equals(this.stored.get(i))) {
                 continue;
             }
 
             try {
-                rules.setMinimum(this.gamemode, stat, Double.parseDouble(text));
+                rules.setMinimum(this.gamemode, stats[i], text.trim().isEmpty() ? null : Double.valueOf(text));
+                this.stored.set(i, text);
             } catch (NumberFormatException ignored) {
                 // "1.2.3" and the like - the rule stays as it was
             }
@@ -322,7 +331,7 @@ abstract class RulesGui extends GuiScreen {
         if (value == null) {
             return "";
         }
-        return value == Math.floor(value) ? Long.toString(value.longValue()) : Double.toString(value);
+        return value == Math.floor(value) ? Long.toString(value.longValue()) : BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 
     private String matchLabel() {

@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ShoutSettingsGuiTest {
     @TempDir
@@ -50,6 +51,53 @@ class ShoutSettingsGuiTest {
 
         String stat = ShoutSettings.ruleStats(Gamemodes.BEDWARS)[0];
         assertEquals(345.0, ModConfig.getInstance().getShoutSettings().getMinimum(Gamemodes.BEDWARS, stat));
+    }
+
+    private static ShoutSettings settings() {
+        return ModConfig.getInstance().getShoutSettings();
+    }
+
+    @Test
+    void whatWasNotTypedStaysAsItIsInUse() throws ReflectiveOperationException {
+        String[] stats = ShoutSettings.ruleStats(Gamemodes.BEDWARS);
+        settings().setMinimum(Gamemodes.BEDWARS, stats[0], 123456789.0);
+        ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), 960, 540);
+        // Such as by a config that could be read only now
+        settings().setMinimum(Gamemodes.BEDWARS, stats[1], 7.5);
+        settings().setMinimum(Gamemodes.BEDWARS, stats[2], null);
+        fields(screen).get(3).setText("42");
+        Screens.open(screen, 427, 240);
+
+        screen.onGuiClosed();
+
+        assertEquals(123456789.0, settings().getMinimum(Gamemodes.BEDWARS, stats[0]), "too long for the field");
+        assertEquals(7.5, settings().getMinimum(Gamemodes.BEDWARS, stats[1]));
+        assertNull(settings().getMinimum(Gamemodes.BEDWARS, stats[2]));
+        assertEquals(42.0, settings().getMinimum(Gamemodes.BEDWARS, stats[3]), "typed before the window changed its size");
+    }
+
+    @Test
+    void aMinimumCanBeTakenBackAfterItWasStored() throws ReflectiveOperationException {
+        String stat = ShoutSettings.ruleStats(Gamemodes.BEDWARS)[0];
+        settings().setMinimum(Gamemodes.BEDWARS, stat, 3.0);
+        ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), 960, 540);
+        for (String typed : new String[]{"5", "3", "", "3"}) {
+            fields(screen).get(0).setText(typed);
+            // As when a screen on top of it is opened, and this one comes back after it
+            screen.onGuiClosed();
+            Screens.open(screen, 960, 540);
+            assertEquals(typed.isEmpty() ? null : Double.valueOf(typed), settings().getMinimum(Gamemodes.BEDWARS, stat));
+        }
+    }
+
+    @Test
+    void aSmallMinimumIsShownAsItWasTyped() throws ReflectiveOperationException {
+        String[] stats = ShoutSettings.ruleStats(Gamemodes.BEDWARS);
+        settings().setMinimum(Gamemodes.BEDWARS, stats[0], 0.0005);
+        settings().setMinimum(Gamemodes.BEDWARS, stats[1], 2.5);
+        ShoutSettingsGui screen = Screens.open(new ShoutSettingsGui(null), 960, 540);
+        assertEquals("0.0005", fields(screen).get(0).getText());
+        assertEquals("2.5", fields(screen).get(1).getText());
     }
 
     @Test
