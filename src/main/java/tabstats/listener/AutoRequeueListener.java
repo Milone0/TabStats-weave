@@ -1,6 +1,7 @@
 package tabstats.listener;
 
 import net.minecraft.client.Minecraft;
+import net.weavemc.api.event.ChatEvent;
 import net.weavemc.api.event.SubscribeEvent;
 import net.weavemc.api.event.TickEvent;
 import tabstats.TabStats;
@@ -92,6 +93,37 @@ public class AutoRequeueListener {
         }
     }
 
+    @SubscribeEvent
+    public void onChatReceived(ChatEvent.Received event) {
+        if (event.getMessage() != null && isRefusal(ChatColor.stripColor(event.getMessage().getUnformattedText()))) {
+            OwnChat.tell(ChatColor.RED + "Auto requeue failed: only the party leader can queue.");
+        }
+    }
+
+    /**
+     * Whether a chat line turns the last command down. Its reason is forgotten then: the lobby may be left for
+     * something else right after, as when somebody leaves the party, and that would pass for its doing.
+     */
+    boolean isRefusal(String line) {
+        if (!this.sent || this.reason == null || !KnownNames.isLeaderOnly(line)) {
+            return false;
+        }
+        this.reason = null;
+        return true;
+    }
+
+    /** Notes that the command goes out, and why. */
+    void sending(String why, long now) {
+        this.sent = true;
+        this.inARow++;
+        this.sentAt = now;
+        this.reason = why;
+    }
+
+    String getPendingReason() {
+        return this.reason;
+    }
+
     private void check(long now) {
         Minecraft mc = Minecraft.getMinecraft();
         RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
@@ -113,10 +145,7 @@ public class AutoRequeueListener {
             return;
         }
 
-        this.sent = true;
-        this.inARow++;
-        this.sentAt = now;
-        this.reason = found;
+        sending(found, now);
         mc.thePlayer.sendChatMessage("/requeue");
     }
 

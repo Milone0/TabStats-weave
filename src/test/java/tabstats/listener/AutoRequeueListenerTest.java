@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,6 +60,22 @@ class AutoRequeueListenerTest {
         assertTrue(both.contains("FKDR:12.5") && both.contains("WINS:40") && !both.contains("STAR") && !both.contains("WLR"), both);
         this.settings.setMatchAll(true);
         assertEquals(both, reason(hans));
+    }
+
+    @Test
+    void aRefusedCommandForgetsItsReason() {
+        String refusal = "Only the party leader can warp you into a game! Have them click an NPC or /party leave";
+        AutoRequeueListener listener = new AutoRequeueListener();
+        assertFalse(listener.isRefusal(refusal), "the player's own command");
+
+        listener.sending("RQ because of Shadow: Nicked", 0L);
+        assertFalse(listener.isRefusal("[VIP] Hans: " + refusal));
+        assertFalse(listener.isRefusal("Sending you to mini85CD!"));
+        assertEquals("RQ because of Shadow: Nicked", listener.getPendingReason());
+
+        assertTrue(listener.isRefusal(refusal));
+        assertNull(listener.getPendingReason());
+        assertFalse(listener.isRefusal(refusal), "told once");
     }
 
     private static ShoutPlayer withStats() {

@@ -142,6 +142,11 @@ public final class KnownNames {
         }
     }
 
+    /** Whether a line of the server, without colour codes, turns down a command because somebody else leads the party. */
+    public static boolean isLeaderOnly(String line) {
+        return line != null && line.trim().startsWith(LEADER_ONLY);
+    }
+
     private void followLeader(String line) {
         Matcher matcher = LEADER.matcher(line);
         if (matcher.matches()) {
@@ -151,7 +156,7 @@ public final class KnownNames {
         matcher = JOINED_OTHERS.matcher(line);
         if (matcher.matches()) {
             this.leader = matcher.group(1);
-        } else if (line.startsWith(LEADER_ONLY)) {
+        } else if (isLeaderOnly(line)) {
             this.leader = SOMEBODY;
         } else if (PARTY_OVER.matcher(line).matches()) {
             this.leader = null;
