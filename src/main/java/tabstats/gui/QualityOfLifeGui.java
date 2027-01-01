@@ -18,13 +18,13 @@ public class QualityOfLifeGui extends GuiScreen {
     private static final int ID_REQUEUE = 5;
     private static final int ID_REQUEUE_TOGGLE = 6;
 
-    /** How many settings there are, each a button plus the line under it that says what it does. */
+    /** How many settings there are, each in a row of its own. */
     private static final int ROWS = 4;
     private static final int WIDTH = 200;
     private static final int TOGGLE_WIDTH = 46;
     private static final int GAP = 4;
     private static final int ROW_HEIGHT = 20;
-    private static final int ROW_STRIDE = 38;
+    private static final int ROW_STRIDE = 24;
 
     private final GuiScreen parent;
     private int top;
@@ -114,20 +114,12 @@ public class QualityOfLifeGui extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
         drawCenteredString(this.fontRendererObj, "Quality of Life", this.width / 2, this.top - 24, 0xFFFFFF);
-        drawHint("Stats of whoever writes your name in a main lobby", this.top);
-        drawHint("Open the Delivery Man once to pick up all rewards", this.top + ROW_STRIDE);
-        drawHint("Names in gray while you type, Tab fills them in", this.top + 2 * ROW_STRIDE);
-        drawHint("Leaves pre-game lobbies for certain players or maps", this.top + 3 * ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
         // Drawn last, on top of everything
         if (!this.claimToggle.enabled && this.claimToggle.isMouseOver()) {
             drawHoveringText(Arrays.asList("Choose your rank first",
                     ChatColor.GRAY + "Click Auto Claim Reward to do so"), mouseX, mouseY);
         }
-    }
-
-    private void drawHint(String text, int rowY) {
-        drawCenteredString(this.fontRendererObj, ChatColor.GRAY + text, this.width / 2, rowY + ROW_HEIGHT + 3, 0xFFFFFF);
     }
 
     private void labelClaim(ModConfig cfg) {

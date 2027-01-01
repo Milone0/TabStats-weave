@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import tabstats.config.ModConfig;
-import tabstats.util.ChatColor;
 
 /** What the player is told about while a Bed Wars game is running. Only they see any of it. */
 public class GameInfoGui extends GuiScreen {
@@ -14,8 +13,7 @@ public class GameInfoGui extends GuiScreen {
 
     private static final int WIDTH = 200;
     private static final int ROW_HEIGHT = 20;
-    /** A button plus the line under it that says what it does. */
-    private static final int ROW_STRIDE = 38;
+    private static final int ROW_STRIDE = 24;
 
     private final GuiScreen parent;
     private int top;
@@ -72,13 +70,7 @@ public class GameInfoGui extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
         drawCenteredString(this.fontRendererObj, "Game Info", this.width / 2, this.top - 24, 0xFFFFFF);
-        drawHint("Sound and chat line when an enemy nears your bed", this.top);
-        drawHint("Chat line when another team's bed has obsidian", this.top + ROW_STRIDE);
         super.drawScreen(mouseX, mouseY, partialTicks);
-    }
-
-    private void drawHint(String text, int rowY) {
-        drawCenteredString(this.fontRendererObj, ChatColor.GRAY + text, this.width / 2, rowY + ROW_HEIGHT + 3, 0xFFFFFF);
     }
 
     private static String bedLabel(ModConfig cfg) {
