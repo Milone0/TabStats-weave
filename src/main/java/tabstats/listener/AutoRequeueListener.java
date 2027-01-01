@@ -119,7 +119,7 @@ public class AutoRequeueListener {
 
     private static String findReason(RequeueSettings settings, String gamemode) {
         String map = HypixelLocation.getMap();
-        String why = settings.mapReason(map, HypixelLocation.getMode());
+        String why = settings.mapReason(gamemode, map, HypixelLocation.getMode());
         if (why != null) {
             return ChatColor.YELLOW + "RQ because of the map " + ChatColor.WHITE + map + ChatColor.GRAY + ": " + ChatColor.RED + why;
         }

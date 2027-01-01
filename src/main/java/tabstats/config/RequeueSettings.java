@@ -3,6 +3,7 @@ package tabstats.config;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import tabstats.util.BedwarsMaps;
+import tabstats.util.GameMaps;
 import tabstats.util.Gamemodes;
 
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ public final class RequeueSettings extends PlayerRules {
     private static final String PLAYERS = "Players";
     private static final String MAPS = "Maps";
     private static final String SLOW_GENERATORS = "SlowGenerators";
+    /** Bed Wars' maps, and the start of the name for those of SkyWars. */
     private static final String MAP_BLACKLIST = "MapBlacklist";
     private static final String TAGGED_ONLY = "TaggedOnly";
     private static final String TAGS = "Tags";
@@ -33,12 +35,14 @@ public final class RequeueSettings extends PlayerRules {
     private boolean players = true;
     private boolean maps = true;
     private boolean slowGenerators;
-    /** The blacklisted maps by {@link BedwarsMaps#key}, as they are written. */
-    private final Map<String, String> mapBlacklist = new TreeMap<>();
+    /** Gamemode to the blacklisted maps by {@link GameMaps#key}, as they are written. Some names are in both gamemodes. */
+    private final Map<String, Map<String, String>> mapBlacklists = new LinkedHashMap<>();
     private boolean taggedOnly;
 
     public RequeueSettings() {
         super(TAGS);
+        this.mapBlacklists.put(Gamemodes.BEDWARS, new TreeMap<>());
+        this.mapBlacklists.put(Gamemodes.SKYWARS, new TreeMap<>());
         // Higher than for a shout: worth a warning is not yet worth another lobby
         setMinimum(Gamemodes.BEDWARS, "FKDR", 10.0);
         setMinimum(Gamemodes.SKYWARS, "KDR", 5.0);
@@ -91,25 +95,27 @@ public final class RequeueSettings extends PlayerRules {
         this.slowGenerators = slowGenerators;
     }
 
-    public synchronized boolean isMapBlacklisted(String map) {
-        return this.mapBlacklist.containsKey(BedwarsMaps.key(map));
+    public synchronized boolean isMapBlacklisted(String gamemode, String map) {
+        Map<String, String> blacklist = this.mapBlacklists.get(gamemode);
+        return blacklist != null && blacklist.containsKey(GameMaps.key(map));
     }
 
-    public synchronized void setMapBlacklisted(String map, boolean blacklisted) {
-        String key = BedwarsMaps.key(map);
+    /** @param gamemode Bed Wars or SkyWars */
+    public synchronized void setMapBlacklisted(String gamemode, String map, boolean blacklisted) {
+        String key = GameMaps.key(map);
         if (key.isEmpty()) {
             return;
         }
         if (blacklisted) {
-            this.mapBlacklist.put(key, map.trim());
+            this.mapBlacklists.get(gamemode).put(key, map.trim());
         } else {
-            this.mapBlacklist.remove(key);
+            this.mapBlacklists.get(gamemode).remove(key);
         }
     }
 
     /** The maps blacklisted by name, in alphabetical order. */
-    public synchronized List<String> getMapBlacklist() {
-        return new ArrayList<>(this.mapBlacklist.values());
+    public synchronized List<String> getMapBlacklist(String gamemode) {
+        return new ArrayList<>(this.mapBlacklists.get(gamemode).values());
     }
 
     /**
@@ -118,11 +124,11 @@ public final class RequeueSettings extends PlayerRules {
      * @param map  null when not known
      * @param mode as {@code /locraw} names it
      */
-    public synchronized String mapReason(String map, String mode) {
+    public synchronized String mapReason(String gamemode, String map, String mode) {
         if (!this.maps || map == null) {
             return null;
         }
-        if (isMapBlacklisted(map)) {
+        if (isMapBlacklisted(gamemode, map)) {
             return "blacklisted";
         }
         return this.slowGenerators && BedwarsMaps.isSlow(map, mode) ? "slow generators" : null;
@@ -160,7 +166,9 @@ public final class RequeueSettings extends PlayerRules {
         out.put(PLAYERS, this.players);
         out.put(MAPS, this.maps);
         out.put(SLOW_GENERATORS, this.slowGenerators);
-        out.put(MAP_BLACKLIST, getMapBlacklist());
+        for (String gamemode : this.mapBlacklists.keySet()) {
+            out.put(blacklistName(gamemode), getMapBlacklist(gamemode));
+        }
         out.put(TAGGED_ONLY, this.taggedOnly);
         writeRules(out);
         return out;
@@ -182,16 +190,26 @@ public final class RequeueSettings extends PlayerRules {
             this.maps = true;
         }
         this.slowGenerators = bool(object, SLOW_GENERATORS, this.slowGenerators);
-        JsonElement stored = object.get(MAP_BLACKLIST);
-        if (stored != null && stored.isJsonArray()) {
-            this.mapBlacklist.clear();
-            for (JsonElement map : stored.getAsJsonArray()) {
-                if (map.isJsonPrimitive()) {
-                    setMapBlacklisted(map.getAsString(), true);
-                }
-            }
+        for (String gamemode : this.mapBlacklists.keySet()) {
+            loadMapBlacklist(gamemode, object.get(blacklistName(gamemode)));
         }
         this.taggedOnly = bool(object, TAGGED_ONLY, this.taggedOnly);
         loadRules(object);
+    }
+
+    private void loadMapBlacklist(String gamemode, JsonElement stored) {
+        if (stored == null || !stored.isJsonArray()) {
+            return;
+        }
+        this.mapBlacklists.get(gamemode).clear();
+        for (JsonElement map : stored.getAsJsonArray()) {
+            if (map.isJsonPrimitive()) {
+                setMapBlacklisted(gamemode, map.getAsString(), true);
+            }
+        }
+    }
+
+    private static String blacklistName(String gamemode) {
+        return Gamemodes.BEDWARS.equals(gamemode) ? MAP_BLACKLIST : MAP_BLACKLIST + Gamemodes.pretty(gamemode);
     }
 }

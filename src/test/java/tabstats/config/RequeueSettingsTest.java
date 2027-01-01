@@ -128,29 +128,41 @@ class RequeueSettingsTest {
     @Test
     void aBlacklistedMapIsLeftHoweverItIsWritten() {
         RequeueSettings settings = new RequeueSettings();
-        assertNull(settings.mapReason("Sky Rise", "BEDWARS_EIGHT_TWO"), "nothing is on the list yet");
-        settings.setMapBlacklisted(" sky rise ", true);
-        assertEquals("blacklisted", settings.mapReason("Sky Rise", "BEDWARS_EIGHT_TWO"));
-        assertNull(settings.mapReason("Airshow", "BEDWARS_EIGHT_TWO"));
-        assertNull(settings.mapReason(null, null), "not known yet");
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Sky Rise", "BEDWARS_EIGHT_TWO"), "nothing is on the list yet");
+        settings.setMapBlacklisted(Gamemodes.BEDWARS, " sky rise ", true);
+        assertEquals("blacklisted", settings.mapReason(Gamemodes.BEDWARS, "Sky Rise", "BEDWARS_EIGHT_TWO"));
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Airshow", "BEDWARS_EIGHT_TWO"));
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, null, null), "not known yet");
 
         settings.setEnabled(true);
         settings.setMaps(false);
-        assertNull(settings.mapReason("Sky Rise", "BEDWARS_EIGHT_TWO"));
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Sky Rise", "BEDWARS_EIGHT_TWO"));
         settings.setMaps(true);
-        settings.setMapBlacklisted("Sky Rise", false);
-        assertNull(settings.mapReason("Sky Rise", "BEDWARS_EIGHT_TWO"));
-        settings.setMapBlacklisted("  ", true);
-        assertTrue(settings.getMapBlacklist().isEmpty());
+        settings.setMapBlacklisted(Gamemodes.BEDWARS, "Sky Rise", false);
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Sky Rise", "BEDWARS_EIGHT_TWO"));
+        settings.setMapBlacklisted(Gamemodes.BEDWARS, "  ", true);
+        assertTrue(settings.getMapBlacklist(Gamemodes.BEDWARS).isEmpty());
+    }
+
+    @Test
+    void aMapIsBlacklistedInItsOwnGameOnly() {
+        RequeueSettings settings = new RequeueSettings();
+        settings.setMapBlacklisted(Gamemodes.SKYWARS, "Steampunk", true);
+        assertEquals("blacklisted", settings.mapReason(Gamemodes.SKYWARS, "Steampunk", "solo_normal"));
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Steampunk", "BEDWARS_EIGHT_TWO"));
+        assertNull(settings.mapReason(Gamemodes.DUELS, "Steampunk", "DUELS_SW_DUEL"));
+        settings.setSlowGenerators(true);
+        settings.setMapBlacklisted(Gamemodes.SKYWARS, "Steampunk", false);
+        assertNull(settings.mapReason(Gamemodes.SKYWARS, "Steampunk", "solo_normal"));
     }
 
     @Test
     void slowGeneratorsCountOnlyWhenAskedFor() {
         RequeueSettings settings = new RequeueSettings();
-        assertNull(settings.mapReason("Airshow", "BEDWARS_EIGHT_TWO"));
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Airshow", "BEDWARS_EIGHT_TWO"));
         settings.setSlowGenerators(true);
-        assertEquals("slow generators", settings.mapReason("Airshow", "BEDWARS_EIGHT_TWO"));
-        assertNull(settings.mapReason("Sky Rise", "BEDWARS_EIGHT_TWO"));
+        assertEquals("slow generators", settings.mapReason(Gamemodes.BEDWARS, "Airshow", "BEDWARS_EIGHT_TWO"));
+        assertNull(settings.mapReason(Gamemodes.BEDWARS, "Sky Rise", "BEDWARS_EIGHT_TWO"));
     }
 
     @Test
@@ -167,7 +179,8 @@ class RequeueSettingsTest {
         settings.setMinimum(Gamemodes.DUELS, "WS", 7.0);
         settings.setPlayers(false);
         settings.setSlowGenerators(true);
-        settings.setMapBlacklisted("Santa's Rush", true);
+        settings.setMapBlacklisted(Gamemodes.BEDWARS, "Santa's Rush", true);
+        settings.setMapBlacklisted(Gamemodes.SKYWARS, "Railwork", true);
         config.save();
 
         ModConfig again = new ModConfig(file);
@@ -182,7 +195,8 @@ class RequeueSettingsTest {
         assertFalse(loaded.isPlayers());
         assertTrue(loaded.isMaps());
         assertTrue(loaded.isSlowGenerators());
-        assertEquals(Collections.singletonList("Santa's Rush"), loaded.getMapBlacklist());
+        assertEquals(Collections.singletonList("Santa's Rush"), loaded.getMapBlacklist(Gamemodes.BEDWARS));
+        assertEquals(Collections.singletonList("Railwork"), loaded.getMapBlacklist(Gamemodes.SKYWARS));
         assertTrue(again.getShoutSettings().isAutoTag(TagKind.SNIPER));
         assertEquals(3.0, again.getShoutSettings().getMinimum(Gamemodes.BEDWARS, "FKDR"));
     }

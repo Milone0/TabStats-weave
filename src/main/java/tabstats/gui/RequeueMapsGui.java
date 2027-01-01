@@ -9,6 +9,8 @@ import tabstats.config.ModConfig;
 import tabstats.config.RequeueSettings;
 import tabstats.util.BedwarsMaps;
 import tabstats.util.ChatColor;
+import tabstats.util.GameMaps;
+import tabstats.util.Gamemodes;
 import tabstats.util.HypixelLocation;
 
 import java.util.ArrayList;
@@ -17,7 +19,9 @@ import java.util.List;
 
 /**
  * The maps auto requeue leaves a pre-game lobby for: those with slow generators, all at once, and any picked from
- * the list. The field searches it. A name that is not on it, as of a new map or another gamemode, is offered to be added.
+ * the list. The field searches it, and
+ * buttons pick the gamemode and narrow it to the maps of one mode. A name that is not on it, as of a new map, is
+ * offered to be added.
  */
 public class RequeueMapsGui extends GuiScreen {
     private static final int ID_DONE = 0;
@@ -25,6 +29,8 @@ public class RequeueMapsGui extends GuiScreen {
     private static final int ID_CURRENT = 2;
     private static final int ID_BACK = 3;
     private static final int ID_NEXT = 4;
+    private static final int ID_MODE = 5;
+    private static final int ID_GAME = 6;
     /** Map i of the page is switched by MAP_ID_BASE + i. */
     private static final int MAP_ID_BASE = 100;
 
@@ -36,8 +42,8 @@ public class RequeueMapsGui extends GuiScreen {
     private static final int ROW_HEIGHT = 20;
     private static final int ROW_STRIDE = 21;
     private static final int LABEL_WIDTH = 44;
-    /** The title, a row of buttons, the search field and the hint. */
-    private static final int HEAD_HEIGHT = 74;
+    /** The title, two rows of buttons, the search field and the hint. */
+    private static final int HEAD_HEIGHT = 96;
     private static final int FOOT_HEIGHT = 4 + ROW_HEIGHT;
     private static final int MARGIN = 6;
     /** As long as the longest name on the list. */
@@ -45,6 +51,10 @@ public class RequeueMapsGui extends GuiScreen {
 
     private final GuiScreen parent;
     private GuiTextField search;
+    /** The gamemode whose maps are listed: at first the one being played. */
+    private String game;
+    /** The only mode whose maps are listed; null for all. */
+    private String mode;
     /** What the search found. It stays in this order while maps are switched, or they would move away from the mouse. */
     private List<String> found = new ArrayList<>();
     private int page;
@@ -56,6 +66,7 @@ public class RequeueMapsGui extends GuiScreen {
 
     public RequeueMapsGui(GuiScreen parent) {
         this.parent = parent;
+        this.game = Gamemodes.SKYWARS.equals(Gamemodes.resolveCurrent()) ? Gamemodes.SKYWARS : Gamemodes.BEDWARS;
     }
 
     private static RequeueSettings settings() {
@@ -71,11 +82,11 @@ public class RequeueMapsGui extends GuiScreen {
         this.top = Math.max(MARGIN, (this.height - HEAD_HEIGHT - this.rows * ROW_STRIDE - FOOT_HEIGHT) / 2);
 
         GuiTextField before = this.search;
-        this.search = new GuiTextField(10, this.fontRendererObj, this.left + LABEL_WIDTH, this.top + 39, WIDTH - LABEL_WIDTH - 1, 18);
+        this.search = new GuiTextField(10, this.fontRendererObj, this.left + LABEL_WIDTH, this.top + 61, WIDTH - LABEL_WIDTH - 1, 18);
         this.search.setMaxStringLength(24);
         if (before == null) {
             this.search.setFocused(true);
-            this.found = find("");
+            this.found = find("", this.game, this.mode);
         } else {
             TextFields.carryOver(before, this.search);
         }
@@ -85,11 +96,17 @@ public class RequeueMapsGui extends GuiScreen {
     private void addButtons() {
         this.buttonList.clear();
         int half = (WIDTH - GAP) / 2;
-        this.buttonList.add(new GuiButton(ID_SLOW, this.left, this.top + 14, half, ROW_HEIGHT,
-                "Slow gen: " + (settings().isSlowGenerators() ? ChatColor.RED + "Blacklisted" : ChatColor.GREEN + "Allowed")));
-        String map = HypixelLocation.getMap();
-        GuiButton current = new GuiButton(ID_CURRENT, this.left + half + GAP, this.top + 14, half, ROW_HEIGHT,
-                map == null ? "This map: none" : "This map: " + colour(map, BedwarsMaps.isSlow(map, HypixelLocation.getMode())) + map);
+        this.buttonList.add(new GuiButton(ID_GAME, this.left, this.top + 14, half, ROW_HEIGHT, "Game: " + Gamemodes.pretty(this.game)));
+        this.buttonList.add(new GuiButton(ID_MODE, this.left + half + GAP, this.top + 14, half, ROW_HEIGHT,
+                "Mode: " + (this.mode == null ? "All" : this.mode)));
+        boolean bedwars = Gamemodes.BEDWARS.equals(this.game);
+        GuiButton slow = new GuiButton(ID_SLOW, this.left, this.top + 36, half, ROW_HEIGHT, "Slow gen: " + (!bedwars ? "Bed Wars only"
+                : settings().isSlowGenerators() ? ChatColor.RED + "Blacklisted" : ChatColor.GREEN + "Allowed"));
+        slow.enabled = bedwars;
+        this.buttonList.add(slow);
+        String map = currentMap();
+        GuiButton current = new GuiButton(ID_CURRENT, this.left + half + GAP, this.top + 36, half, ROW_HEIGHT,
+                map == null ? "This map: none" : "This map: " + colour(Gamemodes.resolveCurrent(), map, BedwarsMaps.isSlow(map, HypixelLocation.getMode())) + map);
         current.enabled = map != null;
         this.buttonList.add(current);
 
@@ -112,6 +129,11 @@ public class RequeueMapsGui extends GuiScreen {
         this.buttonList.add(next);
     }
 
+    /** The map being played, or null when there is none or no blacklist for its gamemode. */
+    private static String currentMap() {
+        return GameMaps.of(Gamemodes.resolveCurrent()) == null ? null : HypixelLocation.getMap();
+    }
+
     private int perPage() {
         return this.rows * COLUMNS;
     }
@@ -120,42 +142,53 @@ public class RequeueMapsGui extends GuiScreen {
         return Math.max(1, (this.found.size() + perPage() - 1) / perPage());
     }
 
-    /** The blacklisted maps first, then the others, each by name; ahead of them what was typed, if there is no such map. */
-    static List<String> find(String typed) {
-        String wanted = BedwarsMaps.key(typed);
+    /**
+     * The blacklisted maps first, then the others, each by name; ahead of them what was typed, if there is no such map.
+     *
+     * @param mode the only one whose maps to list; null for all
+     */
+    static List<String> find(String typed, String game, String mode) {
+        GameMaps known = GameMaps.of(game);
+        String wanted = GameMaps.key(typed);
         List<String> maps = new ArrayList<>();
-        boolean exists = wanted.isEmpty();
-        for (String map : settings().getMapBlacklist()) {
-            if (BedwarsMaps.key(map).contains(wanted)) {
+        for (String map : settings().getMapBlacklist(game)) {
+            if (GameMaps.key(map).contains(wanted) && (mode == null || known.isFor(map, mode))) {
                 maps.add(map);
-                exists |= BedwarsMaps.key(map).equals(wanted);
             }
         }
-        for (String map : BedwarsMaps.names()) {
-            if (BedwarsMaps.key(map).contains(wanted) && !settings().isMapBlacklisted(map)) {
+        for (String map : known.names()) {
+            if (GameMaps.key(map).contains(wanted) && (mode == null || known.isFor(map, mode))
+                    && !settings().isMapBlacklisted(game, map)) {
                 maps.add(map);
-                exists |= BedwarsMaps.key(map).equals(wanted);
             }
         }
-        if (!exists) {
+        // Not one of another mode either: that is no new map
+        if (!wanted.isEmpty() && !known.isKnown(typed) && !settings().isMapBlacklisted(game, typed)) {
             maps.add(0, typed.trim());
         }
         return maps;
     }
 
-    private static String colour(String map, boolean slow) {
-        if (settings().isMapBlacklisted(map)) {
+    /** All, then each mode, then all again. */
+    private String nextMode() {
+        List<String> modes = GameMaps.of(this.game).modes();
+        int next = modes.indexOf(this.mode) + 1;
+        return next < modes.size() ? modes.get(next) : null;
+    }
+
+    private static String colour(String game, String map, boolean slow) {
+        if (settings().isMapBlacklisted(game, map)) {
             return ChatColor.RED.toString();
         }
         return slow ? ChatColor.GOLD.toString() : "";
     }
 
-    private static String label(String map) {
-        boolean unknown = !settings().isMapBlacklisted(map)
-                && BedwarsMaps.names().stream().noneMatch(name -> BedwarsMaps.key(name).equals(BedwarsMaps.key(map)));
+    private String label(String map) {
+        boolean unknown = !settings().isMapBlacklisted(this.game, map) && !GameMaps.of(this.game).isKnown(map);
+        boolean slow = Gamemodes.BEDWARS.equals(this.game) && (BedwarsMaps.isSlow(map) || BedwarsMaps.isSlowInSoloOnly(map));
         // Only a name typed in can be too long for the button
         String name = map.length() > MAX_NAME ? map.substring(0, MAX_NAME - 3) + "..." : map;
-        return unknown ? ChatColor.GREEN + "+ " + name : colour(map, BedwarsMaps.isSlow(map) || BedwarsMaps.isSlowInSoloOnly(map)) + name;
+        return unknown ? ChatColor.GREEN + "+ " + name : colour(this.game, map, slow) + name;
     }
 
     @Override
@@ -172,26 +205,42 @@ public class RequeueMapsGui extends GuiScreen {
                 this.page++;
                 this.rebuild = true;
                 return;
+            case ID_MODE:
+                this.mode = nextMode();
+                listAgain();
+                return;
+            case ID_GAME:
+                this.game = Gamemodes.BEDWARS.equals(this.game) ? Gamemodes.SKYWARS : Gamemodes.BEDWARS;
+                this.mode = null;
+                listAgain();
+                return;
             case ID_SLOW:
                 settings().setSlowGenerators(!settings().isSlowGenerators());
                 break;
             case ID_CURRENT:
-                toggle(HypixelLocation.getMap());
+                toggle(Gamemodes.resolveCurrent(), currentMap());
                 break;
             default:
                 int index = this.page * perPage() + button.id - MAP_ID_BASE;
                 if (button.id < MAP_ID_BASE || index >= this.found.size()) {
                     return;
                 }
-                toggle(this.found.get(index));
+                toggle(this.game, this.found.get(index));
         }
         ModConfig.getInstance().save();
         this.rebuild = true;
     }
 
-    private static void toggle(String map) {
+    /** For another gamemode or mode, once the click is over. */
+    private void listAgain() {
+        this.found = find(this.search.getText(), this.game, this.mode);
+        this.page = 0;
+        this.rebuild = true;
+    }
+
+    private static void toggle(String game, String map) {
         if (map != null) {
-            settings().setMapBlacklisted(map, !settings().isMapBlacklisted(map));
+            settings().setMapBlacklisted(game, map, !settings().isMapBlacklisted(game, map));
         }
     }
 
@@ -225,7 +274,7 @@ public class RequeueMapsGui extends GuiScreen {
     }
 
     void search(String typed) {
-        this.found = find(typed);
+        this.found = find(typed, this.game, this.mode);
         this.page = 0;
         addButtons();
     }
@@ -245,11 +294,12 @@ public class RequeueMapsGui extends GuiScreen {
         this.drawDefaultBackground();
         int centerX = this.width / 2;
         drawCenteredString(this.fontRendererObj, "Auto Requeue: Maps", centerX, this.top, 0xFFFFFF);
-        drawString(this.fontRendererObj, "Search", this.left, this.top + 44, 0xAAAAAA);
+        drawString(this.fontRendererObj, "Search", this.left, this.top + 66, 0xAAAAAA);
         this.search.drawTextBox();
-        drawCenteredString(this.fontRendererObj, ChatColor.RED + "Red" + ChatColor.GRAY + " is blacklisted, "
-                + ChatColor.GOLD + "gold" + ChatColor.GRAY + " has slow generators (" + (this.page + 1) + "/" + pages() + ")",
-                centerX, this.top + 62, 0xFFFFFF);
+        drawCenteredString(this.fontRendererObj, ChatColor.RED + "Red" + ChatColor.GRAY + " is blacklisted"
+                + (Gamemodes.BEDWARS.equals(this.game) ? ", " + ChatColor.GOLD + "gold" + ChatColor.GRAY + " has slow generators" : "")
+                + " (" + (this.page + 1) + "/" + pages() + ")",
+                centerX, this.top + 84, 0xFFFFFF);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 }

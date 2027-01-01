@@ -797,7 +797,11 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
   Their tags are read from `BlacklistTags` directly: the stats bring them along in Bed Wars only. Quit lines carry made-up names,
   so somebody who left still counts until the lobby is left.
 - **Maps**: name and mode come from `/locraw`, about 1 s after joining. `RequeueSettings.mapReason` compares the name without case,
-  spaces and signs (`BedwarsMaps.key`), in every gamemode. A map is checked before the players.
+  spaces and signs (`GameMaps.key`). Each gamemode has a blacklist of its own, as some names are in both. A map is checked before the players.
+- **Map lists**: `BedwarsMaps` and `SkywarsMaps`, each a `GameMaps` with the maps by the modes they are for. The modes only narrow the list
+  on the screen. Castle and 4v4 are left out. Bed Wars is from the source named below, SkyWars from https://hypixel.net/threads/1823467/ (as of
+  2026-12-07, without retired maps) with spellings checked against the rotation log, https://hypixel.net/threads/4441814/. Chateau is for
+  two modes. Duels has no list, and no blacklist.
 - **Slow generators**: neither `/locraw` nor the scoreboard tells the speed, so `BedwarsMaps` has a fixed list, from
   https://jaayminecraft.github.io/bedwars/ (`data/maps.json` and `data/seasonal_maps.json`, as of 2026-12-03). Only 8-team maps are
   slow; Lotus, Lotice and Rooftop only in Solo, being medium in Doubles. Medium does not count as slow. The source names no speed for
@@ -811,7 +815,7 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
   can be about), then every tag with its source and reason.
 
 `Players` and `Maps` are only what comes back when `Enabled` is set, so one of them is always true, even while all of it is off.
-Stored under `AutoRequeue`: `Enabled`, `Players`, `Maps`, `SlowGenerators`, `MapBlacklist` (names), `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
+Stored under `AutoRequeue`: `Enabled`, `Players`, `Maps`, `SlowGenerators`, `MapBlacklist` (names, Bed Wars), `MapBlacklistSkyWars`, `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
 
 Not tried in a game yet.
 

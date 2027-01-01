@@ -2,9 +2,6 @@ package tabstats.util;
 
 import org.junit.jupiter.api.Test;
 
-import java.util.HashSet;
-import java.util.Set;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,11 +30,14 @@ class BedwarsMapsTest {
     }
 
     @Test
-    void everyMapIsListedOnce() {
-        Set<String> keys = new HashSet<>();
-        for (String name : BedwarsMaps.names()) {
-            assertTrue(keys.add(BedwarsMaps.key(name)), name);
+    void everySlowMapIsOnTheListForSoloAndDoubles() {
+        int slow = 0;
+        for (String name : BedwarsMaps.LIST.names()) {
+            if (BedwarsMaps.isSlow(name) || BedwarsMaps.isSlowInSoloOnly(name)) {
+                assertTrue(BedwarsMaps.LIST.isFor(name, "Solo & Doubles"), name);
+                slow++;
+            }
         }
-        assertEquals("santasrush", BedwarsMaps.key("Santa's Rush"));
+        assertEquals(20, slow);
     }
 }

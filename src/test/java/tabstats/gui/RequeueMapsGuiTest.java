@@ -8,13 +8,16 @@ import org.junit.jupiter.api.io.TempDir;
 import tabstats.config.ModConfig;
 import tabstats.config.RequeueSettings;
 import tabstats.config.TestConfig;
-import tabstats.util.BedwarsMaps;
 import tabstats.util.ChatColor;
+import tabstats.util.GameMaps;
+import tabstats.util.Gamemodes;
 
 import java.nio.file.Path;
 import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RequeueMapsGuiTest {
@@ -58,9 +61,9 @@ class RequeueMapsGuiTest {
         RequeueMapsGui screen = Screens.open(new RequeueMapsGui(null), 480, 270);
         screen.search("skyri");
         press(screen, "Sky Rise");
-        assertEquals(Collections.singletonList("Sky Rise"), settings().getMapBlacklist());
+        assertEquals(Collections.singletonList("Sky Rise"), settings().getMapBlacklist(Gamemodes.BEDWARS));
         press(screen, "Sky Rise");
-        assertTrue(settings().getMapBlacklist().isEmpty());
+        assertTrue(settings().getMapBlacklist(Gamemodes.BEDWARS).isEmpty());
     }
 
     @Test
@@ -68,9 +71,51 @@ class RequeueMapsGuiTest {
         RequeueMapsGui screen = Screens.open(new RequeueMapsGui(null), 480, 270);
         screen.search("Brand New");
         press(screen, "+ Brand New");
-        assertTrue(settings().isMapBlacklisted("Brand New"));
-        assertEquals("Brand New", RequeueMapsGui.find("").get(0), "the blacklisted come first");
-        assertEquals(BedwarsMaps.names().size() + 1, RequeueMapsGui.find("").size());
+        assertTrue(settings().isMapBlacklisted(Gamemodes.BEDWARS, "Brand New"));
+        assertEquals("Brand New", RequeueMapsGui.find("", Gamemodes.BEDWARS, null).get(0), "the blacklisted come first");
+        assertEquals(GameMaps.of(Gamemodes.BEDWARS).names().size() + 1, RequeueMapsGui.find("", Gamemodes.BEDWARS, null).size());
+    }
+
+    @Test
+    void theListCanBeNarrowedToAMode() throws ReflectiveOperationException {
+        settings().setMapBlacklisted(Gamemodes.BEDWARS, "Brand New", true);
+        settings().setMapBlacklisted(Gamemodes.BEDWARS, "Rise", true);
+        RequeueMapsGui screen = Screens.open(new RequeueMapsGui(null), 480, 270);
+        button(screen, "Brand New");
+        press(screen, "Mode: All");
+        button(screen, "Acropolis");
+        assertThrows(AssertionError.class, () -> button(screen, "Rise"));
+        press(screen, "Mode: Solo & Doubles");
+        button(screen, "Rise");
+        assertThrows(AssertionError.class, () -> button(screen, "Acropolis"));
+        press(screen, "Mode: 3s & 4s");
+        button(screen, "Mode: All");
+    }
+
+    @Test
+    void skyWarsHasAListOfItsOwn() throws ReflectiveOperationException {
+        RequeueMapsGui screen = Screens.open(new RequeueMapsGui(null), 480, 270);
+        press(screen, "Mode: All");
+        press(screen, "Game: Bed Wars");
+        button(screen, "Mode: All");
+        assertFalse(button(screen, "Slow gen: Bed Wars only").enabled);
+        screen.search("steampunk");
+        assertEquals("Steampunk", button(screen, "Steampunk").displayString, "not gold");
+        press(screen, "Steampunk");
+        assertTrue(settings().isMapBlacklisted(Gamemodes.SKYWARS, "Steampunk"));
+        assertFalse(settings().isMapBlacklisted(Gamemodes.BEDWARS, "Steampunk"));
+        press(screen, "Mode: All");
+        press(screen, "Mode: Solo & Doubles");
+        press(screen, "Mode: Mini");
+        button(screen, "Mode: Mega");
+        press(screen, "Game: SkyWars");
+        button(screen, "Game: Bed Wars");
+    }
+
+    @Test
+    void aMapOfAnotherModeIsNotOfferedAsNew() {
+        assertTrue(RequeueMapsGui.find("Airshow", Gamemodes.BEDWARS, "3s & 4s").isEmpty());
+        assertEquals(Collections.singletonList("Airshow"), RequeueMapsGui.find("airshow", Gamemodes.BEDWARS, "Solo & Doubles"));
     }
 
     @Test
@@ -87,9 +132,11 @@ class RequeueMapsGuiTest {
         RequeueMapsGui screen = Screens.open(new RequeueMapsGui(null), 480, 270);
         screen.search("A Very Long Name Of A Map");
         press(screen, "+ A Very Long N...");
-        assertTrue(settings().isMapBlacklisted("A Very Long Name Of A Map"));
-        for (String name : BedwarsMaps.names()) {
-            assertTrue(name.length() <= 16, name);
+        assertTrue(settings().isMapBlacklisted(Gamemodes.BEDWARS, "A Very Long Name Of A Map"));
+        for (String game : new String[]{Gamemodes.BEDWARS, Gamemodes.SKYWARS}) {
+            for (String name : GameMaps.of(game).names()) {
+                assertTrue(name.length() <= 16, name);
+            }
         }
     }
 
@@ -108,7 +155,7 @@ class RequeueMapsGuiTest {
                 screen.actionPerformed(next);
                 screen.rebuildIfNeeded();
             }
-            assertEquals(BedwarsMaps.names().size(), maps);
+            assertEquals(GameMaps.of(Gamemodes.BEDWARS).names().size(), maps);
             Screens.assertFits(Screens.open(new AutoRequeueGui(null), size[0], size[1]));
         }
     }
