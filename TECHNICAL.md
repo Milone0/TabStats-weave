@@ -812,8 +812,8 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
 - **Rest**: after 10 lobbies left with neither a game nor a minute without leaving one in between, it pauses for a minute and says so, or a long blacklist would have
   it send commands without end.
 - **How**: `/requeue`, a command of Hypixel itself (no official page names it, but forum posts of 2025 and 2026 do, and other
-  overlays send it from pre-game lobbies; `/rq` is only an alias of some mods). If the player is still there 4 s later,
-  `/play <mode>` with the mode from `/locraw`, such as `bedwars_eight_two`. Then it gives up on that lobby.
+  overlays send it from pre-game lobbies; `/rq` is only an alias of some mods). It is sent once per lobby. If the player is still
+  there 4 s later, the chat says `Auto requeue failed: /requeue did not work.`, and it gives up on that lobby.
 - **Reason**: written into the player's own chat 1 s after the new lobby is reached: name, the stats that met the rules
   (`RequeueSettings.dodgedStats`; with match all, all of them), then every tag with its source and reason, or the nick, if those count.
 

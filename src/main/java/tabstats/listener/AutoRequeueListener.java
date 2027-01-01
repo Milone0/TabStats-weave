@@ -30,8 +30,8 @@ public class AutoRequeueListener {
     private static final int CHECK_EVERY_TICKS = 10;
     /** Between two commands, whatever the lobbies: Hypixel turns down those that come too fast. */
     private static final long MIN_GAP_MS = 4_000L;
-    /** Once more, in another way, should the first not work. After that it is no use, as for a party member who is not its leader. */
-    private static final int MAX_TRIES = 2;
+    /** Still in the same lobby this long after the command, it did not work, as for a party member who is not its leader. */
+    private static final long FAILED_AFTER_MS = 4_000L;
 
     /** A change of worlds this soon after the command was its doing. */
     private static final long MOVE_MS = 10_000L;
@@ -46,12 +46,13 @@ public class AutoRequeueListener {
     private int worldId;
     /** Whether a game was seen in this world: whatever a chat line makes of it later, it is no lobby any more. */
     private boolean played;
-    private int tries;
+    /** Whether this lobby was tried to be left. There is only one try, or a command that does not work would be sent again and again. */
+    private boolean sent;
     private long sentAt;
     /** Lobbies left since the last game, or since a minute went by without leaving any. */
     private int inARow;
     private boolean restTold;
-    /** Why the last command was sent, until the new lobby is reached and it is told. */
+    /** Why the last command was sent, until the new lobby is reached and it is told, or the command turns out not to work. */
     private String reason;
     private long enteredAt;
 
@@ -62,14 +63,16 @@ public class AutoRequeueListener {
         if (game.getWorldId() != this.worldId) {
             this.worldId = game.getWorldId();
             this.played = false;
-            this.tries = 0;
+            this.sent = false;
             this.enteredAt = now;
             if (now - this.sentAt >= MOVE_MS) {
                 this.reason = null;
             }
         }
-        // No tries yet: this is not the lobby the reason was found in
-        if (this.reason != null && this.tries == 0 && now - this.enteredAt >= TELL_AFTER_MS && OwnChat.tell(this.reason)) {
+        // Sent from this world: the lobby is still the one the reason was found in
+        if (this.reason != null && (this.sent
+                ? now - this.sentAt >= FAILED_AFTER_MS && OwnChat.tell(ChatColor.RED + "Auto requeue failed: /requeue did not work.")
+                : now - this.enteredAt >= TELL_AFTER_MS && OwnChat.tell(this.reason))) {
             this.reason = null;
         }
         this.played |= game.getPhase() == GameState.Phase.RUNNING || game.getPhase() == GameState.Phase.OVER;
@@ -93,7 +96,7 @@ public class AutoRequeueListener {
         RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
         // An open screen holds it back, or it would take away what is being typed
         if (!settings.isEnabled() || !TabStats.isActive() || mc.thePlayer == null || mc.currentScreen != null
-                || this.tries >= MAX_TRIES || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)) {
+                || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)) {
             return;
         }
 
@@ -107,13 +110,11 @@ public class AutoRequeueListener {
             return;
         }
 
-        String command = HypixelLocation.queueCommand(this.tries > 0);
-        if (this.tries++ == 0) {
-            this.inARow++;
-        }
+        this.sent = true;
+        this.inARow++;
         this.sentAt = now;
         this.reason = found;
-        mc.thePlayer.sendChatMessage(command);
+        mc.thePlayer.sendChatMessage("/requeue");
     }
 
     private static String findReason(RequeueSettings settings, String gamemode) {
@@ -133,7 +134,7 @@ public class AutoRequeueListener {
             this.inARow = 0;
             this.restTold = false;
         }
-        if (this.inARow < MAX_IN_A_ROW || this.tries > 0) {
+        if (this.inARow < MAX_IN_A_ROW) {
             return false;
         }
         if (!this.restTold) {

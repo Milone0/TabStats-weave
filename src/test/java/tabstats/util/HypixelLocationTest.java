@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HypixelLocationTest {
@@ -127,18 +126,6 @@ class HypixelLocationTest {
         assertEquals(0, HypixelLocation.teamSizeOf("BEDWARS_CASTLE"));
         assertEquals(0, HypixelLocation.teamSizeOf("LOBBY"));
         assertEquals(0, HypixelLocation.teamSizeOf(null));
-    }
-
-    @Test
-    void theNextGameIsOneOfTheSameMode() {
-        assertEquals("/play bedwars_eight_one", HypixelLocation.playCommandFor("BEDWARS_EIGHT_ONE"));
-        assertEquals("/play bedwars_eight_two", HypixelLocation.playCommandFor("BEDWARS_EIGHT_TWO"));
-        assertEquals("/play bedwars_four_three", HypixelLocation.playCommandFor("BEDWARS_FOUR_THREE"));
-        assertEquals("/play bedwars_four_four", HypixelLocation.playCommandFor("BEDWARS_FOUR_FOUR"));
-        assertEquals("/play bedwars_two_four", HypixelLocation.playCommandFor("BEDWARS_TWO_FOUR"));
-        assertEquals("/play duels_bridge_duel", HypixelLocation.playCommandFor("DUELS_BRIDGE_DUEL"));
-        assertEquals("/play solo_normal", HypixelLocation.playCommandFor("solo_normal"));
-        assertNull(HypixelLocation.playCommandFor(null));
     }
 
     @Test
