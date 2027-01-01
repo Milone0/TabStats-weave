@@ -1,9 +1,10 @@
 Adds /ts record to TabStats, to find bugs. Not part of a release.
 
 While it is on, everything the mod sees on Hypixel (chat, titles, sidebar, tab list, positions, beds,
-obsidian) and what it makes of it (game state, counted results, bed owners, lookups, warnings) is written
-to tabstats/recordings/<start>.jsonl next to config.json. The lines are explained in TECHNICAL.md, which
-this changes too. The files hold the whole chat, private messages included: do not pass them on.
+obsidian) and what it makes of it (game state, counted results, bed owners, lookups, warnings, auto requeue,
+auto claim, party, friends, name mention and completion) is written to tabstats/recordings/<start>.jsonl
+next to config.json. The lines are explained in TECHNICAL.md, which this changes too. The files hold the
+whole chat, private messages included: do not pass them on.
 
 In the folder of the repository, with everything committed:
 
@@ -20,7 +21,7 @@ itself was changed, write the patch anew: git add -N src, then git diff -- src R
 this text.
 
 diff --git a/README.md b/README.md
-index 2e42fab..7743a38 100644
+index 255acf6..0bb1caa 100644
 --- a/README.md
 +++ b/README.md
 @@ -127,6 +127,8 @@ wheel while Tab is held.
@@ -33,20 +34,29 @@ index 2e42fab..7743a38 100644
  **Stats per gamemode**
  
 diff --git a/TECHNICAL.md b/TECHNICAL.md
-index 00a17fa..6f4b5f6 100644
+index 6ca5384..9a0191d 100644
 --- a/TECHNICAL.md
 +++ b/TECHNICAL.md
-@@ -903,6 +903,17 @@ themselves that in the game:
+@@ -1044,6 +1044,26 @@ themselves that in the game:
  **Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
  what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
  
 +**`/ts record`** writes to `tabstats/recordings/<start>.jsonl` next to `config.json`, over restarts
-+until it is switched off, and at most 500 MB per file. One JSON object a line, `t` the time and `k` the kind:
++until it is switched off or has reached 500 MB. One JSON object a line, `t` the time and `k` the kind:
 +
 +- what the server sent: `chat` with its colours, `title`, `hotbar`, `sidebar`, `tab`/`untab`, `positions`
 +  once a second, `block` for beds and obsidian (client changes as well as other blocks are left out)
 +- what the mod made of it: `game`, `where`, `count` (n is -1 when taken back), `unrated`, `ownBed`, `bed`
-+  with its owner, `own` chat lines, `http` without headers, `problem` for every warning in the log
++  with its owner, `own` chat lines, `http` without headers and tokens, `problem` for every warning in the log
++- where the stats came from: `load` per player, `source` when one failed, `detour` while the other source goes first, `tag`, `info`
++  for what the log has besides warnings
++- what the mod knows, whenever it changed: `settings`, `session` (per gamemode: playing, out, lost ...), `nick`, `ownTeam`, `lobby`,
++  `names` (party, contacts, rounds), `friendList`, `maps`, `screen`
++- names: `reveal` for players known from the chat, `hidden` for an answer kept out of the chat (right after its `chat` line),
++  `partyAsk`/`partyAnswer`, `friends` per page, `mention`, `complete` for every Tab with what was typed
++- auto requeue: `map` and `dodge` with the verdict on the map and on each player, `requeueHeld` with what holds it back, `requeue`
++  when it acts, rests or fails
++- auto claim: `deliveryMenu` with all items, `deliveryState`, `delivery` for what it does there, `claim` for link, cards and pick
 +- what the player sent (`sent`) and their remarks (`note`)
 +
 +The files hold private messages and are never sent anywhere.
@@ -55,26 +65,26 @@ index 00a17fa..6f4b5f6 100644
  
  ```
 diff --git a/src/main/java/tabstats/TabStats.java b/src/main/java/tabstats/TabStats.java
-index 207ee2a..3a32504 100644
+index 9513c8d..a281552 100644
 --- a/src/main/java/tabstats/TabStats.java
 +++ b/src/main/java/tabstats/TabStats.java
-@@ -11,6 +11,7 @@ import tabstats.listener.EncounterListener;
- import tabstats.listener.GameOverlayListener;
+@@ -14,6 +14,7 @@ import tabstats.listener.GameOverlayListener;
  import tabstats.listener.GuiOpenListener;
  import tabstats.listener.InputListener;
+ import tabstats.listener.NameCompletionListener;
 +import tabstats.listener.RecorderListener;
  import tabstats.playerapi.WorldLoader;
+ import tabstats.playerapi.api.BedwarsMapPage;
  import tabstats.util.HypixelServer;
- import net.weavemc.api.ModInitializer;
-@@ -45,7 +46,7 @@ public class TabStats implements ModInitializer {
+@@ -50,7 +51,7 @@ public class TabStats implements ModInitializer {
          this.statWorld = new WorldLoader();
          this.gameOverlayListener = new GameOverlayListener();
          // They are called in this order, and the ChatListener keeps the GameState that the others read
 -        this.registerListeners(new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
 +        this.registerListeners(new RecorderListener(), new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
                  new InputListener(), new AutoShoutListener(), new BedAlertListener(),
-                 new ObsidianAlertListener(), new EncounterListener());
- 
+                 new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener(),
+                 new NameCompletionListener(), new AutoRequeueListener());
 diff --git a/src/main/java/tabstats/command/TabStatsCommand.java b/src/main/java/tabstats/command/TabStatsCommand.java
 index 7b6202b..71a7aea 100644
 --- a/src/main/java/tabstats/command/TabStatsCommand.java
@@ -140,27 +150,27 @@ index 7b6202b..71a7aea 100644
      private void printVersion() {
          String message = ChatColor.GRAY + "version "
 diff --git a/src/main/java/tabstats/config/ModConfig.java b/src/main/java/tabstats/config/ModConfig.java
-index 5054512..d0b8f9a 100644
+index 2b3c0fe..89a7a9f 100644
 --- a/src/main/java/tabstats/config/ModConfig.java
 +++ b/src/main/java/tabstats/config/ModConfig.java
-@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
- import static tabstats.config.ModConfigNames.APIKEY;
- import static tabstats.config.ModConfigNames.BED_ALERT;
+@@ -45,6 +45,7 @@ import static tabstats.config.ModConfigNames.NAME_COMPLETION;
+ import static tabstats.config.ModConfigNames.NICKS;
  import static tabstats.config.ModConfigNames.OBSIDIAN_ALERT;
+ import static tabstats.config.ModConfigNames.RANK;
 +import static tabstats.config.ModConfigNames.RECORD;
  import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
+ import static tabstats.config.ModConfigNames.REWARD_RANKING;
  import static tabstats.config.ModConfigNames.SHOUT;
- import static tabstats.config.ModConfigNames.STAT_COLUMNS;
-@@ -71,6 +72,7 @@ public class ModConfig {
-     private volatile boolean modEnabled = true;
-     private volatile boolean bedAlert;
-     private volatile boolean obsidianAlert;
+@@ -88,6 +89,7 @@ public class ModConfig {
+     private final RewardRanking rewardRanking = new RewardRanking();
+     /** The nick each account was last seen under, by its UUID. */
+     private final Map<String, String> nicks = new ConcurrentHashMap<>();
 +    private volatile boolean recording;
      private volatile StatsSource statsSource = StatsSource.BORDIC;
      private final StatColumnLayout statColumns = new StatColumnLayout();
      private final ShoutSettings shoutSettings = new ShoutSettings();
-@@ -249,6 +251,15 @@ public class ModConfig {
-         this.obsidianAlert = value;
+@@ -328,6 +330,15 @@ public class ModConfig {
+         }
      }
  
 +    /** Whether everything is written to a file, to look for bugs in it. */
@@ -175,27 +185,27 @@ index 5054512..d0b8f9a 100644
      /**
       * Where stats come from. Hypixel only while a key is set - picking it requires one Hypixel
       * accepted, and a key that is cleared or rejected later hands back to Bordic.
-@@ -391,6 +402,7 @@ public class ModConfig {
-         map.put(RENDER_HEADER_FOOTER.toString(), this.renderHeaderFooter);
-         map.put(BED_ALERT.toString(), this.bedAlert);
-         map.put(OBSIDIAN_ALERT.toString(), this.obsidianAlert);
+@@ -486,6 +497,7 @@ public class ModConfig {
+         map.put(RANK.toString(), this.rank == null ? "" : this.rank.name());
+         map.put(REWARD_RANKING.toString(), this.rewardRanking.toSerializable());
+         map.put(NICKS.toString(), new TreeMap<>(this.nicks));
 +        map.put(RECORD.toString(), this.recording);
          map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
          map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
          map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
-@@ -476,6 +488,7 @@ public class ModConfig {
-         modEnabled = getBoolean(config, MOD_ENABLED, true);
-         bedAlert = getBoolean(config, BED_ALERT, false);
-         obsidianAlert = getBoolean(config, OBSIDIAN_ALERT, false);
+@@ -579,6 +591,7 @@ public class ModConfig {
+         JsonElement ranking = config == null ? null : config.get(REWARD_RANKING.toString());
+         rewardRanking.loadFrom(ranking != null && ranking.isJsonArray() ? ranking.getAsJsonArray() : null);
+         loadNicks(getJsonObject(config, NICKS));
 +        recording = getBoolean(config, RECORD, false);
          StatsSource storedSource = StatsSource.fromConfig(getString(config, STATS_SOURCE));
          /*
           * A config from before there was a choice: whoever already had a key kept using Hypixel,
 diff --git a/src/main/java/tabstats/config/ModConfigNames.java b/src/main/java/tabstats/config/ModConfigNames.java
-index 211544a..2705833 100644
+index 72fa432..0d2e8fc 100644
 --- a/src/main/java/tabstats/config/ModConfigNames.java
 +++ b/src/main/java/tabstats/config/ModConfigNames.java
-@@ -13,7 +13,8 @@ public enum ModConfigNames {
+@@ -20,7 +20,8 @@ public enum ModConfigNames {
      XADIA_API_KEY("XadiaApiKey"),
      TAG_SOURCES("TagSources"),
      XADIA_VERIFIED_ONLY("XadiaVerifiedOnly"),
@@ -205,6 +215,97 @@ index 211544a..2705833 100644
  
      private final String name;
  
+diff --git a/src/main/java/tabstats/gui/NameCompletionField.java b/src/main/java/tabstats/gui/NameCompletionField.java
+index 4c2d95b..930502b 100644
+--- a/src/main/java/tabstats/gui/NameCompletionField.java
++++ b/src/main/java/tabstats/gui/NameCompletionField.java
+@@ -5,6 +5,7 @@ import net.minecraft.client.gui.FontRenderer;
+ import net.minecraft.client.gui.GuiChat;
+ import net.minecraft.client.gui.GuiTextField;
+ import org.lwjgl.input.Keyboard;
++import tabstats.util.Recorder;
+ import tabstats.util.Reflect;
+ 
+ import java.lang.reflect.Field;
+@@ -167,6 +168,7 @@ public final class NameCompletionField extends GuiTextField {
+         } else if (super.getCursorPosition() != getText().length()) {
+             return;
+         }
++        Recorder.write("complete", "typed", getText(), "found", this.found, "was", this.shown);
+         if (!this.found.isEmpty()) {
+             this.shown = (this.shown + 1) % this.found.size();
+             super.setText(this.before + this.found.get(this.shown));
+diff --git a/src/main/java/tabstats/listener/AutoRequeueListener.java b/src/main/java/tabstats/listener/AutoRequeueListener.java
+index bd3c035..658b4eb 100644
+--- a/src/main/java/tabstats/listener/AutoRequeueListener.java
++++ b/src/main/java/tabstats/listener/AutoRequeueListener.java
+@@ -16,6 +16,7 @@ import tabstats.util.KnownNames;
+ import tabstats.util.LobbyParties;
+ import tabstats.util.Log;
+ import tabstats.util.OwnChat;
++import tabstats.util.Recorder;
+ 
+ import java.util.List;
+ import java.util.function.Predicate;
+@@ -70,6 +71,9 @@ public class AutoRequeueListener {
+             }
+         }
+         // Sent from this world: the lobby is still the one the reason was found in
++        if (this.reason != null && this.sent && now - this.sentAt >= FAILED_AFTER_MS) {
++            Recorder.changed("requeue", "failed", String.valueOf(this.sentAt));
++        }
+         if (this.reason != null && (this.sent
+                 ? now - this.sentAt >= FAILED_AFTER_MS && OwnChat.tell(ChatColor.RED + "Auto requeue failed: /requeue did not work.")
+                 : now - this.enteredAt >= TELL_AFTER_MS && OwnChat.tell(this.reason))) {
+@@ -94,6 +98,10 @@ public class AutoRequeueListener {
+     private void check(long now) {
+         Minecraft mc = Minecraft.getMinecraft();
+         RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
++        if (Recorder.isOn()) {
++            Recorder.changed("requeueHeld", "", !settings.isEnabled() ? "off" : mc.currentScreen != null ? "screen"
++                    : this.sent ? "sent" : now - this.sentAt < MIN_GAP_MS ? "gap" : LobbyParties.get().isStarting(now) ? "starting" : null);
++        }
+         // An open screen holds it back, or it would take away what is being typed
+         if (!settings.isEnabled() || !TabStats.isActive() || mc.thePlayer == null || mc.currentScreen != null
+                 || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)) {
+@@ -110,6 +118,7 @@ public class AutoRequeueListener {
+             return;
+         }
+ 
++        Recorder.write("requeue", "reason", found, "inARow", this.inARow + 1);
+         this.sent = true;
+         this.inARow++;
+         this.sentAt = now;
+@@ -120,6 +129,7 @@ public class AutoRequeueListener {
+     private static String findReason(RequeueSettings settings, String gamemode) {
+         String map = HypixelLocation.getMap();
+         String why = settings.mapReason(gamemode, map, HypixelLocation.getMode());
++        Recorder.changed("map", "", map + ", " + HypixelLocation.getMode() + ": " + why);
+         if (why != null) {
+             return ChatColor.YELLOW + "RQ because of the map " + ChatColor.WHITE + map + ChatColor.GRAY + ": " + ChatColor.RED + why;
+         }
+@@ -139,6 +149,7 @@ public class AutoRequeueListener {
+         }
+         if (!this.restTold) {
+             this.restTold = true;
++            Recorder.write("requeue", "rests", true, "inARow", this.inARow);
+             OwnChat.tell(ChatColor.YELLOW + "Auto requeue left " + MAX_IN_A_ROW + " lobbies in a row and rests for a minute.");
+         }
+         return true;
+@@ -157,6 +168,13 @@ public class AutoRequeueListener {
+     /** The first player to get away from, or null. Whoever is still loading is looked at again later. */
+     static ShoutPlayer findDodged(List<ShoutPlayer> players, String gamemode, RequeueSettings settings, Predicate<String> inParty) {
+         for (ShoutPlayer player : players) {
++            if (Recorder.isOn()) {
++                Recorder.changed("dodge", player.getName(), !player.isLoaded() ? "loading" : player.isFailed() ? "failed"
++                        : (inParty.test(player.getName()) ? "party, " : "")
++                        + (settings.isDodged(gamemode, player.getNumbers(), player.isFlagged(), player.getTagKinds()) ? "yes" : "no")
++                        + ", met " + settings.dodgedStats(gamemode, player.getNumbers()) + ", tags " + player.getTagKinds()
++                        + ", flag " + player.describeFlag() + ", " + new java.util.TreeMap<>(player.getNumbers()));
++            }
+             if (player.isLoaded() && !player.isFailed() && !inParty.test(player.getName())
+                     && settings.isDodged(gamemode, player.getNumbers(), player.isFlagged(), player.getTagKinds())) {
+                 return player;
 diff --git a/src/main/java/tabstats/listener/BedAlertListener.java b/src/main/java/tabstats/listener/BedAlertListener.java
 index a55552f..79dd100 100644
 --- a/src/main/java/tabstats/listener/BedAlertListener.java
@@ -227,6 +328,75 @@ index a55552f..79dd100 100644
          if (bed == null || !ModConfig.getInstance().isBedAlertEnabled()) {
              this.tracker.reset();
              return;
+diff --git a/src/main/java/tabstats/listener/ChatListener.java b/src/main/java/tabstats/listener/ChatListener.java
+index de7ef5b..4eeab15 100644
+--- a/src/main/java/tabstats/listener/ChatListener.java
++++ b/src/main/java/tabstats/listener/ChatListener.java
+@@ -32,6 +32,7 @@ import tabstats.util.Log;
+ import tabstats.util.OwnChat;
+ import tabstats.util.ChatColor;
+ import tabstats.util.PartyTracker;
++import tabstats.util.Recorder;
+ import tabstats.util.SessionStats;
+ import tabstats.util.SummaryBanner;
+ import tabstats.util.TabList;
+@@ -178,6 +179,7 @@ public class ChatListener {
+ 
+         /* A /locraw answer: never shown, unless the player typed the command themselves. */
+         if (HypixelLocation.handleChatMessage(message.getUnformattedText())) {
++            Recorder.write("hidden", "by", "locraw");
+             event.setCancelled(true);
+             return;
+         }
+@@ -185,12 +187,14 @@ public class ChatListener {
+         /* Same for the pages of the /friend list. */
+         if (HypixelServer.isOnHypixel()
+                 && FriendList.get().handleChatMessage(ChatColor.stripColor(message.getUnformattedText()), System.currentTimeMillis())) {
++            Recorder.write("hidden", "by", "friends");
+             event.setCancelled(true);
+             return;
+         }
+ 
+         /* Same for the answer to the /party list that the stat commands send. */
+         if (PartyTracker.handleChatMessage(message.getFormattedText())) {
++            Recorder.write("hidden", "by", "party");
+             event.setCancelled(true);
+             return;
+         }
+@@ -262,6 +266,7 @@ public class ChatListener {
+             if (!HypixelLocation.inLobby()) {
+                 // Just joined, and not known yet: it may be the pre-game lobby of one
+                 this.heldNames.hold(name, GameState.get().getWorldId());
++                Recorder.write("reveal", "name", name, "is", "held");
+             }
+             return;
+         }
+diff --git a/src/main/java/tabstats/listener/MentionStats.java b/src/main/java/tabstats/listener/MentionStats.java
+index 6662b21..7a30588 100644
+--- a/src/main/java/tabstats/listener/MentionStats.java
++++ b/src/main/java/tabstats/listener/MentionStats.java
+@@ -5,6 +5,7 @@ import tabstats.config.ModConfig;
+ import tabstats.util.Gamemodes;
+ import tabstats.util.Handler;
+ import tabstats.util.HypixelLocation;
++import tabstats.util.Recorder;
+ import tabstats.util.SessionStats;
+ 
+ import java.util.HashMap;
+@@ -32,7 +33,12 @@ final class MentionStats {
+ 
+         String gamemode = Gamemodes.resolveCurrent();
+         GameStatsCommand command = GameStatsCommand.of(gamemode);
+-        if (command == null || !SessionStats.isMentioned(message) || !isDue(gamemode, sender, now)) {
++        if (command == null || !SessionStats.isMentioned(message)) {
++            return;
++        }
++        boolean due = isDue(gamemode, sender, now);
++        Recorder.write("mention", "name", sender, "gamemode", gamemode, "shown", due, "text", message);
++        if (!due) {
+             return;
+         }
+ 
 diff --git a/src/main/java/tabstats/listener/ObsidianAlertListener.java b/src/main/java/tabstats/listener/ObsidianAlertListener.java
 index f478ab2..2f943ad 100644
 --- a/src/main/java/tabstats/listener/ObsidianAlertListener.java
@@ -257,10 +427,10 @@ index f478ab2..2f943ad 100644
                  continue;
 diff --git a/src/main/java/tabstats/listener/RecorderListener.java b/src/main/java/tabstats/listener/RecorderListener.java
 new file mode 100644
-index 0000000..182b429
+index 0000000..a8f1f18
 --- /dev/null
 +++ b/src/main/java/tabstats/listener/RecorderListener.java
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,326 @@
 +package tabstats.listener;
 +
 +import com.google.gson.JsonObject;
@@ -286,17 +456,27 @@ index 0000000..182b429
 +import net.weavemc.api.event.TickEvent;
 +import tabstats.TabStats;
 +import tabstats.config.ModConfig;
++import tabstats.config.PlayerRules;
++import tabstats.config.RequeueSettings;
++import tabstats.config.StatColumnLayout;
++import tabstats.config.TagKind;
 +import tabstats.playerapi.HPlayer;
 +import tabstats.playerapi.StatWorld;
 +import tabstats.update.Updater;
++import tabstats.util.BedwarsMaps;
 +import tabstats.util.ChatColor;
++import tabstats.util.FriendList;
 +import tabstats.util.GameState;
 +import tabstats.util.GameTeams;
++import tabstats.util.Gamemodes;
 +import tabstats.util.HypixelLocation;
 +import tabstats.util.HypixelServer;
++import tabstats.util.KnownNames;
++import tabstats.util.LobbyParties;
 +import tabstats.util.Log;
 +import tabstats.util.OwnChat;
 +import tabstats.util.Recorder;
++import tabstats.util.SessionStats;
 +
 +import java.io.File;
 +import java.lang.ref.WeakReference;
@@ -321,10 +501,13 @@ index 0000000..182b429
 +    private Map<UUID, String> listed = new HashMap<>();
 +    private int ticks;
 +    private boolean failed;
++    /** Whether a recording was begun that the player has not ended. */
++    private boolean begun;
 +
 +    @SubscribeEvent
 +    public void onClientTick(TickEvent.Post event) {
 +        guarded(() -> {
++            this.begun &= ModConfig.getInstance().isRecording();
 +            if (ModConfig.getInstance().isRecording() != Recorder.isOn()) {
 +                follow(ModConfig.getInstance());
 +            }
@@ -344,6 +527,7 @@ index 0000000..182b429
 +            Recorder.changed("where", "", HypixelLocation.describe());
 +            ScoreObjective sidebar = mc.theWorld.getScoreboard().getObjectiveInDisplaySlot(1);
 +            Recorder.changed("sidebar", "", sidebar == null ? null : ChatColor.stripColor(sidebar.getDisplayName()));
++            recordState(mc);
 +            if (this.ticks % TAB_EVERY_TICKS == 0) {
 +                recordTab(mc);
 +            }
@@ -353,11 +537,64 @@ index 0000000..182b429
 +        });
 +    }
 +
++    /** What the mod knows besides the game itself. The screen and the sessions every tick, as they can change for a moment only. */
++    private void recordState(Minecraft mc) {
++        Recorder.changed("screen", "", mc.currentScreen == null ? null : mc.currentScreen.getClass().getSimpleName());
++        for (SessionStats session : SessionStats.all()) {
++            Recorder.changed("session", session.getGamemode(), session.describe());
++        }
++        if (this.ticks % TAB_EVERY_TICKS != 0) {
++            return;
++        }
++        Recorder.changed("settings", "", settings(ModConfig.getInstance()));
++        Recorder.changed("nick", "", SessionStats.knownNick());
++        Recorder.changed("ownTeam", "", GameState.get().getOwnTeam());
++        Recorder.changed("lobby", "", LobbyParties.get().describe());
++        Recorder.changed("names", "", KnownNames.get().describe());
++        Recorder.changed("friendList", "", FriendList.get().describe());
++        Recorder.changed("maps", "", BedwarsMaps.describe());
++    }
++
++    private static String settings(ModConfig config) {
++        RequeueSettings requeue = config.getRequeueSettings();
++        StringBuilder text = new StringBuilder("source ").append(config.getStatsSource())
++                .append(", mention ").append(config.isMentionStatsEnabled())
++                .append(", completion ").append(config.isNameCompletionEnabled())
++                .append(", claim ").append(config.isAutoClaimEnabled()).append(" as ").append(config.getRank())
++                .append(", requeue ").append(requeue.isEnabled()).append(", players ").append(requeue.isPlayers())
++                .append(", maps ").append(requeue.isMaps()).append(", slow ").append(requeue.isSlowGenerators())
++                .append(", blacklist ").append(requeue.getMapBlacklist(Gamemodes.BEDWARS)).append(requeue.getMapBlacklist(Gamemodes.SKYWARS))
++                .append(", tagged only ").append(requeue.isTaggedOnly()).append(", all ").append(requeue.isMatchAll())
++                .append(", flagged ").append(requeue.isAlwaysShowFlagged()).append(", tags");
++        for (TagKind kind : TagKind.values()) {
++            text.append(requeue.isAutoTag(kind) ? " " + kind : "");
++        }
++        for (String gamemode : StatColumnLayout.GAMEMODES) {
++            for (String stat : PlayerRules.ruleStats(gamemode)) {
++                Double minimum = requeue.getMinimum(gamemode, stat);
++                if (minimum != null) {
++                    text.append(", ").append(gamemode).append(' ').append(stat).append(' ').append(minimum)
++                            .append(requeue.isLacking(stat) ? " (skipped)" : "");
++                }
++            }
++        }
++        return text.toString();
++    }
++
 +    private void follow(ModConfig config) {
 +        if (!config.isRecording()) {
 +            Recorder.stop();
 +            return;
 +        }
++        if (this.begun) {
++            // It ended by itself, as it got too large or cannot be written: the next one would fill the disk, or fail every tick
++            this.begun = false;
++            config.setRecording(false);
++            config.save();
++            OwnChat.tell(ChatColor.RED + "The recording ended: the file is full, or cannot be written.");
++            return;
++        }
++        this.begun = true;
 +        Recorder.start(new File(config.getFile().getAbsoluteFile().getParentFile(), "recordings"));
 +        this.world = new WeakReference<>(null);
 +    }
@@ -520,8 +757,92 @@ index 0000000..182b429
 +        }
 +    }
 +}
+diff --git a/src/main/java/tabstats/playerapi/StatWorld.java b/src/main/java/tabstats/playerapi/StatWorld.java
+index d43cad4..99a5882 100644
+--- a/src/main/java/tabstats/playerapi/StatWorld.java
++++ b/src/main/java/tabstats/playerapi/StatWorld.java
+@@ -11,6 +11,7 @@ import tabstats.playerapi.exception.PlayerCooldownException;
+ import tabstats.playerapi.exception.PlayerNullException;
+ import tabstats.util.ChatColor;
+ import tabstats.util.Log;
++import tabstats.util.Recorder;
+ import com.google.gson.JsonObject;
+ 
+ import java.nio.charset.StandardCharsets;
+@@ -315,6 +316,7 @@ public class StatWorld {
+                 this.v2Hits.incrementAndGet();
+             }
+             if (isOlderThanShown(hPlayer)) {
++                recordLoad(load, "older than shown", hPlayer.getCachedAt());
+                 if (this.environment.isHypixelChosen()) {
+                     waitOut(load, LIVE_RETRY_MS);
+                 } else {
+@@ -369,6 +371,7 @@ public class StatWorld {
+     private void askForTag(Load load) {
+         if (!load.tagAsked) {
+             load.tagAsked = true;
++            recordLoad(load, "tag asked ahead", 0L);
+             this.environment.lookUpTag(load.uuid, load.playerName);
+         }
+     }
+@@ -399,7 +402,12 @@ public class StatWorld {
+         resume(load, delayMs, load.attempt);
+     }
+ 
++    private static void recordLoad(Load load, String result, long number) {
++        Recorder.write("load", "name", load.playerName, "uuid", load.uuid, "is", result, "cachedAt", number == 0L ? null : number);
++    }
++
+     private void resume(Load load, long delayMs, int nextAttempt) {
++        Recorder.write("load", "name", load.playerName, "uuid", load.uuid, "is", "again", "in", delayMs, "attempt", nextAttempt);
+         if (this.loads.pause(load)) {
+             // The source or a key changed meanwhile, so whatever there was to wait for may be gone
+             load.attempt = 0;
+@@ -487,6 +495,7 @@ public class StatWorld {
+         try {
+             profile = this.environment.lookUpName(name);
+         } finally {
++            Recorder.write("reveal", "name", name, "is", profile.failed() ? "lookup failed" : profile.exists() ? "account" : "no account");
+             if (!profile.failed()) {
+                 finishReveal(key, lookup, revealed(name, key, profile));
+             } else if (retryLater(key, lookup)) {
+@@ -545,6 +554,7 @@ public class StatWorld {
+         synchronized (this.chatRevealed) {
+             for (Map.Entry<String, ChatRevealedPlayer> entry : this.chatRevealed.entrySet()) {
+                 if (uuid.equals(entry.getValue().getUuid())) {
++                    Recorder.write("reveal", "name", entry.getValue().getName(), "is", "never on Hypixel");
+                     entry.setValue(nick(entry.getValue().getName(), entry.getKey()));
+                     return true;
+                 }
+@@ -566,6 +576,7 @@ public class StatWorld {
+ 
+     void addRevealed(String key, ChatRevealedPlayer player) {
+         this.chatRevealed.put(key, player);
++        Recorder.write("reveal", "name", player.getName(), "uuid", player.getUuid(), "is", player.hasRealProfile() ? "shown" : "nick");
+     }
+ 
+     /** Drops a chat reveal again, for when the server announces that the player left. */
+@@ -576,7 +587,9 @@ public class StatWorld {
+ 
+         String key = name.trim().toLowerCase(Locale.ROOT);
+         synchronized (this.chatRevealed) {
+-            this.chatRevealed.remove(key);
++            if (this.chatRevealed.remove(key) != null) {
++                Recorder.write("reveal", "name", name, "is", "gone");
++            }
+             this.chatLookups.remove(key);
+         }
+     }
+@@ -649,6 +662,7 @@ public class StatWorld {
+      * registered here, so a name never points at a player that is still being fetched.
+      */
+     private void cachePlayer(Load load, HPlayer player, String... aliases) {
++        recordLoad(load, player.hasGameData() ? "stats" : "no stats", player.isFromCache() ? player.getCachedAt() : 0L);
+         this.addPlayer(load.uuid, player);
+         for (String alias : aliases) {
+             registerAlias(player, alias);
 diff --git a/src/main/java/tabstats/playerapi/api/Http.java b/src/main/java/tabstats/playerapi/api/Http.java
-index 45ba4f2..9082fc2 100644
+index 45ba4f2..eca43b9 100644
 --- a/src/main/java/tabstats/playerapi/api/Http.java
 +++ b/src/main/java/tabstats/playerapi/api/Http.java
 @@ -18,6 +18,8 @@ import org.apache.http.impl.client.HttpClients;
@@ -549,15 +870,270 @@ index 45ba4f2..9082fc2 100644
          } finally {
              deadline.cancel(false);
 +            // Never the headers: they hold the API keys
-+            Recorder.write("http", "url", request.getURI(), "status", status, "ms", System.currentTimeMillis() - start, "error", error);
++            Recorder.write("http", "url", Recorder.withoutToken(request.getURI().toString()), "status", status, "ms", System.currentTimeMillis() - start, "error", error);
          }
      }
  
+diff --git a/src/main/java/tabstats/playerapi/api/StatsFallback.java b/src/main/java/tabstats/playerapi/api/StatsFallback.java
+index d901a0b..25cd966 100644
+--- a/src/main/java/tabstats/playerapi/api/StatsFallback.java
++++ b/src/main/java/tabstats/playerapi/api/StatsFallback.java
+@@ -11,6 +11,7 @@ import tabstats.playerapi.exception.PlayerCooldownException;
+ import tabstats.playerapi.exception.PlayerNullException;
+ import tabstats.playerapi.exception.UnreachableException;
+ import tabstats.util.Log;
++import tabstats.util.Recorder;
+ 
+ import java.util.EnumMap;
+ import java.util.Map;
+@@ -52,6 +53,7 @@ final class StatsFallback {
+         boolean detour = isUnreachable(chosen) && !isUnreachable(other);
+         StatsSource first = detour ? other : chosen;
+         StatsSource second = detour ? chosen : other;
++        Recorder.changed("detour", "", detour ? first + " first" : null);
+ 
+         Exception firstError;
+         try {
+@@ -88,6 +90,7 @@ final class StatsFallback {
+     /** Hands the failure back when the other source is worth asking, and throws it when it settles the matter. */
+     private Exception failed(StatsSource source, StatsSource chosen, Exception ex)
+             throws PlayerNullException, ApiRequestException, BadJsonException {
++        Recorder.write("source", "name", source, "chosen", chosen, "final", isFinal(ex, source == chosen), "error", ex);
+         if (isFinal(ex, source == chosen)) {
+             throw rethrow(ex);
+         }
+diff --git a/src/main/java/tabstats/playerapi/api/TagCell.java b/src/main/java/tabstats/playerapi/api/TagCell.java
+index 0239964..75475cc 100644
+--- a/src/main/java/tabstats/playerapi/api/TagCell.java
++++ b/src/main/java/tabstats/playerapi/api/TagCell.java
+@@ -3,6 +3,7 @@ package tabstats.playerapi.api;
+ import tabstats.playerapi.api.stats.Stat;
+ import tabstats.playerapi.api.stats.StatString;
+ import tabstats.util.Handler;
++import tabstats.util.Recorder;
+ 
+ import java.util.UUID;
+ 
+@@ -70,6 +71,9 @@ public final class TagCell {
+ 
+     private void apply(BlacklistTags.Tag tag) {
+         this.stat.setValue(tag.getDisplayValue());
++        if (Recorder.isOn()) {
++            Recorder.changed("tag", this.playerName, BlacklistTags.describe(this.identity));
++        }
+         BlacklistTags.announce(tag, this.playerName);
+     }
+ }
+diff --git a/src/main/java/tabstats/reward/AutoClaim.java b/src/main/java/tabstats/reward/AutoClaim.java
+index 56a45cd..d90d24d 100644
+--- a/src/main/java/tabstats/reward/AutoClaim.java
++++ b/src/main/java/tabstats/reward/AutoClaim.java
+@@ -16,6 +16,7 @@ import tabstats.util.ChatColor;
+ import tabstats.util.Handler;
+ import tabstats.util.Log;
+ import tabstats.util.OwnChat;
++import tabstats.util.Recorder;
+ 
+ import java.io.IOException;
+ import java.util.ArrayList;
+@@ -89,6 +90,7 @@ public final class AutoClaim {
+ 
+         // Not for what the player clicks in the menu
+         if (this.run != null && this.run.hasClickedDelivery() && line.trim().startsWith(RANK_TOO_LOW)) {
++            Recorder.write("claim", "is", "rank too low");
+             tell(ChatColor.RED + "Your rank is not " + ModConfig.getInstance().getRank().getLabel()
+                     + "? Choose the right one under /tabstats > Quality of Life > Auto Claim Reward.");
+             this.run.stop();
+@@ -103,6 +105,7 @@ public final class AutoClaim {
+         }
+         // For its book to be closed, also when the menu was not up to date and gave a used one
+         this.lastLinkAt = now;
++        Recorder.write("claim", "is", "link", "known", known, "state", this.linkState, "run", this.run == null ? null : this.run.getState());
+         if (known && this.linkState == LinkState.PICKED) {
+             return;
+         }
+@@ -120,6 +123,12 @@ public final class AutoClaim {
+         Handler.asExecutor(() -> {
+             try {
+                 RewardSite.Offer offer = this.site.load(link);
++                if (Recorder.isOn()) {
++                    List<String> cards = new ArrayList<>();
++                    offer.cards.forEach(card -> cards.add(card.describe()));
++                    Recorder.write("claim", "is", "cards", "cards", cards, "ad", offer.adMs,
++                            "ranking", ModConfig.getInstance().getRewardRanking().getOrder());
++                }
+                 if (offer.adMs > 0L) {
+                     // Players without a rank have to watch a video first. The wait is the same here
+                     tell(ChatColor.GRAY + "Picking your reward in " + offer.adMs / 1000L + "s, when the video would be over.");
+@@ -168,6 +177,7 @@ public final class AutoClaim {
+     }
+ 
+     private void picked(String link, boolean claimed) {
++        Recorder.write("claim", "is", claimed ? "picked" : "not picked");
+         Handler.onClientThread(() -> {
+             if (!link.equals(this.lastLink)) {
+                 return;
+@@ -200,6 +210,7 @@ public final class AutoClaim {
+         }
+         if (this.run != null) {
+             this.run.tick(now);
++            Recorder.changed("deliveryState", "", this.run.getState().name());
+             if (this.run.isOver()) {
+                 finish();
+             }
+@@ -209,10 +220,13 @@ public final class AutoClaim {
+             this.menuHandled = true;
+             this.runWorld = mc.theWorld;
+             this.run = new DeliveryRun(new Menu(), ModConfig.getInstance().getRank(), now);
++            Recorder.write("delivery", "is", "begins", "rank", ModConfig.getInstance().getRank());
+         }
+     }
+ 
+     private void finish() {
++        Recorder.write("delivery", "is", "over", "state", this.run.getState(), "all", this.run.wasAllClaimed(),
++                "next", this.run.getNextRewards(), "missing", this.run.isMenuMissing());
+         if (this.run.wasAllClaimed()) {
+             String next = this.run.getNextRewards();
+             OwnChat.tell(ChatColor.GREEN + "All rewards for " + ModConfig.getInstance().getRank().getLabel()
+@@ -264,6 +278,9 @@ public final class AutoClaim {
+                     menu.add(slot, stack.getDisplayName(), lore(stack));
+                 }
+             }
++            if (Recorder.isOn()) {
++                Recorder.changed("deliveryMenu", "", menu.describe());
++            }
+             return menu;
+         }
+ 
+@@ -286,6 +303,7 @@ public final class AutoClaim {
+             if (chest != null) {
+                 AutoClaim.this.closedByServer = false;
+                 this.clickedWindow = chest.windowId;
++                Recorder.write("delivery", "is", "click", "slot", slot);
+                 mc.playerController.windowClick(chest.windowId, slot, 0, 0, mc.thePlayer);
+             }
+         }
+@@ -302,6 +320,7 @@ public final class AutoClaim {
+             if (mc.currentScreen != null) {
+                 return false;
+             }
++            Recorder.write("delivery", "is", "reopens");
+             mc.thePlayer.sendChatMessage("/delivery");
+             return true;
+         }
+diff --git a/src/main/java/tabstats/reward/DeliveryMenu.java b/src/main/java/tabstats/reward/DeliveryMenu.java
+index 5604fac..ab47250 100644
+--- a/src/main/java/tabstats/reward/DeliveryMenu.java
++++ b/src/main/java/tabstats/reward/DeliveryMenu.java
+@@ -76,6 +76,13 @@ final class DeliveryMenu {
+         return ChatColor.stripColor(text).replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+     }
+ 
++    /** For the recording. */
++    String describe() {
++        StringBuilder text = new StringBuilder();
++        this.items.forEach(item -> text.append(item.slot).append(": ").append(item.text).append('\n'));
++        return text.toString();
++    }
++
+     /** The items come a moment after the menu itself. */
+     boolean isEmpty() {
+         return this.items.isEmpty();
+diff --git a/src/main/java/tabstats/util/BedwarsMaps.java b/src/main/java/tabstats/util/BedwarsMaps.java
+index fbb0143..c68600d 100644
+--- a/src/main/java/tabstats/util/BedwarsMaps.java
++++ b/src/main/java/tabstats/util/BedwarsMaps.java
+@@ -140,6 +140,12 @@ public final class BedwarsMaps {
+         return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
+     }
+ 
++    /** For the recording. */
++    public static String describe() {
++        Known now = known;
++        return now.maps.names().size() + " maps, slow " + new java.util.TreeSet<>(now.slow) + ", in solo " + new java.util.TreeSet<>(now.slowInSolo);
++    }
++
+     /** Back to the maps the mod brings along. */
+     static synchronized void reset() {
+         known = new Known(BUILT_IN, SLOW, SLOW_IN_SOLO);
+diff --git a/src/main/java/tabstats/util/FriendList.java b/src/main/java/tabstats/util/FriendList.java
+index 14d0d0c..928c405 100644
+--- a/src/main/java/tabstats/util/FriendList.java
++++ b/src/main/java/tabstats/util/FriendList.java
+@@ -89,6 +89,7 @@ public final class FriendList {
+         if (this.attempts >= MAX_ATTEMPTS) {
+             this.done = true;
+             this.waiting = false;
++            Recorder.write("friends", "is", "gave up");
+             return null;
+         }
+ 
+@@ -96,6 +97,7 @@ public final class FriendList {
+         this.waiting = true;
+         this.requestedAt = now;
+         this.requestedPage = this.nextPage;
++        Recorder.write("friends", "is", "asked", "page", this.nextPage, "attempt", this.attempts);
+         return "/friend list " + this.nextPage;
+     }
+ 
+@@ -184,6 +186,14 @@ public final class FriendList {
+             }
+         }
+ 
++        if (inPage) {
++            Recorder.write("friends", "is", "page", "hidden", hidden, "next", this.nextPage, "done", this.done, "online", this.names);
++        }
+         return hidden;
+     }
++
++    /** For the recording. */
++    public String describe() {
++        return this.names.size() + " online" + (this.done ? "" : ", not done") + ": " + this.names;
++    }
+ }
+diff --git a/src/main/java/tabstats/util/KnownNames.java b/src/main/java/tabstats/util/KnownNames.java
+index 3a24c8e..0b34e20 100644
+--- a/src/main/java/tabstats/util/KnownNames.java
++++ b/src/main/java/tabstats/util/KnownNames.java
+@@ -145,6 +145,11 @@ public final class KnownNames {
+         return this.party.stream().anyMatch(name::equalsIgnoreCase);
+     }
+ 
++    /** For the recording. */
++    public String describe() {
++        return "party " + this.party + ", contacts " + this.contacts.keySet() + ", round " + this.round + ", last round " + this.lastRound;
++    }
++
+     /** Takes over the party as the server listed it; empty when there is none. */
+     public void setParty(Collection<String> members) {
+         this.party.clear();
+diff --git a/src/main/java/tabstats/util/LobbyParties.java b/src/main/java/tabstats/util/LobbyParties.java
+index 0ad1551..8af0907 100644
+--- a/src/main/java/tabstats/util/LobbyParties.java
++++ b/src/main/java/tabstats/util/LobbyParties.java
+@@ -279,6 +279,12 @@ public final class LobbyParties {
+         return (this.ownPresumed ? 0 : 1) + this.ownParty.size() - this.ownAway.size();
+     }
+ 
++    /** For the recording. */
++    public String describe() {
++        return (this.waiting ? "waiting" : "none") + (this.startsAt == 0L ? "" : ", starts at " + this.startsAt) + ", players " + this.players
++                + ", own party " + this.ownParty + (this.ownPresumed ? " presumed" : "") + ", readable " + this.joined + ", groups " + this.changes;
++    }
++
+     /** Whether the client sits in a pre-game lobby, as its join lines or countdown tell. */
+     public boolean isWaiting() {
+         return this.waiting;
 diff --git a/src/main/java/tabstats/util/Log.java b/src/main/java/tabstats/util/Log.java
-index c821fe7..3b1183e 100644
+index c821fe7..e768d90 100644
 --- a/src/main/java/tabstats/util/Log.java
 +++ b/src/main/java/tabstats/util/Log.java
-@@ -19,13 +19,16 @@ public final class Log {
+@@ -15,17 +15,21 @@ public final class Log {
+ 
+     public static void info(String message) {
+         LOGGER.info(message);
++        Recorder.write("info", "text", message);
+     }
  
      public static void warn(String message) {
          LOGGER.warn(message);
@@ -574,12 +1150,32 @@ index c821fe7..3b1183e 100644
 +        Recorder.problem(message, cause);
      }
  }
+diff --git a/src/main/java/tabstats/util/PartyTracker.java b/src/main/java/tabstats/util/PartyTracker.java
+index 5e40da6..8ef9910 100644
+--- a/src/main/java/tabstats/util/PartyTracker.java
++++ b/src/main/java/tabstats/util/PartyTracker.java
+@@ -104,6 +104,7 @@ public final class PartyTracker {
+         closingDividerDue = false;
+         typed = false;
+         requestedAt = System.currentTimeMillis();
++        Recorder.write("partyAsk");
+         return true;
+     }
+ 
+@@ -187,6 +188,7 @@ public final class PartyTracker {
+         requestedAt = 0L;
+ 
+         List<String> result = members == null ? new ArrayList<>() : members;
++        Recorder.write("partyAnswer", "members", result, "error", error, "typed", typed);
+         if (error == null || NOT_IN_PARTY.equals(error)) {
+             // Its lines are hidden, so KnownNames does not read them in the chat
+             KnownNames.get().setParty(result);
 diff --git a/src/main/java/tabstats/util/Recorder.java b/src/main/java/tabstats/util/Recorder.java
 new file mode 100644
-index 0000000..5d4299d
+index 0000000..cb8aa22
 --- /dev/null
 +++ b/src/main/java/tabstats/util/Recorder.java
-@@ -0,0 +1,219 @@
+@@ -0,0 +1,224 @@
 +package tabstats.util;
 +
 +import com.google.gson.JsonObject;
@@ -707,6 +1303,11 @@ index 0000000..5d4299d
 +        }
 +    }
 +
++    /** An address without the token of the rewards website, which is as good as a key while it lasts. */
++    public static String withoutToken(String url) {
++        return url.replaceAll("([?&]_csrf=)[^&]*", "$1...");
++    }
++
 +    public static void problem(String message, Throwable cause) {
 +        if (current == null) {
 +            return;
@@ -800,18 +1401,41 @@ index 0000000..5d4299d
 +    }
 +}
 diff --git a/src/main/java/tabstats/util/SessionStats.java b/src/main/java/tabstats/util/SessionStats.java
-index 28c7b8a..26c7020 100644
+index c4608c7..d4139f6 100644
 --- a/src/main/java/tabstats/util/SessionStats.java
 +++ b/src/main/java/tabstats/util/SessionStats.java
-@@ -195,6 +195,7 @@ public abstract class SessionStats {
-             return;
+@@ -217,6 +217,22 @@ public abstract class SessionStats {
+         this.running = false;
+     }
+ 
++    /** For the recording. */
++    public String describe() {
++        return (this.playing ? "playing" : "not playing") + (this.running ? ", running" : "") + (this.out ? ", out" : "")
++                + (this.lost ? ", lost" : "") + (this.unrated ? ", unrated" : "") + (this.leftLoss != null ? ", left with a loss" : "")
++                + (this.team == null ? "" : ", team " + this.team);
++    }
++
++    public String getGamemode() {
++        return this.gamemode;
++    }
++
++    /** The nick the player is known to have, or null. For the recording. */
++    public static String knownNick() {
++        return nick;
++    }
++
+     /** Whether the game is known to go on. */
+     boolean isRunning() {
+         return this.running;
+@@ -323,6 +339,7 @@ public abstract class SessionStats {
+         if (!this.lost) {
+             play();
          }
-         play();
 +        Recorder.write("count", "gamemode", this.gamemode, "result", result, "n", 1);
          this.counts.add(result, 1);
          this.game.add(new Counted(result, now));
          this.history.add(result, 1, now);
-@@ -245,6 +246,7 @@ public abstract class SessionStats {
+@@ -378,6 +395,7 @@ public abstract class SessionStats {
      }
  
      private void takeBack(Counted counted) {
@@ -819,7 +1443,7 @@ index 28c7b8a..26c7020 100644
          /* A reset since then has cleared it from the session already. */
          if (this.counts.get(counted.result) > 0) {
              this.counts.add(counted.result, -1);
-@@ -262,6 +264,7 @@ public abstract class SessionStats {
+@@ -395,6 +413,7 @@ public abstract class SessionStats {
          }
          undoGame();
          this.unrated = true;
@@ -829,10 +1453,10 @@ index 28c7b8a..26c7020 100644
  
 diff --git a/src/test/java/tabstats/util/RecorderTest.java b/src/test/java/tabstats/util/RecorderTest.java
 new file mode 100644
-index 0000000..7cee286
+index 0000000..3693906
 --- /dev/null
 +++ b/src/test/java/tabstats/util/RecorderTest.java
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,103 @@
 +package tabstats.util;
 +
 +import com.google.gson.JsonObject;
@@ -910,6 +1534,13 @@ index 0000000..7cee286
 +        Recorder.stop();
 +        assertEquals(1, lines(file).size());
 +        assertTrue(lines(file).get(0).get("trace").getAsString().contains("IllegalStateException: why"));
++    }
++
++    @Test
++    void theTokenOfTheRewardsWebsiteIsLeftOut() {
++        assertEquals("https://x/claim?option=1&_csrf=...&watchedFallback=false",
++                Recorder.withoutToken("https://x/claim?option=1&_csrf=a%2Bb-c&watchedFallback=false"));
++        assertEquals("https://x/player?uuid=1", Recorder.withoutToken("https://x/player?uuid=1"));
 +    }
 +
 +    @Test
