@@ -285,8 +285,7 @@ abstract class RulesGui extends GuiScreen {
         super.drawScreen(mouseX, mouseY, partialTicks);
         String lacking = lackingAt(mouseX, mouseY);
         if (lacking != null) {
-            drawHoveringText(Arrays.asList(lacking + " does not work with Bordic",
-                    ChatColor.GRAY + "Needs the Hypixel API as stats source"), mouseX, mouseY);
+            drawHoveringText(Labels.lacking(lacking), mouseX, mouseY);
         }
     }
 

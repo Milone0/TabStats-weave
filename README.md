@@ -214,6 +214,7 @@ Every row does the same thing, each command for its own gamemode.
   Its name opens the settings, with a menu each for players and maps. Switching Auto Requeue off switches both off, and
   switching it on again brings back what was on. With both switched off, Auto Requeue is off too:
   **Players** works like auto shout but is kept apart: good players by a minimum per stat, or **Tagged only** by blacklist tags.
+  `WS` and `BWS` are skipped with Bordic here as well.
   **Maps** is a blacklist: click the maps you do not want, or search for them. A map missing in the list can be typed in.
   **Game** switches between the maps of Bed Wars and SkyWars, each with a blacklist of its own. **Mode** lists only the maps of one mode:
   Solo & Doubles or 3s & 4s, in SkyWars Solo & Doubles, Mini or Mega. Maps you typed in are listed under **All**. **This map** puts

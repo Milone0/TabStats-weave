@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -271,8 +270,7 @@ public class StatColumnsGui extends GuiScreen {
 
             StatColumnLayout.Column column = columns.get(offset / ROW_ID_STRIDE);
             if (isLacking(column)) {
-                drawHoveringText(Arrays.asList(column.getKey() + " does not work with Bordic",
-                        ChatColor.GRAY + "Needs the Hypixel API as stats source"), mouseX, mouseY);
+                drawHoveringText(Labels.lacking(column.getKey()), mouseX, mouseY);
             }
             return;
         }

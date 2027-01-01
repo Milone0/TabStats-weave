@@ -333,18 +333,16 @@ public class ModConfig {
      * accepted, and a key that is cleared or rejected later hands back to Bordic.
      */
     public StatsSource getStatsSource() {
-        StatsSource source = this.statsSource;
-        if (source == StatsSource.HYPIXEL && getApiKey().trim().isEmpty()) {
-            return StatsSource.BORDIC;
-        }
-        return source;
+        return this.statsSource == StatsSource.HYPIXEL ? sourceWith(getApiKey()) : StatsSource.BORDIC;
+    }
+
+    private static StatsSource sourceWith(String apiKey) {
+        return apiKey == null || apiKey.trim().isEmpty() ? StatsSource.BORDIC : StatsSource.HYPIXEL;
     }
 
     /** As {@link #getStatsSource} has it, but without a lock: the rules ask this under theirs, which a save takes the other way round. */
     private boolean isLacking(String stat) {
-        String key = this.apiKey;
-        StatsSource source = key == null || key.trim().isEmpty() ? StatsSource.BORDIC : this.statsSource;
-        return source.lacks(stat);
+        return (this.statsSource == StatsSource.HYPIXEL ? sourceWith(this.apiKey) : StatsSource.BORDIC).lacks(stat);
     }
 
     public void setStatsSource(StatsSource source) {
