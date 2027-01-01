@@ -26,7 +26,10 @@ public final class RequeueSettings extends PlayerRules {
     private static final String TAGS = "Tags";
 
     private boolean enabled;
-    /** Both on, as each does nothing before there is a rule for it or a map on the list. */
+    /**
+     * What counts while this is on, and what comes back when it is switched on again: at least one of the two.
+     * Both at first, as each does nothing before there is a rule for it or a map on the list.
+     */
     private boolean players = true;
     private boolean maps = true;
     private boolean slowGenerators;
@@ -50,22 +53,33 @@ public final class RequeueSettings extends PlayerRules {
         this.enabled = enabled;
     }
 
-    /** Whether players count at all. */
+    /** Whether players count: never while all of it is off. */
     public synchronized boolean isPlayers() {
-        return this.players;
+        return this.enabled && this.players;
     }
 
+    /** Switching it on switches auto requeue on, and switching the last of the two off switches that off. */
     public synchronized void setPlayers(boolean players) {
-        this.players = players;
+        setCounting(players, isMaps());
     }
 
-    /** Whether maps count at all. */
+    /** Whether maps count: never while all of it is off. */
     public synchronized boolean isMaps() {
-        return this.maps;
+        return this.enabled && this.maps;
     }
 
+    /** As {@link #setPlayers}. */
     public synchronized void setMaps(boolean maps) {
-        this.maps = maps;
+        setCounting(isPlayers(), maps);
+    }
+
+    private void setCounting(boolean players, boolean maps) {
+        this.enabled = players || maps;
+        // With neither left, the last one is remembered for when it is switched on again
+        if (this.enabled) {
+            this.players = players;
+            this.maps = maps;
+        }
     }
 
     /** Whether every Bed Wars map with slow generators counts as blacklisted. */
@@ -161,6 +175,12 @@ public final class RequeueSettings extends PlayerRules {
         this.enabled = bool(object, ENABLED, this.enabled);
         this.players = bool(object, PLAYERS, this.players);
         this.maps = bool(object, MAPS, this.maps);
+        if (!this.players && !this.maps) {
+            // From when the three were switched apart from each other: nothing counted, so it was off
+            this.enabled = false;
+            this.players = true;
+            this.maps = true;
+        }
         this.slowGenerators = bool(object, SLOW_GENERATORS, this.slowGenerators);
         JsonElement stored = object.get(MAP_BLACKLIST);
         if (stored != null && stored.isJsonArray()) {

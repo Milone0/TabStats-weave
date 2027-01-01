@@ -1,11 +1,13 @@
 package tabstats.config;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tabstats.util.Gamemodes;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Map;
@@ -55,8 +57,72 @@ class RequeueSettingsTest {
     @Test
     void playersCanBeLeftOut() {
         RequeueSettings settings = new RequeueSettings();
+        settings.setEnabled(true);
         settings.setPlayers(false);
         assertFalse(settings.isDodged(Gamemodes.BEDWARS, fkdr(50), true, EnumSet.of(TagKind.SNIPER)));
+    }
+
+    private static void assertOn(RequeueSettings settings, boolean all, boolean players, boolean maps) {
+        assertEquals(Arrays.asList(all, players, maps),
+                Arrays.asList(settings.isEnabled(), settings.isPlayers(), settings.isMaps()));
+    }
+
+    @Test
+    void switchingAllOffAndOnBringsBackWhatWasOn() {
+        RequeueSettings settings = new RequeueSettings();
+        assertOn(settings, false, false, false);
+        settings.setEnabled(true);
+        assertOn(settings, true, true, true);
+        settings.setMaps(false);
+        settings.setEnabled(false);
+        assertOn(settings, false, false, false);
+        settings.setEnabled(true);
+        assertOn(settings, true, true, false);
+    }
+
+    @Test
+    void switchingTheLastOneOffSwitchesAllOff() {
+        RequeueSettings settings = new RequeueSettings();
+        settings.setEnabled(true);
+        settings.setPlayers(false);
+        settings.setMaps(false);
+        assertOn(settings, false, false, false);
+        settings.setEnabled(true);
+        assertOn(settings, true, false, true);
+    }
+
+    @Test
+    void switchingOneOnSwitchesOnlyThatOneOn() {
+        RequeueSettings settings = new RequeueSettings();
+        settings.setPlayers(true);
+        assertOn(settings, true, true, false);
+        settings.setMaps(true);
+        assertOn(settings, true, true, true);
+    }
+
+    @Test
+    void whatWasOnIsStillKnownAfterARestart(@TempDir Path folder) {
+        File file = folder.resolve("config.json").toFile();
+        ModConfig config = new ModConfig(file);
+        config.init();
+        config.getRequeueSettings().setMaps(true);
+        config.getRequeueSettings().setEnabled(false);
+        config.save();
+
+        ModConfig again = new ModConfig(file);
+        again.init();
+        assertOn(again.getRequeueSettings(), false, false, false);
+        again.getRequeueSettings().setEnabled(true);
+        assertOn(again.getRequeueSettings(), true, false, true);
+    }
+
+    @Test
+    void onWithNeitherInAnOlderConfigIsOff() {
+        RequeueSettings settings = new RequeueSettings();
+        settings.loadFrom(new JsonParser().parse("{\"Enabled\":true,\"Players\":false,\"Maps\":false}").getAsJsonObject());
+        assertOn(settings, false, false, false);
+        settings.setEnabled(true);
+        assertOn(settings, true, true, true);
     }
 
     @Test
@@ -68,6 +134,7 @@ class RequeueSettingsTest {
         assertNull(settings.mapReason("Airshow", "BEDWARS_EIGHT_TWO"));
         assertNull(settings.mapReason(null, null), "not known yet");
 
+        settings.setEnabled(true);
         settings.setMaps(false);
         assertNull(settings.mapReason("Sky Rise", "BEDWARS_EIGHT_TWO"));
         settings.setMaps(true);
@@ -99,7 +166,6 @@ class RequeueSettingsTest {
         settings.setMinimum(Gamemodes.BEDWARS, "FKDR", null);
         settings.setMinimum(Gamemodes.DUELS, "WS", 7.0);
         settings.setPlayers(false);
-        settings.setMaps(false);
         settings.setSlowGenerators(true);
         settings.setMapBlacklisted("Santa's Rush", true);
         config.save();
@@ -114,7 +180,7 @@ class RequeueSettingsTest {
         assertNull(loaded.getMinimum(Gamemodes.BEDWARS, "FKDR"));
         assertEquals(7.0, loaded.getMinimum(Gamemodes.DUELS, "WS"));
         assertFalse(loaded.isPlayers());
-        assertFalse(loaded.isMaps());
+        assertTrue(loaded.isMaps());
         assertTrue(loaded.isSlowGenerators());
         assertEquals(Collections.singletonList("Santa's Rush"), loaded.getMapBlacklist());
         assertTrue(again.getShoutSettings().isAutoTag(TagKind.SNIPER));

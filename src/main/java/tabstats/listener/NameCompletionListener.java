@@ -152,7 +152,7 @@ public class NameCompletionListener {
         friends.followAccount(SessionStats.account());
         // Auto requeue has to know the party as well, not to leave a lobby because of it
         RequeueSettings requeue = ModConfig.getInstance().getRequeueSettings();
-        boolean partyNeeded = isOn() || requeue.isEnabled() && requeue.isPlayers();
+        boolean partyNeeded = isOn() || requeue.isPlayers();
         if (!partyNeeded || now - this.joinedAt < JOIN_GRACE_MS) {
             return;
         }

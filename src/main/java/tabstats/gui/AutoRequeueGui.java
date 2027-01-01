@@ -25,6 +25,9 @@ public class AutoRequeueGui extends GuiScreen {
 
     private final GuiScreen parent;
     private int top;
+    private GuiButton auto;
+    private GuiButton players;
+    private GuiButton maps;
 
     public AutoRequeueGui(GuiScreen parent) {
         this.parent = parent;
@@ -41,18 +44,31 @@ public class AutoRequeueGui extends GuiScreen {
 
         this.top = Math.max(40, (this.height - ROWS * ROW_STRIDE - ROW_HEIGHT) / 2);
         int left = this.width / 2 - WIDTH / 2;
-        this.buttonList.add(new GuiButton(ID_AUTO, left, this.top, WIDTH, ROW_HEIGHT, autoLabel()));
+        this.auto = new GuiButton(ID_AUTO, left, this.top, WIDTH, ROW_HEIGHT, "");
+        this.buttonList.add(this.auto);
         // As in the lists of sources: the name opens the settings, the button beside it switches it
-        addRow(ID_PLAYERS, ID_PLAYERS_TOGGLE, left, 1, "Players", settings().isPlayers());
-        addRow(ID_MAPS, ID_MAPS_TOGGLE, left, 2, "Maps", settings().isMaps());
+        this.players = addRow(ID_PLAYERS, ID_PLAYERS_TOGGLE, left, 1, "Players");
+        this.maps = addRow(ID_MAPS, ID_MAPS_TOGGLE, left, 2, "Maps");
+        showStates();
         this.buttonList.add(new GuiButton(ID_DONE, left, this.top + ROWS * ROW_STRIDE, WIDTH, ROW_HEIGHT, "Done"));
     }
 
-    private void addRow(int id, int toggleId, int left, int row, String name, boolean on) {
+    /** @return the button that switches it */
+    private GuiButton addRow(int id, int toggleId, int left, int row, String name) {
         int y = this.top + row * ROW_STRIDE;
         int nameWidth = WIDTH - TOGGLE_WIDTH - GAP;
         this.buttonList.add(new GuiButton(id, left, y, nameWidth, ROW_HEIGHT, name + "..."));
-        this.buttonList.add(new GuiButton(toggleId, left + nameWidth + GAP, y, TOGGLE_WIDTH, ROW_HEIGHT, Labels.onOff(on)));
+        GuiButton toggle = new GuiButton(toggleId, left + nameWidth + GAP, y, TOGGLE_WIDTH, ROW_HEIGHT, "");
+        this.buttonList.add(toggle);
+        return toggle;
+    }
+
+    /** All three, as switching one can switch the others. */
+    private void showStates() {
+        RequeueSettings settings = settings();
+        this.auto.displayString = "Auto Requeue: " + Labels.enabled(settings.isEnabled());
+        this.players.displayString = Labels.onOff(settings.isPlayers());
+        this.maps.displayString = Labels.onOff(settings.isMaps());
     }
 
     @Override
@@ -61,21 +77,18 @@ public class AutoRequeueGui extends GuiScreen {
         switch (button.id) {
             case ID_AUTO:
                 settings.setEnabled(!settings.isEnabled());
-                button.displayString = autoLabel();
                 break;
             case ID_PLAYERS:
                 Minecraft.getMinecraft().displayGuiScreen(new RequeuePlayersGui(this));
                 return;
             case ID_PLAYERS_TOGGLE:
                 settings.setPlayers(!settings.isPlayers());
-                button.displayString = Labels.onOff(settings.isPlayers());
                 break;
             case ID_MAPS:
                 Minecraft.getMinecraft().displayGuiScreen(new RequeueMapsGui(this));
                 return;
             case ID_MAPS_TOGGLE:
                 settings.setMaps(!settings.isMaps());
-                button.displayString = Labels.onOff(settings.isMaps());
                 break;
             case ID_DONE:
                 Minecraft.getMinecraft().displayGuiScreen(this.parent);
@@ -84,6 +97,7 @@ public class AutoRequeueGui extends GuiScreen {
                 return;
         }
 
+        showStates();
         ModConfig.getInstance().save();
     }
 
@@ -106,9 +120,5 @@ public class AutoRequeueGui extends GuiScreen {
 
     private void drawHint(String text, int row) {
         drawCenteredString(this.fontRendererObj, ChatColor.GRAY + text, this.width / 2, this.top + row * ROW_STRIDE + ROW_HEIGHT + 3, 0xFFFFFF);
-    }
-
-    private static String autoLabel() {
-        return "Auto Requeue: " + Labels.enabled(settings().isEnabled());
     }
 }

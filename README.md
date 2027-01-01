@@ -209,7 +209,8 @@ Every row does the same thing, each command for its own gamemode.
   reads who of your friends is online.
   **Auto Requeue** (off by default) leaves a pre-game lobby for another game of the same mode when a player you do not
   want to meet is in it, or when you do not like its map. It never leaves a running game, nor does anything in other lobbies.
-  Its name opens the settings, with a menu each for players and maps:
+  Its name opens the settings, with a menu each for players and maps. Switching Auto Requeue off switches both off, and
+  switching it on again brings back what was on. With both switched off, Auto Requeue is off too:
   **Players** works like auto shout but is kept apart: good players by a minimum per stat, or **Tagged only** by blacklist tags.
   **Maps** is a blacklist: click the maps you do not want, or search for them. A map missing in the list can be typed in.
   **Slow gen** blacklists all Bed Wars maps with slow generators at once. Hypixel does not tell which those are, so

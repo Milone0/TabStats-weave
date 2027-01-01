@@ -810,6 +810,7 @@ and its screen for players (`RequeuePlayersGui`) shares `RulesGui`, but the valu
 - **Reason**: written into the player's own chat 1 s after the new lobby is reached: name, stats (those shown in the tab, and those a rule
   can be about), then every tag with its source and reason.
 
+`Players` and `Maps` are only what comes back when `Enabled` is set, so one of them is always true, even while all of it is off.
 Stored under `AutoRequeue`: `Enabled`, `Players`, `Maps`, `SlowGenerators`, `MapBlacklist` (names), `TaggedOnly`, `Tags`, and the rules under the same names as those of `Shout`.
 
 Not tried in a game yet.
