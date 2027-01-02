@@ -1049,11 +1049,12 @@ themselves that in the game:
 | `NoClassDefFoundError: com/google/gson/...` | §7 | a runtime library vanished from Lunar's classpath |
 
 **Finding bugs in how a game is read:** `/ts record` writes down what the server sent and what the mod made of it. It is in
-every release but off, and starts only after a warning and `/ts record confirm`. `/ts record` again stops it, and
+every release but off, and starts only after `/ts record start`, which warns, and `/ts record confirm`. `/ts record stop` ends it, and
 `/ts note <text>` marks a moment in it, for example when something was wrong.
 
 It writes to `~/.tabstats/recordings/<start>.jsonl`. It goes on over
-restarts until it is switched off, with a new file of up to 500 MB each time; a full one ends it. Old files are not deleted. One JSON object a line, `t` the time and `k` the kind:
+restarts until it is switched off, with a new file of up to 500 MB each time; a full one ends it. Old files are not deleted.
+Whenever the player joins a server, the chat says that it is still recording. One JSON object a line, `t` the time and `k` the kind:
 
 - what the server sent: `chat` with its colours, `title`, `hotbar`, `sidebar`, `tab`/`untab`, `positions`
   once a second while a game runs, `block` for beds and obsidian (client changes as well as other blocks are left out)

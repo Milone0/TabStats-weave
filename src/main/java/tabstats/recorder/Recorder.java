@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 /**
  * Writes down what the mod saw and what it made of it, so that the two can be compared afterwards.
- * Off unless switched on with {@code /ts record}, see {@link RecordCommand}. One JSON object a line: the time in {@code t}, what it is
+ * Off unless switched on with {@code /ts record start}, see {@link RecordCommand}. One JSON object a line: the time in {@code t}, what it is
  * in {@code k}. API keys are never handed to it.
  *
  * <p>May be called from any thread and never blocks: a thread of its own writes the file, and when that

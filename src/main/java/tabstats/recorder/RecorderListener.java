@@ -68,24 +68,40 @@ public class RecorderListener {
     private boolean failed;
     /** Whether a recording was begun that the player has not ended. */
     private boolean begun;
-    /** Whether the player is still to be told that it records. After a restart there is nobody to tell at first. */
+    /** Whether the player is still to be told that it records. */
     private boolean tellDue;
-    /** The same for one that ended by itself. */
+    /** Whether it goes on from before the player joined this server, maybe from before the game was restarted. */
+    private boolean goesOn;
+    /** Whether the player is still to be told that it ended by itself. */
     private boolean endedDue;
+    /** The game ends. What is stopped for that is to go on after the restart. */
+    private volatile boolean closing;
 
     public RecorderListener() {
-        Runtime.getRuntime().addShutdownHook(new Thread(Recorder::stop, "TabStats recorder end"));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            this.closing = true;
+            Recorder.stop();
+        }, "TabStats recorder end"));
     }
 
     @SubscribeEvent
     public void onClientTick(TickEvent.Post event) {
         guarded(() -> {
+            if (this.closing) {
+                return;
+            }
             this.begun &= ModConfig.getInstance().isRecording();
             if (ModConfig.getInstance().isRecording() != Recorder.isOn()) {
                 follow(ModConfig.getInstance());
             }
-            if (this.tellDue && tellStarted()) {
+            if (Recorder.isOn() && Minecraft.getMinecraft().thePlayer == null) {
+                // In the menu, where nobody can be told. Never so when Hypixel only moves the player to another lobby
+                this.tellDue = true;
+                this.goesOn = true;
+            }
+            if (this.tellDue && tellRecording(this.goesOn)) {
                 this.tellDue = false;
+                this.goesOn = false;
             }
             if (this.endedDue && OwnChat.tell(ChatColor.RED + "The recording ended: the file is full, or cannot be written.")) {
                 this.endedDue = false;
@@ -177,15 +193,16 @@ public class RecorderListener {
         }
         this.begun = true;
         this.tellDue = true;
+        this.goesOn = false;
         this.endedDue = false;
         Recorder.start(new File(config.getFile().getAbsoluteFile().getParentFile(), "recordings"));
         this.world = new WeakReference<>(null);
     }
 
-    /** At every start, so that nobody forgets one that goes on since the last time they played. */
-    private static boolean tellStarted() {
-        return OwnChat.tell(ChatColor.RED + "Recording" + ChatColor.GRAY + " what happens on Hypixel, private messages included. "
-                + ChatColor.WHITE + "/ts record" + ChatColor.GRAY + " stops it, " + ChatColor.WHITE + "/ts note <what>"
+    /** At the start and whenever a server is joined, so that nobody forgets one that goes on since the last time they played. */
+    private static boolean tellRecording(boolean goesOn) {
+        return OwnChat.tell(ChatColor.RED + (goesOn ? "Still recording" : "Recording") + ChatColor.GRAY + " what happens on Hypixel, private messages included. "
+                + ChatColor.WHITE + "/ts record stop" + ChatColor.GRAY + " ends it, " + ChatColor.WHITE + "/ts note <what>"
                 + ChatColor.GRAY + " marks a moment when something is wrong.");
     }
 
