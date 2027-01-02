@@ -78,6 +78,41 @@ class AutoRequeueListenerTest {
         assertFalse(listener.isRefusal(refusal), "told once");
     }
 
+    @Test
+    void aCommandThatCameTooFastIsTriedAgainButNotForever() {
+        String spam = "Please don't spam the command!";
+        AutoRequeueListener listener = new AutoRequeueListener();
+        listener.entered(100_000L);
+        assertFalse(listener.isTooFast(spam), "the player's own command");
+
+        for (int i = 1; i <= 2; i++) {
+            listener.sending("RQ because of the map Airshow", i * 110_000L);
+            assertFalse(listener.isTooFast("[VIP] Hans: " + spam));
+            assertTrue(listener.isTooFast(spam));
+            assertNull(listener.getPendingReason());
+            assertFalse(listener.isTooFast(spam), "another one of the player's");
+        }
+        listener.sending("RQ because of the map Airshow", 330_000L);
+        assertFalse(listener.isTooFast(spam), "gives up, and tells that it failed");
+        assertEquals("RQ because of the map Airshow", listener.getPendingReason());
+
+        listener.entered(340_000L);
+        listener.sending("RQ because of the map Airshow", 350_000L);
+        assertTrue(listener.isTooFast(spam), "counted anew in the next lobby");
+    }
+
+    @Test
+    void waitsAfterJoiningALobbyAndAfterACommand() {
+        AutoRequeueListener listener = new AutoRequeueListener();
+        listener.entered(100_000L);
+        assertTrue(listener.isTooSoon(101_700L), "the player has just queued themselves");
+        assertFalse(listener.isTooSoon(104_000L));
+
+        listener.sending("RQ because of Shadow: Nicked", 104_000L);
+        assertTrue(listener.isTooSoon(107_999L));
+        assertFalse(listener.isTooSoon(108_000L));
+    }
+
     private static ShoutPlayer withStats() {
         JsonObject answer = new JsonParser().parse("{\"player\":{\"stats\":{\"Bedwars\":{\"final_kills_bedwars\":25,"
                 + "\"final_deaths_bedwars\":2,\"wins_bedwars\":40,\"losses_bedwars\":10}}}}").getAsJsonObject();

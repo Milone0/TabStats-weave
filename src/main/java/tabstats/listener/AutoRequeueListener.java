@@ -31,8 +31,15 @@ import java.util.function.Predicate;
  */
 public class AutoRequeueListener {
     private static final int CHECK_EVERY_TICKS = 10;
-    /** Between two commands, whatever the lobbies: Hypixel turns down those that come too fast. */
+    /**
+     * Between two commands, whatever the lobbies, and after joining a lobby, as the player may have queued for it
+     * themselves: Hypixel turns down those that come too fast.
+     */
     private static final long MIN_GAP_MS = 4_000L;
+    /** What Hypixel answers then. */
+    private static final String TOO_FAST = "Please don't spam the command!";
+    /** So many commands in one lobby, should Hypixel find each of them too fast. */
+    private static final int MAX_TRIES = 3;
     /** Still in the same lobby this long after the command, it did not work. */
     private static final long FAILED_AFTER_MS = 4_000L;
 
@@ -49,8 +56,13 @@ public class AutoRequeueListener {
     private int worldId;
     /** Whether a game was seen in this world: whatever a chat line makes of it later, it is no lobby any more. */
     private boolean played;
-    /** Whether this lobby was tried to be left. There is only one try, or a command that does not work would be sent again and again. */
+    /**
+     * Whether this lobby was tried to be left. There is only one try, or a command that does not work would be sent
+     * again and again. Only one that came too fast is taken back, see {@link #isTooFast}.
+     */
     private boolean sent;
+    /** Commands sent in this lobby. */
+    private int tries;
     private long sentAt;
     /** Lobbies left since the last game, or since a minute went by without leaving any. */
     private int inARow;
@@ -66,8 +78,7 @@ public class AutoRequeueListener {
         if (game.getWorldId() != this.worldId) {
             this.worldId = game.getWorldId();
             this.played = false;
-            this.sent = false;
-            this.enteredAt = now;
+            entered(now);
             if (now - this.sentAt >= MOVE_MS) {
                 this.reason = null;
             }
@@ -99,7 +110,11 @@ public class AutoRequeueListener {
 
     @SubscribeEvent
     public void onChatReceived(ChatEvent.Received event) {
-        if (event.getMessage() != null && isRefusal(ChatColor.stripColor(event.getMessage().getUnformattedText()))) {
+        if (event.getMessage() == null) {
+            return;
+        }
+        String line = ChatColor.stripColor(event.getMessage().getUnformattedText());
+        if (!isTooFast(line) && isRefusal(line)) {
             OwnChat.tell(ChatColor.RED + "Auto requeue failed: only the party leader can queue.");
         }
     }
@@ -117,9 +132,37 @@ public class AutoRequeueListener {
         return true;
     }
 
+    /**
+     * Whether a chat line says that the last command came too fast. It is as if it was never sent then, so that
+     * it is tried again after the gap. The last try stays, and is told as failed.
+     */
+    boolean isTooFast(String line) {
+        if (!this.sent || this.reason == null || this.tries >= MAX_TRIES || !line.trim().equals(TOO_FAST)) {
+            return false;
+        }
+        Recorder.write("requeue", "tooFast", true, "tries", this.tries);
+        this.sent = false;
+        this.inARow--;
+        this.reason = null;
+        return true;
+    }
+
+    /** Notes that another lobby was joined. */
+    void entered(long now) {
+        this.sent = false;
+        this.tries = 0;
+        this.enteredAt = now;
+    }
+
+    /** Whether Hypixel may still find a command too fast. */
+    boolean isTooSoon(long now) {
+        return now - Math.max(this.sentAt, this.enteredAt) < MIN_GAP_MS;
+    }
+
     /** Notes that the command goes out, and why. */
     void sending(String why, long now) {
         this.sent = true;
+        this.tries++;
         this.inARow++;
         this.sentAt = now;
         this.reason = why;
@@ -134,12 +177,12 @@ public class AutoRequeueListener {
         RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
         if (Recorder.isOn()) {
             Recorder.changed("requeueHeld", "", !settings.isEnabled() ? "off" : mc.currentScreen != null ? "screen"
-                    : this.sent ? "sent" : now - this.sentAt < MIN_GAP_MS ? "gap" : LobbyParties.get().isStarting(now) ? "starting"
+                    : this.sent ? "sent" : isTooSoon(now) ? "gap" : LobbyParties.get().isStarting(now) ? "starting"
                     : KnownNames.get().isLedByOther(SessionStats::isSelf) ? "not leader" : null);
         }
         // An open screen holds it back, or it would take away what is being typed
         if (!settings.isEnabled() || !TabStats.isActive() || mc.thePlayer == null || mc.currentScreen != null
-                || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)
+                || this.sent || isTooSoon(now) || LobbyParties.get().isStarting(now)
                 // Hypixel lets only the leader of a party queue
                 || KnownNames.get().isLedByOther(SessionStats::isSelf)) {
             return;
