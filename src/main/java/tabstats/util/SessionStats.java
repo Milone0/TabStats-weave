@@ -3,6 +3,7 @@ package tabstats.util;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.Minecraft;
 import tabstats.config.ModConfig;
+import tabstats.recorder.Recorder;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -217,6 +218,22 @@ public abstract class SessionStats {
         this.running = false;
     }
 
+    /** For the recording. */
+    public String describe() {
+        return (this.playing ? "playing" : "not playing") + (this.running ? ", running" : "") + (this.out ? ", out" : "")
+                + (this.lost ? ", lost" : "") + (this.unrated ? ", unrated" : "") + (this.leftLoss != null ? ", left with a loss" : "")
+                + (this.team == null ? "" : ", team " + this.team);
+    }
+
+    public String getGamemode() {
+        return this.gamemode;
+    }
+
+    /** The nick the player is known to have, or null. For the recording. */
+    public static String knownNick() {
+        return nick;
+    }
+
     /** Whether the game is known to go on. */
     boolean isRunning() {
         return this.running;
@@ -323,6 +340,7 @@ public abstract class SessionStats {
         if (!this.lost) {
             play();
         }
+        Recorder.write("count", "gamemode", this.gamemode, "result", result, "n", 1);
         this.counts.add(result, 1);
         this.game.add(new Counted(result, now));
         this.history.add(result, 1, now);
@@ -378,6 +396,7 @@ public abstract class SessionStats {
     }
 
     private void takeBack(Counted counted) {
+        Recorder.write("count", "gamemode", this.gamemode, "result", counted.result, "n", -1);
         /* A reset since then has cleared it from the session already. */
         if (this.counts.get(counted.result) > 0) {
             this.counts.add(counted.result, -1);
@@ -395,6 +414,7 @@ public abstract class SessionStats {
         }
         undoGame();
         this.unrated = true;
+        Recorder.write("unrated", "gamemode", this.gamemode);
         return true;
     }
 

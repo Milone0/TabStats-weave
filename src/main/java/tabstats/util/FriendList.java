@@ -1,5 +1,7 @@
 package tabstats.util;
 
+import tabstats.recorder.Recorder;
+
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -89,6 +91,7 @@ public final class FriendList {
         if (this.attempts >= MAX_ATTEMPTS) {
             this.done = true;
             this.waiting = false;
+            Recorder.write("friends", "is", "gave up");
             return null;
         }
 
@@ -96,6 +99,7 @@ public final class FriendList {
         this.waiting = true;
         this.requestedAt = now;
         this.requestedPage = this.nextPage;
+        Recorder.write("friends", "is", "asked", "page", this.nextPage, "attempt", this.attempts);
         return "/friend list " + this.nextPage;
     }
 
@@ -184,6 +188,14 @@ public final class FriendList {
             }
         }
 
+        if (inPage) {
+            Recorder.write("friends", "is", "page", "hidden", hidden, "next", this.nextPage, "done", this.done, "online", this.names);
+        }
         return hidden;
+    }
+
+    /** For the recording. */
+    public String describe() {
+        return this.names.size() + " online" + (this.done ? "" : ", not done") + ": " + this.names;
     }
 }

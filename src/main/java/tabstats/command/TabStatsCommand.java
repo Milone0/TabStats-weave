@@ -5,6 +5,7 @@ import tabstats.TabStats;
 import tabstats.listener.GuiOpenListener;
 import tabstats.playerapi.HPlayer;
 import tabstats.playerapi.StatWorld;
+import tabstats.recorder.RecordCommand;
 import tabstats.update.Updater;
 import tabstats.util.ChatColor;
 import tabstats.util.GameState;
@@ -46,6 +47,12 @@ public class TabStatsCommand extends Command {
                 return;
             case "update":
                 Updater.update();
+                return;
+            case "record":
+                RecordCommand.record(args);
+                return;
+            case "note":
+                RecordCommand.note(args);
                 return;
             default:
                 GuiOpenListener.requestGuiOpen();

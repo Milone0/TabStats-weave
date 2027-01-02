@@ -181,6 +181,11 @@ public final class KnownNames {
         return this.leader != null && !isSelf.test(this.leader);
     }
 
+    /** For the recording. */
+    public String describe() {
+        return "party " + this.party + ", leader " + this.leader + ", contacts " + this.contacts.keySet() + ", round " + this.round + ", last round " + this.lastRound;
+    }
+
     /** Takes over the party as the server listed it, its leader first; empty when there is none. */
     public void setParty(Collection<String> members) {
         this.party.clear();

@@ -3,6 +3,7 @@ package tabstats.playerapi.api;
 import tabstats.playerapi.api.stats.Stat;
 import tabstats.playerapi.api.stats.StatString;
 import tabstats.util.Handler;
+import tabstats.recorder.Recorder;
 
 import java.util.UUID;
 
@@ -70,6 +71,9 @@ public final class TagCell {
 
     private void apply(BlacklistTags.Tag tag) {
         this.stat.setValue(tag.getDisplayValue());
+        if (Recorder.isOn()) {
+            Recorder.changed("tag", this.playerName, BlacklistTags.describe(this.identity));
+        }
         BlacklistTags.announce(tag, this.playerName);
     }
 }

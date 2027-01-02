@@ -76,6 +76,13 @@ final class DeliveryMenu {
         return ChatColor.stripColor(text).replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
     }
 
+    /** For the recording. */
+    String describe() {
+        StringBuilder text = new StringBuilder();
+        this.items.forEach(item -> text.append(item.slot).append(": ").append(item.text).append('\n'));
+        return text.toString();
+    }
+
     /** The items come a moment after the menu itself. */
     boolean isEmpty() {
         return this.items.isEmpty();

@@ -17,6 +17,7 @@ import tabstats.util.KnownNames;
 import tabstats.util.LobbyParties;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
+import tabstats.recorder.Recorder;
 import tabstats.util.SessionStats;
 
 import java.util.List;
@@ -72,6 +73,9 @@ public class AutoRequeueListener {
             }
         }
         // Sent from this world: the lobby is still the one the reason was found in
+        if (this.reason != null && this.sent && now - this.sentAt >= FAILED_AFTER_MS) {
+            Recorder.changed("requeue", "failed", String.valueOf(this.sentAt));
+        }
         if (this.reason != null && (this.sent
                 ? now - this.sentAt >= FAILED_AFTER_MS && OwnChat.tell(ChatColor.RED + "Auto requeue failed: /requeue did not work.")
                 : now - this.enteredAt >= TELL_AFTER_MS && OwnChat.tell(this.reason))) {
@@ -108,6 +112,7 @@ public class AutoRequeueListener {
         if (!this.sent || this.reason == null || !KnownNames.isLeaderOnly(line)) {
             return false;
         }
+        Recorder.write("requeue", "refused", true);
         this.reason = null;
         return true;
     }
@@ -127,6 +132,11 @@ public class AutoRequeueListener {
     private void check(long now) {
         Minecraft mc = Minecraft.getMinecraft();
         RequeueSettings settings = ModConfig.getInstance().getRequeueSettings();
+        if (Recorder.isOn()) {
+            Recorder.changed("requeueHeld", "", !settings.isEnabled() ? "off" : mc.currentScreen != null ? "screen"
+                    : this.sent ? "sent" : now - this.sentAt < MIN_GAP_MS ? "gap" : LobbyParties.get().isStarting(now) ? "starting"
+                    : KnownNames.get().isLedByOther(SessionStats::isSelf) ? "not leader" : null);
+        }
         // An open screen holds it back, or it would take away what is being typed
         if (!settings.isEnabled() || !TabStats.isActive() || mc.thePlayer == null || mc.currentScreen != null
                 || this.sent || now - this.sentAt < MIN_GAP_MS || LobbyParties.get().isStarting(now)
@@ -146,12 +156,16 @@ public class AutoRequeueListener {
         }
 
         sending(found, now);
+        Recorder.write("requeue", "reason", found, "inARow", this.inARow);
         mc.thePlayer.sendChatMessage("/requeue");
     }
 
     private static String findReason(RequeueSettings settings, String gamemode) {
         String map = HypixelLocation.getMap();
         String why = settings.mapReason(gamemode, map, HypixelLocation.getMode());
+        if (Recorder.isOn()) {
+            Recorder.changed("map", "", map + ", " + HypixelLocation.getMode() + ": " + why);
+        }
         if (why != null) {
             return ChatColor.YELLOW + "RQ because of the map " + ChatColor.WHITE + map + ChatColor.GRAY + ": " + ChatColor.RED + why;
         }
@@ -171,6 +185,7 @@ public class AutoRequeueListener {
         }
         if (!this.restTold) {
             this.restTold = true;
+            Recorder.write("requeue", "rests", true, "inARow", this.inARow);
             OwnChat.tell(ChatColor.YELLOW + "Auto requeue left " + MAX_IN_A_ROW + " lobbies in a row and rests for a minute.");
         }
         return true;
@@ -189,6 +204,13 @@ public class AutoRequeueListener {
     /** The first player to get away from, or null. Whoever is still loading is looked at again later. */
     static ShoutPlayer findDodged(List<ShoutPlayer> players, String gamemode, RequeueSettings settings, Predicate<String> inParty) {
         for (ShoutPlayer player : players) {
+            if (Recorder.isOn()) {
+                Recorder.changed("dodge", player.getName(), !player.isLoaded() ? "loading" : player.isFailed() ? "failed"
+                        : (inParty.test(player.getName()) ? "party, " : "")
+                        + (settings.isDodged(gamemode, player.getNumbers(), player.isFlagged(), player.getTagKinds()) ? "yes" : "no")
+                        + ", met " + settings.dodgedStats(gamemode, player.getNumbers()) + ", tags " + player.getTagKinds()
+                        + ", flag " + player.describeFlag() + ", " + new java.util.TreeMap<>(player.getNumbers()));
+            }
             if (player.isLoaded() && !player.isFailed() && !inParty.test(player.getName())
                     && settings.isDodged(gamemode, player.getNumbers(), player.isFlagged(), player.getTagKinds())) {
                 return player;

@@ -18,6 +18,8 @@ import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
 import org.apache.http.protocol.HttpContext;
 
+import tabstats.recorder.Recorder;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -136,10 +138,22 @@ public final class Http {
 
     private static <T> T send(HttpUriRequest request, long deadlineMs, Reader<T> reader) throws IOException {
         ScheduledFuture<?> deadline = WATCHDOG.schedule(request::abort, deadlineMs, TimeUnit.MILLISECONDS);
+        long start = System.currentTimeMillis();
+        int status = 0;
+        String error = null;
         try (CloseableHttpResponse response = CLIENT.execute(request)) {
+            status = response.getStatusLine().getStatusCode();
             return reader.read(response);
+        } catch (IOException ex) {
+            error = ex.toString();
+            throw ex;
         } finally {
             deadline.cancel(false);
+            if (Recorder.isOn()) {
+                // Never the headers: they hold the API keys
+                Recorder.write("http", "url", request.getURI(), "status", status,
+                        "ms", System.currentTimeMillis() - start, "error", error);
+            }
         }
     }
 

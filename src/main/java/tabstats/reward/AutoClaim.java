@@ -16,6 +16,7 @@ import tabstats.util.ChatColor;
 import tabstats.util.Handler;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
+import tabstats.recorder.Recorder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -89,6 +90,7 @@ public final class AutoClaim {
 
         // Not for what the player clicks in the menu
         if (this.run != null && this.run.hasClickedDelivery() && line.trim().startsWith(RANK_TOO_LOW)) {
+            Recorder.write("claim", "is", "rank too low");
             tell(ChatColor.RED + "Your rank is not " + ModConfig.getInstance().getRank().getLabel()
                     + "? Choose the right one under /tabstats > Quality of Life > Auto Claim Reward.");
             this.run.stop();
@@ -103,6 +105,7 @@ public final class AutoClaim {
         }
         // For its book to be closed, also when the menu was not up to date and gave a used one
         this.lastLinkAt = now;
+        Recorder.write("claim", "is", "link", "known", known, "state", this.linkState, "run", this.run == null ? null : this.run.getState());
         if (known && this.linkState == LinkState.PICKED) {
             return;
         }
@@ -120,6 +123,12 @@ public final class AutoClaim {
         Handler.asExecutor(() -> {
             try {
                 RewardSite.Offer offer = this.site.load(link);
+                if (Recorder.isOn()) {
+                    List<String> cards = new ArrayList<>();
+                    offer.cards.forEach(card -> cards.add(card.describe()));
+                    Recorder.write("claim", "is", "cards", "cards", cards, "ad", offer.adMs,
+                            "ranking", ModConfig.getInstance().getRewardRanking().getOrder());
+                }
                 if (offer.adMs > 0L) {
                     // Players without a rank have to watch a video first. The wait is the same here
                     tell(ChatColor.GRAY + "Picking your reward in " + offer.adMs / 1000L + "s, when the video would be over.");
@@ -168,6 +177,7 @@ public final class AutoClaim {
     }
 
     private void picked(String link, boolean claimed) {
+        Recorder.write("claim", "is", claimed ? "picked" : "not picked");
         Handler.onClientThread(() -> {
             if (!link.equals(this.lastLink)) {
                 return;
@@ -200,6 +210,7 @@ public final class AutoClaim {
         }
         if (this.run != null) {
             this.run.tick(now);
+            Recorder.changed("deliveryState", "", this.run.getState().name());
             if (this.run.isOver()) {
                 finish();
             }
@@ -209,10 +220,13 @@ public final class AutoClaim {
             this.menuHandled = true;
             this.runWorld = mc.theWorld;
             this.run = new DeliveryRun(new Menu(), ModConfig.getInstance().getRank(), now);
+            Recorder.write("delivery", "is", "begins", "rank", ModConfig.getInstance().getRank());
         }
     }
 
     private void finish() {
+        Recorder.write("delivery", "is", "over", "state", this.run.getState(), "all", this.run.wasAllClaimed(),
+                "next", this.run.getNextRewards(), "missing", this.run.isMenuMissing());
         if (this.run.wasAllClaimed()) {
             String next = this.run.getNextRewards();
             OwnChat.tell(ChatColor.GREEN + "All rewards for " + ModConfig.getInstance().getRank().getLabel()
@@ -264,6 +278,9 @@ public final class AutoClaim {
                     menu.add(slot, stack.getDisplayName(), lore(stack));
                 }
             }
+            if (Recorder.isOn()) {
+                Recorder.changed("deliveryMenu", "", menu.describe());
+            }
             return menu;
         }
 
@@ -286,6 +303,7 @@ public final class AutoClaim {
             if (chest != null) {
                 AutoClaim.this.closedByServer = false;
                 this.clickedWindow = chest.windowId;
+                Recorder.write("delivery", "is", "click", "slot", slot);
                 mc.playerController.windowClick(chest.windowId, slot, 0, 0, mc.thePlayer);
             }
         }
@@ -302,6 +320,7 @@ public final class AutoClaim {
             if (mc.currentScreen != null) {
                 return false;
             }
+            Recorder.write("delivery", "is", "reopens");
             mc.thePlayer.sendChatMessage("/delivery");
             return true;
         }

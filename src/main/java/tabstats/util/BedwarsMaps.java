@@ -140,6 +140,12 @@ public final class BedwarsMaps {
         return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
     }
 
+    /** For the recording. */
+    public static String describe() {
+        Known now = known;
+        return now.maps.names().size() + " maps, slow " + new java.util.TreeSet<>(now.slow) + ", in solo " + new java.util.TreeSet<>(now.slowInSolo);
+    }
+
     /** Back to the maps the mod brings along. */
     static synchronized void reset() {
         known = new Known(BUILT_IN, SLOW, SLOW_IN_SOLO);

@@ -1,6 +1,7 @@
 package tabstats.util;
 
 import net.minecraft.client.Minecraft;
+import tabstats.recorder.Recorder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -104,6 +105,7 @@ public final class PartyTracker {
         closingDividerDue = false;
         typed = false;
         requestedAt = System.currentTimeMillis();
+        Recorder.write("partyAsk");
         return true;
     }
 
@@ -187,6 +189,7 @@ public final class PartyTracker {
         requestedAt = 0L;
 
         List<String> result = members == null ? new ArrayList<>() : members;
+        Recorder.write("partyAnswer", "members", result, "error", error, "typed", typed);
         if (error == null || NOT_IN_PARTY.equals(error)) {
             // Its lines are hidden, so KnownNames does not read them in the chat
             KnownNames.get().setParty(result);

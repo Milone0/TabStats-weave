@@ -279,6 +279,12 @@ public final class LobbyParties {
         return (this.ownPresumed ? 0 : 1) + this.ownParty.size() - this.ownAway.size();
     }
 
+    /** For the recording. */
+    public String describe() {
+        return (this.waiting ? "waiting" : "none") + (this.startsAt == 0L ? "" : ", starts at " + this.startsAt) + ", players " + this.players
+                + ", own party " + this.ownParty + (this.ownPresumed ? " presumed" : "") + ", readable " + this.joined + ", groups " + this.changes;
+    }
+
     /** Whether the client sits in a pre-game lobby, as its join lines or countdown tell. */
     public boolean isWaiting() {
         return this.waiting;

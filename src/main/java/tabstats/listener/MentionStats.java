@@ -5,6 +5,7 @@ import tabstats.config.ModConfig;
 import tabstats.util.Gamemodes;
 import tabstats.util.Handler;
 import tabstats.util.HypixelLocation;
+import tabstats.recorder.Recorder;
 import tabstats.util.SessionStats;
 
 import java.util.HashMap;
@@ -32,7 +33,12 @@ final class MentionStats {
 
         String gamemode = Gamemodes.resolveCurrent();
         GameStatsCommand command = GameStatsCommand.of(gamemode);
-        if (command == null || !SessionStats.isMentioned(message) || !isDue(gamemode, sender, now)) {
+        if (command == null || !SessionStats.isMentioned(message)) {
+            return;
+        }
+        boolean due = isDue(gamemode, sender, now);
+        Recorder.write("mention", "name", sender, "gamemode", gamemode, "shown", due, "text", message);
+        if (!due) {
             return;
         }
 

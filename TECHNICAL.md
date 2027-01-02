@@ -1049,8 +1049,35 @@ themselves that in the game:
 | Tab renders, all stats empty | game log for `[TabStats]` lines (rejected key, throttling, give-ups); `api.hypixel.net` reachable | API layer, not the loader |
 | `NoClassDefFoundError: com/google/gson/...` | §7 | a runtime library vanished from Lunar's classpath |
 
-**Finding bugs in how a game is read:** `debug/recorder.patch` adds `/ts record`, which writes down what the server sent and
-what the mod made of it. It is not part of a release; how to put it in and take it out again is at the top of the file.
+**Finding bugs in how a game is read:** `/ts record` writes down what the server sent and what the mod made of it. It is in
+every release but off, and starts only after a warning and `/ts record confirm`. `/ts record` again stops it, and
+`/ts note <text>` marks a moment in it, for example when something was wrong.
+
+It writes to `tabstats/recordings/<start>.jsonl` next to `config.json`. It goes on over
+restarts until it is switched off, with a new file of up to 500 MB each time; a full one ends it. Old files are not deleted. One JSON object a line, `t` the time and `k` the kind:
+
+- what the server sent: `chat` with its colours, `title`, `hotbar`, `sidebar`, `tab`/`untab`, `positions`
+  once a second while a game runs, `block` for beds and obsidian (client changes as well as other blocks are left out)
+- what the mod made of it: `game`, `where`, `count` (n is -1 when taken back), `unrated`, `ownBed`, `bed`
+  with its owner, `own` chat lines, `http` without headers and tokens, `problem` for every warning in the log
+- where the stats came from: `load` per player, `source` when one failed, `detour` while the other source goes first, `tag`, `info`
+  for what the log has besides warnings
+- what the mod knows, whenever it changed: `settings`, `session` (per gamemode: playing, out, lost ...), `nick`, `ownTeam`, `lobby`,
+  `names` (party, contacts, rounds), `friendList`, `maps`, `screen`
+- names: `reveal` for players known from the chat, `hidden` for an answer kept out of the chat (right after its `chat` line),
+  `partyAsk`/`partyAnswer`, `friends` per page, `mention`, `complete` for every Tab with what was typed
+- auto requeue: `map` and `dodge` with the verdict on the map and on each player, `requeueHeld` with what holds it back, `requeue`
+  when it acts, rests, fails or is refused
+- auto claim: `deliveryMenu` with all items, `deliveryState`, `delivery` for what it does there, `claim` for link, cards and pick
+- `world` at the start of each world, with the account, the version and what is switched on; `dropped` for lines lost, `full` at the
+  end of a file that got too large
+- what the player sent (`sent`) and their remarks (`note`)
+
+The files hold private messages and are never sent anywhere. API keys and the ids of reward links are left out.
+
+Everything that makes it up is in `tabstats.recorder`. The rest of the mod only has single calls of `Recorder`, which do
+nothing while it is off, and some `describe()` methods marked "For the recording". To take it out, delete the package with
+its tests: the compiler then names every call that is left. Besides those there are `isRecording`/`RECORD` in the config.
 
 **Getting FML/Lunar debug output** — relevant only if you go back to investigating the
 Forge path. Lunar passes `-Dlog4j.configurationFile=<profileLogs>/config.xml` and

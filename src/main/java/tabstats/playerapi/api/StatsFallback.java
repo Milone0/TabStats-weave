@@ -11,6 +11,7 @@ import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
 import tabstats.playerapi.exception.UnreachableException;
 import tabstats.util.Log;
+import tabstats.recorder.Recorder;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -52,6 +53,7 @@ final class StatsFallback {
         boolean detour = isUnreachable(chosen) && !isUnreachable(other);
         StatsSource first = detour ? other : chosen;
         StatsSource second = detour ? chosen : other;
+        Recorder.changed("detour", "", detour ? first + " first" : null);
 
         Exception firstError;
         try {
@@ -88,6 +90,7 @@ final class StatsFallback {
     /** Hands the failure back when the other source is worth asking, and throws it when it settles the matter. */
     private Exception failed(StatsSource source, StatsSource chosen, Exception ex)
             throws PlayerNullException, ApiRequestException, BadJsonException {
+        Recorder.write("source", "name", source, "chosen", chosen, "final", isFinal(ex, source == chosen), "error", ex);
         if (isFinal(ex, source == chosen)) {
             throw rethrow(ex);
         }

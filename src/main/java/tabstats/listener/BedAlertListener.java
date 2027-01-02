@@ -19,6 +19,8 @@ import tabstats.util.GameState;
 import tabstats.util.GameTeams;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
+import tabstats.recorder.Recorder;
+import tabstats.recorder.RecorderListener;
 import tabstats.util.RespawnWatch;
 
 import java.util.LinkedHashMap;
@@ -104,6 +106,9 @@ public class BedAlertListener {
         // Also while the alert is off, or switching it on later would find somebody else's bed
         BlockPos bed = this.bedWatch.update(now,
                 () -> respawning ? null : nearestBed(mc.theWorld, new BlockPos(mc.thePlayer)), pos -> isBroken(mc.theWorld, pos, this.saidBroken));
+        if (Recorder.isOn()) {
+            Recorder.changed("ownBed", "", bed == null ? null : RecorderListener.text(bed));
+        }
         if (bed == null || !ModConfig.getInstance().isBedAlertEnabled()) {
             this.tracker.reset();
             return;

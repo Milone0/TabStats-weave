@@ -11,6 +11,7 @@ import tabstats.playerapi.exception.PlayerCooldownException;
 import tabstats.playerapi.exception.PlayerNullException;
 import tabstats.util.ChatColor;
 import tabstats.util.Log;
+import tabstats.recorder.Recorder;
 import com.google.gson.JsonObject;
 
 import java.nio.charset.StandardCharsets;
@@ -315,6 +316,7 @@ public class StatWorld {
                 this.v2Hits.incrementAndGet();
             }
             if (isOlderThanShown(hPlayer)) {
+                recordLoad(load, "older than shown", hPlayer.getCachedAt());
                 if (this.environment.isHypixelChosen()) {
                     waitOut(load, LIVE_RETRY_MS);
                 } else {
@@ -369,6 +371,7 @@ public class StatWorld {
     private void askForTag(Load load) {
         if (!load.tagAsked) {
             load.tagAsked = true;
+            recordLoad(load, "tag asked ahead", 0L);
             this.environment.lookUpTag(load.uuid, load.playerName);
         }
     }
@@ -399,7 +402,12 @@ public class StatWorld {
         resume(load, delayMs, load.attempt);
     }
 
+    private static void recordLoad(Load load, String result, long number) {
+        Recorder.write("load", "name", load.playerName, "uuid", load.uuid, "is", result, "cachedAt", number == 0L ? null : number);
+    }
+
     private void resume(Load load, long delayMs, int nextAttempt) {
+        Recorder.write("load", "name", load.playerName, "uuid", load.uuid, "is", "again", "in", delayMs, "attempt", nextAttempt);
         if (this.loads.pause(load)) {
             // The source or a key changed meanwhile, so whatever there was to wait for may be gone
             load.attempt = 0;
@@ -487,6 +495,7 @@ public class StatWorld {
         try {
             profile = this.environment.lookUpName(name);
         } finally {
+            Recorder.write("reveal", "name", name, "is", profile.failed() ? "lookup failed" : profile.exists() ? "account" : "no account");
             if (!profile.failed()) {
                 finishReveal(key, lookup, revealed(name, key, profile));
             } else if (retryLater(key, lookup)) {
@@ -545,6 +554,7 @@ public class StatWorld {
         synchronized (this.chatRevealed) {
             for (Map.Entry<String, ChatRevealedPlayer> entry : this.chatRevealed.entrySet()) {
                 if (uuid.equals(entry.getValue().getUuid())) {
+                    Recorder.write("reveal", "name", entry.getValue().getName(), "is", "never on Hypixel");
                     entry.setValue(nick(entry.getValue().getName(), entry.getKey()));
                     return true;
                 }
@@ -566,6 +576,7 @@ public class StatWorld {
 
     void addRevealed(String key, ChatRevealedPlayer player) {
         this.chatRevealed.put(key, player);
+        Recorder.write("reveal", "name", player.getName(), "uuid", player.getUuid(), "is", player.hasRealProfile() ? "shown" : "nick");
     }
 
     /** Drops a chat reveal again, for when the server announces that the player left. */
@@ -576,7 +587,9 @@ public class StatWorld {
 
         String key = name.trim().toLowerCase(Locale.ROOT);
         synchronized (this.chatRevealed) {
-            this.chatRevealed.remove(key);
+            if (this.chatRevealed.remove(key) != null) {
+                Recorder.write("reveal", "name", name, "is", "gone");
+            }
             this.chatLookups.remove(key);
         }
     }
@@ -649,6 +662,7 @@ public class StatWorld {
      * registered here, so a name never points at a player that is still being fetched.
      */
     private void cachePlayer(Load load, HPlayer player, String... aliases) {
+        recordLoad(load, player.hasGameData() ? "stats" : "no stats", player.isFromCache() ? player.getCachedAt() : 0L);
         this.addPlayer(load.uuid, player);
         for (String alias : aliases) {
             registerAlias(player, alias);

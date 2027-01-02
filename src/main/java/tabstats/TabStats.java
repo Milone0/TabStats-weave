@@ -16,6 +16,7 @@ import tabstats.listener.GameOverlayListener;
 import tabstats.listener.GuiOpenListener;
 import tabstats.listener.InputListener;
 import tabstats.listener.NameCompletionListener;
+import tabstats.recorder.RecorderListener;
 import tabstats.playerapi.WorldLoader;
 import tabstats.playerapi.api.BedwarsMapPage;
 import tabstats.util.HypixelServer;
@@ -43,7 +44,7 @@ public class TabStats {
         this.statWorld = new WorldLoader();
         this.gameOverlayListener = new GameOverlayListener();
         // They are called in this order, and the ChatListener keeps the GameState that the others read
-        this.registerListeners(new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
+        this.registerListeners(new RecorderListener(), new ChatListener(), statWorld, gameOverlayListener, new GuiOpenListener(),
                 new InputListener(), new AutoShoutListener(), new BedAlertListener(),
                 new ObsidianAlertListener(), new EncounterListener(), new AutoClaimListener(),
                 new NameCompletionListener(), new AutoRequeueListener());

@@ -32,6 +32,7 @@ import tabstats.util.Log;
 import tabstats.util.OwnChat;
 import tabstats.util.ChatColor;
 import tabstats.util.PartyTracker;
+import tabstats.recorder.Recorder;
 import tabstats.util.SessionStats;
 import tabstats.util.SummaryBanner;
 import tabstats.util.TabList;
@@ -178,6 +179,7 @@ public class ChatListener {
 
         /* A /locraw answer: never shown, unless the player typed the command themselves. */
         if (HypixelLocation.handleChatMessage(message.getUnformattedText())) {
+            Recorder.write("hidden", "by", "locraw");
             event.setCancelled(true);
             return;
         }
@@ -185,12 +187,14 @@ public class ChatListener {
         /* Same for the pages of the /friend list. */
         if (HypixelServer.isOnHypixel()
                 && FriendList.get().handleChatMessage(ChatColor.stripColor(message.getUnformattedText()), System.currentTimeMillis())) {
+            Recorder.write("hidden", "by", "friends");
             event.setCancelled(true);
             return;
         }
 
         /* Same for the answer to the /party list that the stat commands send. */
         if (PartyTracker.handleChatMessage(message.getFormattedText())) {
+            Recorder.write("hidden", "by", "party");
             event.setCancelled(true);
             return;
         }
@@ -262,6 +266,7 @@ public class ChatListener {
             if (!HypixelLocation.inLobby()) {
                 // Just joined, and not known yet: it may be the pre-game lobby of one
                 this.heldNames.hold(name, GameState.get().getWorldId());
+                Recorder.write("reveal", "name", name, "is", "held");
             }
             return;
         }

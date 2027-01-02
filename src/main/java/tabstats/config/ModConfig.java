@@ -45,6 +45,7 @@ import static tabstats.config.ModConfigNames.NAME_COMPLETION;
 import static tabstats.config.ModConfigNames.NICKS;
 import static tabstats.config.ModConfigNames.OBSIDIAN_ALERT;
 import static tabstats.config.ModConfigNames.RANK;
+import static tabstats.config.ModConfigNames.RECORD;
 import static tabstats.config.ModConfigNames.RENDER_HEADER_FOOTER;
 import static tabstats.config.ModConfigNames.REWARD_RANKING;
 import static tabstats.config.ModConfigNames.SHOUT;
@@ -88,6 +89,7 @@ public class ModConfig {
     private final RewardRanking rewardRanking = new RewardRanking();
     /** The nick each account was last seen under, by its UUID. */
     private final Map<String, String> nicks = new ConcurrentHashMap<>();
+    private volatile boolean recording;
     private volatile StatsSource statsSource = StatsSource.BORDIC;
     private final StatColumnLayout statColumns = new StatColumnLayout();
     private final ShoutSettings shoutSettings = new ShoutSettings();
@@ -328,6 +330,15 @@ public class ModConfig {
         }
     }
 
+    /** Whether everything is written to a file, to look for bugs in it. */
+    public boolean isRecording() {
+        return this.recording;
+    }
+
+    public void setRecording(boolean value) {
+        this.recording = value;
+    }
+
     /**
      * Where stats come from. Hypixel only while a key is set - picking it requires one Hypixel
      * accepted, and a key that is cleared or rejected later hands back to Bordic.
@@ -486,6 +497,7 @@ public class ModConfig {
         map.put(RANK.toString(), this.rank == null ? "" : this.rank.name());
         map.put(REWARD_RANKING.toString(), this.rewardRanking.toSerializable());
         map.put(NICKS.toString(), new TreeMap<>(this.nicks));
+        map.put(RECORD.toString(), this.recording);
         map.put(STATS_SOURCE.toString(), this.statsSource.configValue());
         map.put(APIKEY.toString(), this.apiKey == null ? "" : this.apiKey); // Use the internal field, not getApiKey()
         map.put(URCHIN_API_KEY.toString(), this.urchinApiKey == null ? "" : this.urchinApiKey);
@@ -579,6 +591,7 @@ public class ModConfig {
         JsonElement ranking = config == null ? null : config.get(REWARD_RANKING.toString());
         rewardRanking.loadFrom(ranking != null && ranking.isJsonArray() ? ranking.getAsJsonArray() : null);
         loadNicks(getJsonObject(config, NICKS));
+        recording = getBoolean(config, RECORD, false);
         StatsSource storedSource = StatsSource.fromConfig(getString(config, STATS_SOURCE));
         /*
          * A config from before there was a choice: whoever already had a key kept using Hypixel,

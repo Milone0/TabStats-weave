@@ -5,6 +5,7 @@ import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
+import tabstats.recorder.Recorder;
 import tabstats.util.Reflect;
 
 import java.lang.reflect.Field;
@@ -167,6 +168,7 @@ public final class NameCompletionField extends GuiTextField {
         } else if (super.getCursorPosition() != getText().length()) {
             return;
         }
+        Recorder.write("complete", "typed", getText(), "found", this.found, "was", this.shown);
         if (!this.found.isEmpty()) {
             this.shown = (this.shown + 1) % this.found.size();
             super.setText(this.before + this.found.get(this.shown));

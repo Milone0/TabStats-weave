@@ -22,6 +22,8 @@ import tabstats.util.GameTeams;
 import tabstats.util.Log;
 import tabstats.util.ObsidianWatch;
 import tabstats.util.OwnChat;
+import tabstats.recorder.Recorder;
+import tabstats.recorder.RecorderListener;
 import tabstats.util.RespawnWatch;
 import tabstats.util.SessionStats;
 import tabstats.util.TeamBeds;
@@ -324,11 +326,14 @@ public class ObsidianAlertListener {
             }
 
             lookAround(mc.theWorld, bed, sawStart && early);
+            String owner = this.owners.ownerOf(bed, byExclusion);
+            if (Recorder.isOn()) {
+                Recorder.changed("bed", RecorderListener.text(bed), owner);
+            }
             if (!alertOn) {
                 continue;
             }
 
-            String owner = this.owners.ownerOf(bed, byExclusion);
             if (owner == null && !sawStart && this.owners.isBedSought(ownTeam)) {
                 // Back in a running game, this may be the player's own bed until they respawned at theirs
                 continue;
