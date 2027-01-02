@@ -44,8 +44,8 @@ public final class RecordCommand {
             default:
                 config.setRecording(false);
                 config.save();
-                OwnChat.tell(ChatColor.GRAY + "Recording stopped. The file is in " + ChatColor.WHITE + "tabstats/recordings"
-                        + ChatColor.GRAY + ".");
+                OwnChat.tell(ChatColor.GRAY + "Recording stopped. The file is in " + ChatColor.WHITE + ".tabstats/recordings"
+                        + ChatColor.GRAY + " in your user folder.");
         }
     }
 
@@ -62,8 +62,8 @@ public final class RecordCommand {
         OwnChat.tell(ChatColor.RED + "Recording is for finding bugs. Please read this first:");
         line("It writes what happens on Hypixel to a file: the " + ChatColor.WHITE + "whole chat, private messages included"
                 + ChatColor.GRAY + ", what you send, player names and positions, and what TabStats makes of it.");
-        line("The file stays on your computer, in " + ChatColor.WHITE + "tabstats/recordings" + ChatColor.GRAY
-                + ". TabStats never sends it anywhere. Think twice before you pass it on.");
+        line("The file stays on your computer, in " + ChatColor.WHITE + ".tabstats/recordings" + ChatColor.GRAY
+                + " in your user folder. TabStats never sends it anywhere. Think twice before you pass it on.");
         line("It goes on after a restart, up to " + Recorder.MAX_BYTES / (1024 * 1024) + " MB a file, until you type "
                 + ChatColor.WHITE + "/ts record" + ChatColor.GRAY + " again.");
         OwnChat.tell(ChatColor.YELLOW + "To start, type " + ChatColor.WHITE + "/ts record " + CONFIRM

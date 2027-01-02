@@ -7,7 +7,6 @@ import tabstats.util.Handler;
 import tabstats.util.Log;
 import tabstats.util.OwnChat;
 import tabstats.util.PlayerNames;
-import net.minecraft.client.Minecraft;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -121,7 +120,7 @@ public class ModConfig {
     private ModConfig() {
     }
 
-    /** A config kept in {@code configFile} rather than in the game folder, for the tests. */
+    /** A config kept in {@code configFile} rather than in {@code ~/.tabstats}, for the tests. */
     ModConfig(File configFile) {
         this.configFile = configFile;
     }
@@ -665,25 +664,13 @@ public class ModConfig {
         return values;
     }
 
+    /** In {@code ~/.tabstats}. The histories and recordings are in the same folder. */
     public File getFile() {
         if (configFile != null) {
             return configFile;
         }
 
-        File folder = null;
-        try {
-            Minecraft mc = Minecraft.getMinecraft();
-            if (mc != null && mc.mcDataDir != null) {
-                folder = new File(mc.mcDataDir, "tabstats");
-            }
-        } catch (Throwable ignored) {
-            // ignored - we'll fall back to user home .minecraft
-        }
-
-        if (folder == null) {
-            folder = new File(System.getProperty("user.home") + File.separator + ".minecraft", "tabstats");
-        }
-
+        File folder = new File(System.getProperty("user.home"), ".tabstats");
         if (!folder.exists()) {
             folder.mkdirs();
         }

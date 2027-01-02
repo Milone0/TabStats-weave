@@ -846,11 +846,8 @@ mod was full of code that assumed otherwise:
 - `GameOverlayListener`, `WorldLoader` and `InputListener` each had
   `private final Minecraft mc = Minecraft.getMinecraft();` as a **field initialiser**
 - `GameOverlayListener`'s constructor calls `new StatsTab(this.mc, this.mc.ingameGUI)`
-- `ModConfig.getFile()` reads `mc.mcDataDir`, and *caches* the result — called too early it
-  would silently and permanently fall back to `~/.minecraft/tabstats`
 
-Constructing any of it earlier therefore NPEs, or worse, quietly writes the config to
-the wrong place. So nothing of the mod runs before the hook at the end of `Minecraft.startGame()`, which is the
+Constructing any of it earlier therefore NPEs. So nothing of the mod runs before the hook at the end of `Minecraft.startGame()`, which is the
 equivalent of Forge's `FMLInitializationEvent`. It calls `TabStats.start()`:
 
 ```java
@@ -940,7 +937,9 @@ runs only the tests. If `java` is not on your `PATH`, run
 | `~/.lunarclient/profiles/1.8/logs/config.xml` | log4j config — **regenerated every launch** |
 | `~/.lunarclient/db/profiles.db` | SQLite; per-profile `jvm_arguments` column |
 | `~/.lunarclient/settings/launcher.json` | `settings.jvmArgs` (global), `settings.advancedMode` |
-| `%APPDATA%/.minecraft/tabstats/config.json` | mod settings and API keys, plaintext |
+| `~/.tabstats/config.json` | mod settings and API keys, plaintext. Up to 2.0.0 it was in `tabstats` in the game folder, and is not taken over from there |
+| `~/.tabstats/<gamemode>-history-<uuid>.json` | the counted results of an account |
+| `~/.tabstats/recordings/` | what `/ts record` wrote |
 
 **A locked `config.json`** (a virus scanner, a cloud sync) costs nothing. If it cannot be read at the
 start, even after a few tries, the mod runs on defaults, tries again every 5 s and writes nothing until
@@ -1053,7 +1052,7 @@ themselves that in the game:
 every release but off, and starts only after a warning and `/ts record confirm`. `/ts record` again stops it, and
 `/ts note <text>` marks a moment in it, for example when something was wrong.
 
-It writes to `tabstats/recordings/<start>.jsonl` next to `config.json`. It goes on over
+It writes to `~/.tabstats/recordings/<start>.jsonl`. It goes on over
 restarts until it is switched off, with a new file of up to 500 MB each time; a full one ends it. Old files are not deleted. One JSON object a line, `t` the time and `k` the kind:
 
 - what the server sent: `chat` with its colours, `title`, `hotbar`, `sidebar`, `tab`/`untab`, `positions`

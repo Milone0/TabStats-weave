@@ -253,8 +253,7 @@ button beside it turns it on or off, and whatever is on is written green.
   Mojang to find the player, and to [playerdb.co](https://playerdb.co) if Mojang does not answer.
 - At every start the mod loads the Bed Wars maps from [jaayminecraft.github.io](https://jaayminecraft.github.io/bedwars/). Nothing
   about you or other players is sent along.
-- Settings and keys are stored in `tabstats/config.json` in the game folder (`%APPDATA%\.minecraft` on Windows,
-  `~/Library/Application Support/minecraft` on macOS), in plain text.
+- Settings and keys are stored in `.tabstats/config.json` in your user folder, in plain text.
 
 </details>
 
