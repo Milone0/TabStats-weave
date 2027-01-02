@@ -2,6 +2,8 @@
 
 Hypixel stats directly in your 1.8.9 tablist: Bedwars, Duels and Skywars.
 
+![The tab list in a Bed Wars game, with a column for each stat](docs/tab.png)
+
 This is a port of [DirectivesMods/TabStats](https://github.com/DirectivesMods/TabStats) 1.3.0
 from Forge to **Lunar Client 1.8.9**. Upstream closes its README with *"This does not work on
 Lunar"*. Here it does, and without a mod loader: TabStats is one jar that starts together with the game.
