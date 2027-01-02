@@ -47,8 +47,6 @@ To update TabStats later, type `/ts update` in game, or run the installer again.
 - adds it to every Lunar 1.8.9 profile (the `-javaagent` JVM argument) and keeps your other
   arguments. If a profile is set to Forge, it switches it back to the Lunar loader, because
   TabStats does not run on Forge
-- cleans up after TabStats 1.7 and older, which needed Weave Loader: it deletes the old jars from
-  `~/.weave/mods` and takes Weave out of the JVM arguments. If you have other mods for Weave, Weave stays
 - backs up Lunar's profile list first, as `~/.lunarclient/db/profiles.db.tabstats-<date>`
 
 It needs nothing installed besides Lunar: it uses only what Windows or macOS ship with.
@@ -68,7 +66,7 @@ It needs nothing installed besides Lunar: it uses only what Windows or macOS shi
 **1. Get the jar.** Download the `TabStats-weave-*.jar` from the
 [latest release](https://github.com/Milone0/TabStats-weave/releases/latest) and put it somewhere
 permanent, for example as `.tabstats/TabStats.jar` in your user folder. Lunar uses this exact path on
-every launch. If you had TabStats 1.7 or older, delete its jar from `.weave/mods/1.8.9`.
+every launch.
 
 **2. Add it to Lunar.** In the Lunar launcher:
 
@@ -83,7 +81,7 @@ every launch. If you had TabStats 1.7 or older, delete its jar from `.weave/mods
 ```
 
 Use forward slashes. The path must not contain spaces, because the launcher splits the
-field on spaces. If Weave Loader stands there only because of TabStats, remove it.
+field on spaces.
 
 **3. Launch** version 1.8.9 with the module set to **Lunar**, not Forge.
 

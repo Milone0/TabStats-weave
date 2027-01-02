@@ -958,9 +958,8 @@ keeps whatever permissions it has.
 PowerShell script below its `#ps-start` line. It writes `profiles.jvm_arguments` through
 `winsqlite3.dll`, which ships with Windows 10 and 11, so it needs nothing installed. It
 changes only rows with `game_version = '1.8.9'`. In each row it drops every `-javaagent:`
-token naming a jar with "tabstats" or "weave" in its name, then appends its own. Quotes are read the way the launcher
-reads them: around an argument, or behind `=` and `:`. Weave
-stays if its mods folder (or `1.8.9` in it) has a jar that is not TabStats; `-Dweave.mods.directory` is respected.
+token naming a jar with "tabstats" in its name, then appends its own. Quotes are read the way the launcher
+reads them: around an argument, or behind `=` and `:`. It knows nothing of Weave and of TabStats up to 1.7, which ran on it.
 A profile without arguments of its own (`NULL`) uses the global ones of `launcher.json`, `settings.jvmArgs`, until it gets
 some. So those are copied into it, or they would be lost. A row whose
 `lunar_module` is Forge is set back to `lunar`. Advanced Mode is left alone: the launcher
@@ -978,10 +977,8 @@ lies in the folder is run. The TabStats jar comes from the latest GitHub release
 `digest` the API reports. If a `TabStats-*.jar` lies next to the installer, it asks which of the
 two to install - Enter takes the release, so an old jar left in the downloads folder does not
 downgrade anyone by accident. Without such a jar, or with `TABSTATS_NO_PAUSE` set, it asks
-nothing; if GitHub cannot be reached it takes the local jar and says so. A jar without the Launcher, so one
-up to 1.7, is turned down. **So the installers must not get to `main` before a release with the agent is out**, or nobody can install.
-The jar is copied as `TabStats.jar.new` first, and a waiting `.update` is deleted before it takes its name. The old
-TabStats jars of Weave go last, once the profiles are changed. Releases carry only the jar: the README links the installer
+nothing; if GitHub cannot be reached it takes the local jar and says so.
+The jar is copied as `TabStats.jar.new` first, and a waiting `.update` is deleted before it takes its name. Releases carry only the jar: the README links the installer
 straight from `main` (`raw/main/installer/Install-TabStats.bat`), so one link always serves
 the newest installer. `.gitattributes` keeps `*.bat` byte-for-byte (`-text`), so that download
 has the CRLF line endings it was tested with.

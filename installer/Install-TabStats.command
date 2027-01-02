@@ -2,7 +2,7 @@
 # TabStats installer for Lunar Client 1.8.9 (macOS).
 # Run it in Terminal:  bash ~/Downloads/Install-TabStats.command
 # It installs TabStats and sets Lunar's JVM argument; run it again to update.
-# Written for the bash 3.2 and the tools macOS ships: curl, shasum, sqlite3, osascript, unzip.
+# Written for the bash 3.2 and the tools macOS ships: curl, shasum, sqlite3, osascript.
 
 set -u
 set -f            # no globbing when JVM arguments are split on spaces
@@ -14,7 +14,6 @@ ReleaseApi='https://api.github.com/repos/Milone0/TabStats-weave/releases/latest'
 UserHome="$HOME"
 LunarDb="$UserHome/.lunarclient/db/profiles.db"
 InstallDir="$UserHome/.tabstats"
-WeaveMods="$UserHome/.weave/mods"
 
 # The folder this file is in; empty when it is piped into bash.
 Here=''
@@ -116,7 +115,7 @@ lunar_running() {
 
 printf '%sTabStats installer for Lunar Client %s%s\n' "$Bold" "$McVersion" "$Off"
 [ "$(uname -s)" = 'Darwin' ] || fail 'This installer is for macOS. On Windows, use Install-TabStats.bat.'
-for tool in curl shasum sqlite3 osascript unzip; do
+for tool in curl shasum sqlite3 osascript; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing; it ships with macOS."
 done
 
@@ -186,10 +185,6 @@ else
     done_ "Downloaded $modName ($(json "$Tmp/release.json" 'd.tag_name'))"
 fi
 
-# Up to 1.7 TabStats was a mod for Weave Loader, which Lunar cannot start by itself.
-unzip -l "$modJar" 'tabstats/agent/Launcher.class' >/dev/null 2>&1 \
-    || fail "$modName is an older TabStats that needs Weave Loader. This installer is for newer ones."
-
 # 3. One jar, always under the same name, as that is in Lunar's settings.
 step '[3/4] Installing TabStats'
 # Lunar splits the JVM arguments on spaces, so the jar's path must not contain one.
@@ -210,29 +205,6 @@ done_ "Installed $modName to $target"
 
 # 4. The JVM argument, per 1.8.9 profile so other versions start without TabStats.
 step '[4/4] Adding TabStats to Lunar'
-# TabStats used to be a mod for Weave. Weave goes, unless the user has other mods for it.
-oldJars=()
-keepWeave=''
-modFolders="$WeaveMods"
-while IFS="$Sep" read -r id name jvm module; do
-    split_args "$jvm"
-    for token in ${argValues[@]+"${argValues[@]}"}; do
-        case "$token" in -Dweave.mods.directory=?*) modFolders="$modFolders
-${token#*=}" ;; esac
-    done
-done <<< "$profiles"
-set +f
-while IFS= read -r folder; do
-    [ -n "$folder" ] || continue
-    for jar in "$folder"/*.jar "$folder/$McVersion"/*.jar; do
-        [ -f "$jar" ] || continue
-        case "$(lower "$(basename "$jar")")" in
-            tabstats*) oldJars+=("$jar") ;;
-            *) keepWeave=1 ;;
-        esac
-    done
-done <<< "$modFolders"
-set -f
 lunar_running && fail 'Lunar Client was started meanwhile. Quit it and run this again.'
 stamp="$(date +%Y%m%d-%H%M%S)"
 for suffix in '' '-wal' '-shm'; do
@@ -241,10 +213,8 @@ for suffix in '' '-wal' '-shm'; do
     fi
 done
 
-# Keep the user's own arguments; replace any TabStats or Weave agent, whatever version or path.
-replaced='tabstats|weave'
-[ -z "$keepWeave" ] || replaced='tabstats'
-agentRe='^-javaagent:(.*[/\\])?[^/\\]*('"$replaced"')[^/\\]*\.jar(=.*)?$'
+# Keep the user's own arguments; replace any TabStats agent, whatever path.
+agentRe='^-javaagent:(.*[/\\])?[^/\\]*tabstats[^/\\]*\.jar(=.*)?$'
 sql="BEGIN IMMEDIATE;"
 report=''
 while IFS="$Sep" read -r id name jvm module; do
@@ -278,17 +248,6 @@ COMMIT;"
 out="$(printf '%s\n' "$sql" | db_script 2>&1)" || fail "Cannot update Lunar's profiles, nothing was changed: $out"
 printf '%s' "$report"
 done_ "Backup of Lunar's profiles: $LunarDb.tabstats-$stamp"
-[ -z "$keepWeave" ] || note 'Kept Weave Loader, as you have other mods for it.'
-# Last, so that the old version still runs if anything before failed
-for jar in ${oldJars[@]+"${oldJars[@]}"}; do
-    if rm -f "$jar"; then
-        note "Removed the old $jar"
-    elif [ -n "$keepWeave" ]; then
-        fail "Cannot delete the old $jar. Delete it by hand, or the new TabStats stays off."
-    else
-        note "Cannot delete the old $jar. It is not used any more."
-    fi
-done
 
 printf '\n%sDone!%s\n' "$Green" "$Off"
 echo "Start Lunar Client and launch $McVersion with the normal Lunar loader (not Forge)."

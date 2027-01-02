@@ -22,7 +22,6 @@ $UserHome   = $env:USERPROFILE
 $Here       = Split-Path -Parent $env:TABSTATS_INSTALLER
 $LunarDb    = Join-Path $UserHome '.lunarclient\db\profiles.db'
 $InstallDir = Join-Path $UserHome '.tabstats'
-$WeaveMods  = Join-Path $UserHome '.weave\mods'
 
 # Lunar keeps its profiles, JVM arguments included, in SQLite. Windows ships winsqlite3.dll.
 Add-Type -TypeDefinition @'
@@ -214,12 +213,6 @@ try {
         Write-Done "Downloaded $modName ($($release.tag_name))"
     }
 
-    # Up to 1.7 TabStats was a mod for Weave Loader, which Lunar cannot start by itself.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::OpenRead($modJar)
-    try { $startable = [bool]$zip.GetEntry('tabstats/agent/Launcher.class') } finally { $zip.Dispose() }
-    if (-not $startable) { throw "$modName is an older TabStats that needs Weave Loader. This installer is for newer ones." }
-
     # 3. One jar, always under the same name, as that is in Lunar's settings.
     Write-Step '[3/4] Installing TabStats'
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -256,18 +249,6 @@ try {
 
     # 4. The JVM argument, per 1.8.9 profile so other versions start without TabStats.
     Write-Step '[4/4] Adding TabStats to Lunar'
-    # TabStats used to be a mod for Weave. Weave goes, unless the user has other mods for it.
-    $modFolders = @($WeaveMods) + @($profiles | ForEach-Object {
-        Split-Arguments $_[2] | ForEach-Object { if ($_.Value -match '^-Dweave\.mods\.directory=(.+)$') { $Matches[1] } }
-    })
-    $weaveJars = @(foreach ($dir in $modFolders | ForEach-Object { $_; "$_\$McVersion" }) {
-        if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -Filter '*.jar' -File }
-    })
-    # The same folder may be in there twice, written in another way
-    $weaveJars = @($weaveJars | Sort-Object -Property FullName -Unique)
-    $oldJars = @($weaveJars | Where-Object { $_.Name -like 'TabStats*' })
-    $keepWeave = $weaveJars.Count -gt $oldJars.Count
-    $replaced = if ($keepWeave) { 'tabstats' } else { 'tabstats|weave' }
     if (Test-LunarRunning) { throw 'Lunar Client was started meanwhile. Close it and run this again.' }
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     foreach ($suffix in '', '-wal', '-shm') {
@@ -280,8 +261,8 @@ try {
         [void]$db.Run('BEGIN IMMEDIATE')
         foreach ($p in $profiles) {
             $id, $name, $jvm, $module = $p
-            # Keep the user's own arguments; replace any TabStats or Weave agent, whatever version or path.
-            $kept = @(Split-Arguments $jvm | Where-Object { $_.Value -notmatch "^-javaagent:(.*[/\\])?[^/\\]*($replaced)[^/\\]*\.jar(=.*)?`$" } |
+            # Keep the user's own arguments; replace any TabStats agent, whatever path.
+            $kept = @(Split-Arguments $jvm | Where-Object { $_.Value -notmatch "^-javaagent:(.*[/\\])?[^/\\]*tabstats[^/\\]*\.jar(=.*)?`$" } |
                 ForEach-Object { $_.Raw })
             $newJvm = (@($kept) + $agentArg) -join ' '
             [void]$db.Run('UPDATE profiles SET jvm_arguments = ? WHERE id = ?', $newJvm, $id)
@@ -298,18 +279,6 @@ try {
         throw
     } finally { $db.Dispose() }
     Write-Done "Backup of Lunar's profiles: $LunarDb.tabstats-$stamp"
-    if ($keepWeave) { Write-Note 'Kept Weave Loader, as you have other mods for it.' }
-    # Last, so that the old version still runs if anything before failed
-    foreach ($jar in $oldJars) {
-        if (-not (Test-Path -LiteralPath $jar.FullName)) { continue }
-        try {
-            Remove-Item -Force -LiteralPath $jar.FullName
-            Write-Note "Removed the old $($jar.FullName)"
-        } catch {
-            if ($keepWeave) { throw "Cannot delete the old $($jar.FullName). Delete it by hand, or the new TabStats stays off. ($($_.Exception.Message))" }
-            Write-Note "Cannot delete the old $($jar.FullName). It is not used any more."
-        }
-    }
 
     Write-Host ''
     Write-Host 'Done!' -ForegroundColor Green
