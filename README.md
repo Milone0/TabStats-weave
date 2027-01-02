@@ -18,27 +18,30 @@ See [TECHNICAL.md](TECHNICAL.md).
 
 **You need:** Lunar Client with Minecraft **1.8.9**, launched at least once.
 
-**Download** the installer for your system. If the browser shows it as text, right-click
-the link and save it (*Save link as...*, in Safari *Download Linked File*).
+Download the installer, close Lunar completely (game and launcher) and run it. Then launch 1.8.9 as usual.
 
 | Windows | macOS |
 |---|---|
 | [`Install-TabStats.bat`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.bat) | [`Install-TabStats.command`](https://github.com/Milone0/TabStats-weave/raw/main/installer/Install-TabStats.command) |
+| double-click it | run `bash ~/Downloads/Install-TabStats.command` in **Terminal** |
 
-**What you do:**
+If the browser shows it as text, right-click the link and save it (*Save link as...*, in Safari
+*Download Linked File*).
 
-1. Close Lunar completely: the game and the launcher. On Windows also the tray icon, on
-   macOS quit both with Cmd+Q.
-2. Run the installer:
-   - **Windows:** double-click `Install-TabStats.bat`. If Windows warns about an unknown
-     file, choose *More info* → *Run anyway*.
-   - **macOS:** open **Terminal** (Cmd+Space, type *Terminal*) and run
-     `bash ~/Downloads/Install-TabStats.command`. If you saved it elsewhere, type `bash `
-     and drag the file into the window. Double-clicking does not work: macOS refuses to run
-     a downloaded script.
-3. Start Lunar and launch 1.8.9 with the normal Lunar loader, not Forge.
+To update later, type `/ts update` in game.
 
-To update TabStats later, type `/ts update` in game, or run the installer again.
+<details>
+<summary>Show help with running it, and what the installer does</summary>
+
+**If something is in the way:**
+
+- **Closing Lunar:** on Windows also quit the tray icon, on macOS quit both the game and the launcher with Cmd+Q.
+- **Windows** warns about an unknown file: choose *More info* → *Run anyway*.
+- **macOS:** double-clicking does not work, because macOS refuses to run a downloaded script. Open
+  Terminal with Cmd+Space and type *Terminal*. If you saved the file elsewhere, type `bash ` and drag
+  the file into the window.
+- Launch 1.8.9 with the normal Lunar loader, not Forge.
+- Running the installer again also updates TabStats.
 
 **What the installer does by itself** (`~` is your user folder, `%USERPROFILE%` on Windows):
 
@@ -53,6 +56,7 @@ To update TabStats later, type `/ts update` in game, or run the installer again.
 
 It needs nothing installed besides Lunar: it uses only what Windows or macOS ship with.
 
+</details>
 
 
 
@@ -103,12 +107,14 @@ wheel while Tab is held.
 | Command | What it does |
 |---|---|
 | `/ts` or `/tabstats` | opens the menu |
-| `/ts where` | says whether TabStats is active where you are, and why |
 | `/ts version` or `/ts v` | shows which version of TabStats you have |
 | `/ts checkupdate` | says whether a newer version is out |
 | `/ts update` | installs the newest version. It loads the next time you start Minecraft |
 
-**Stats per gamemode**
+**Stats per gamemode**: `/bw <player_name>`, `/sw <player_name>` and `/duels <player_name>`
+
+<details>
+<summary>Show the commands for player stats, party, session and shout</summary>
 
 Every row does the same thing, each command for its own gamemode.
 
@@ -132,6 +138,8 @@ Every row does the same thing, each command for its own gamemode.
   counts all its modes together.
 - `shout` writes into team chat in a game, or party chat after `/chat p`. What counts as good
   is set under *Shout Settings...*
+
+</details>
 
 ### Menu (`/ts`)
 
